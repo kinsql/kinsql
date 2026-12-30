@@ -22,6 +22,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
     private QueryRun? _running;
     private long _lastUsed;
     private bool _hasState;
+    private bool _wasOpen;
 
     /// <summary>After this time without use, the connection is tried before it is used.</summary>
     internal TimeSpan CheckAfter { get; set; } = TimeSpan.FromSeconds(30);
@@ -65,6 +66,27 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
     public abstract Task<IReadOnlyList<SchemaObject>> ListObjectsAsync(string schema, CancellationToken cancel = default);
 
     public abstract Task<TableInfo> DescribeAsync(string schema, string table, CancellationToken cancel = default);
+
+    /// <summary>How many rows a table has, as the server guesses it without counting them. It is null if it does not know.</summary>
+    public abstract Task<long?> EstimateRowsAsync(string schema, string table, CancellationToken cancel = default);
+
+    /// <summary>What the server said of an error, or null if the error is not of the server.</summary>
+    public abstract ServerError? Explain(Exception error);
+
+    /// <summary>The number of the session in the server, to find it among the others. Zero if it has none.</summary>
+    public int ProcessId { get; protected set; }
+
+    /// <summary>It was open, and the connection is not there any more.</summary>
+    public bool IsLost => _wasOpen && _connection is not { State: ConnectionState.Open };
+
+    /// <summary>Asks the server for something, to know if it still answers. If it does not, it connects again.</summary>
+    /// <exception cref="Exception">There is no connection.</exception>
+    public Task CheckAsync(CancellationToken cancel = default) => AloneAsync(async () =>
+    {
+        if (Transaction != TransactionState.None) return;
+        if (_connection is { State: ConnectionState.Open }) _lastUsed = 0;
+        await EnsureOpenAsync(cancel);
+    });
 
     /// <summary>Connects. If it fails, nothing is left open.</summary>
     protected async Task OpenAsync(CancellationToken cancel)
@@ -126,6 +148,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
             throw;
         }
         _lastUsed = Environment.TickCount64;
+        _wasOpen = true;
         return _connection = _owner = connection;
     }
 

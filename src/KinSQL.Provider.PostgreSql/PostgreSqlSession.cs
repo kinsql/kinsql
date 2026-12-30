@@ -128,6 +128,7 @@ internal sealed class PostgreSqlSession : SqlSession
             await reader.ReadAsync(cancel);
             IsEncrypted = !await reader.IsDBNullAsync(0, cancel) && reader.GetString(0) == "t";
         }
+        ProcessId = postgres.ProcessID;
         DefaultSchema = await ReadDefaultSchemaAsync(connection, cancel);
         await ExecuteAsync(connection, BeginReadOnly, cancel);
         try
@@ -167,6 +168,35 @@ internal sealed class PostgreSqlSession : SqlSession
             WHERE n.nspname = @p0 AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND NOT c.relispartition ORDER BY c.relname
             """, [schema], cancel);
         return rows.ConvertAll(row => new SchemaObject(schema, row[0]!, row[1] == "t" ? ObjectKind.View : ObjectKind.Table));
+    }
+
+    public override async Task<long?> EstimateRowsAsync(string schema, string table, CancellationToken cancel = default)
+    {
+        // Before the first ANALYZE it is -1 in the new versions, and zero in the old ones.
+        var rows = await ListAsync("""
+            SELECT CASE WHEN c.relkind = 'p' THEN (SELECT sum(greatest(p.reltuples, 0)) FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class p ON p.oid = i.inhrelid WHERE i.inhparent = c.oid)
+              WHEN c.reltuples > 0 OR (c.reltuples = 0 AND c.relpages = 0 AND pg_catalog.pg_relation_size(c.oid) = 0) THEN c.reltuples END::bigint
+            FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = @p0 AND c.relname = @p1 AND c.relkind IN ('r', 'p', 'm')
+            """, [schema, table], cancel);
+        return rows is [[{ } count]] ? long.Parse(count, System.Globalization.CultureInfo.InvariantCulture) : null;
+    }
+
+    public override ServerError? Explain(Exception error)
+    {
+        if (error is not PostgresException e) return null;
+        var kind = e.SqlState switch
+        {
+            PostgresErrorCodes.UndefinedColumn => ErrorKind.MissingColumn,
+            PostgresErrorCodes.UndefinedTable => ErrorKind.MissingTable,
+            PostgresErrorCodes.SyntaxError => ErrorKind.Syntax,
+            PostgresErrorCodes.InsufficientPrivilege => ErrorKind.Denied,
+            PostgresErrorCodes.UniqueViolation => ErrorKind.Duplicate,
+            _ => ErrorKind.Other,
+        };
+        var name = ServerError.Quoted(e.MessageText, '"', '"');
+        // With an alias it is not between quotes: column p.estdo does not exist
+        if (name.Length == 0 && kind == ErrorKind.MissingColumn && e.MessageText.Split(' ') is { Length: > 2 } words) name = words[1];
+        return new(e.MessageText, kind, name) { Code = e.SqlState, Hint = e.Hint ?? "", Position = e.Position };
     }
 
     public override async Task<TableInfo> DescribeAsync(string schema, string table, CancellationToken cancel = default)

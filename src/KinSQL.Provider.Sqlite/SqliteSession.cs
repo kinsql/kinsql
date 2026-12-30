@@ -94,6 +94,27 @@ internal sealed class SqliteSession : SqlSession
         return rows.ConvertAll(row => new SchemaObject(schema, row[0]!, row[1] == "view" ? ObjectKind.View : ObjectKind.Table));
     }
 
+    public override async Task<long?> EstimateRowsAsync(string schema, string table, CancellationToken cancel = default)
+    {
+        // It only knows it after an ANALYZE.
+        if (await ListAsync($"SELECT 1 FROM {Dialect.Quote(schema)}.sqlite_schema WHERE name = 'sqlite_stat1'", [], cancel) is []) return null;
+        var rows = await ListAsync($"SELECT max(CAST(stat AS INTEGER)) FROM {Dialect.Quote(schema)}.sqlite_stat1 WHERE tbl = @p0", [table], cancel);
+        return rows is [[{ } count]] ? long.Parse(count, System.Globalization.CultureInfo.InvariantCulture) : null;
+    }
+
+    public override ServerError? Explain(Exception error)
+    {
+        if (error is not SqliteException e) return null;
+        var start = e.Message.IndexOf('\'');
+        var message = start >= 0 ? e.Message[(start + 1)..].TrimEnd('.').TrimEnd('\'') : e.Message;
+        var kind = message.StartsWith("no such column:") ? ErrorKind.MissingColumn
+            : message.StartsWith("no such table:") ? ErrorKind.MissingTable
+            : message.EndsWith("syntax error") ? ErrorKind.Syntax
+            : e.SqliteErrorCode == SQLITE_CONSTRAINT && message.StartsWith("UNIQUE") ? ErrorKind.Duplicate : ErrorKind.Other;
+        var name = kind == ErrorKind.Syntax ? ServerError.Quoted(message, '"', '"') : kind is ErrorKind.MissingColumn or ErrorKind.MissingTable ? message[(message.IndexOf(':') + 1)..].Trim() : "";
+        return new(message, kind, name) { Code = e.SqliteExtendedErrorCode.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+    }
+
     public override async Task<TableInfo> DescribeAsync(string schema, string table, CancellationToken cancel = default)
     {
         var columns = await ListAsync(

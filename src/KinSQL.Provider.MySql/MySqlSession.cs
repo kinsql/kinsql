@@ -100,7 +100,8 @@ internal sealed class MySqlSession : SqlSession
     protected override async Task PrepareAsync(DbConnection connection, CancellationToken cancel)
     {
         await ExecuteAsync(connection, Setup, cancel);
-        ServerVersion = connection.ServerVersion;
+        ServerVersion = VersionOf(connection.ServerVersion);
+        ProcessId = ((MySqlConnection)connection).ServerThread;
         await using (var command = CreateCommand(connection, "SHOW SESSION STATUS LIKE 'Ssl_cipher'"))
         {
             await using var reader = await command.ExecuteReaderAsync(cancel);
@@ -108,6 +109,14 @@ internal sealed class MySqlSession : SqlSession
         }
         DefaultSchema = await ReadDefaultSchemaAsync(connection, cancel);
         await CheckProtectionAsync(connection, cancel);
+    }
+
+    /// <summary>MariaDB says 11.4.2-MariaDB-log, and the old ones 5.5.5-10.6.18-MariaDB.</summary>
+    private static string VersionOf(string text)
+    {
+        var isMaria = text.Contains("MariaDB", StringComparison.OrdinalIgnoreCase);
+        if (isMaria && text.StartsWith("5.5.5-")) text = text[6..];
+        return $"{(isMaria ? "MariaDB" : "MySQL")} {text.Split('-')[0]}";
     }
 
     protected override async Task<string> ReadDefaultSchemaAsync(DbConnection connection, CancellationToken cancel)
@@ -164,6 +173,32 @@ internal sealed class MySqlSession : SqlSession
         var rows = await ListAsync(
             "SELECT TABLE_NAME, TABLE_TYPE LIKE '%VIEW%' FROM information_schema.TABLES WHERE TABLE_SCHEMA = @p0 ORDER BY TABLE_NAME", [schema], cancel);
         return rows.ConvertAll(row => new SchemaObject(schema, row[0]!, row[1] == "1" ? ObjectKind.View : ObjectKind.Table));
+    }
+
+    public override async Task<long?> EstimateRowsAsync(string schema, string table, CancellationToken cancel = default)
+    {
+        var rows = await ListAsync("SELECT TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = @p0 AND TABLE_NAME = @p1", [schema, table], cancel);
+        return rows is [[{ } count]] ? long.Parse(count, System.Globalization.CultureInfo.InvariantCulture) : null;
+    }
+
+    public override ServerError? Explain(Exception error)
+    {
+        if (error is not MySqlException { SqlState: not null } e) return null;
+        var kind = e.ErrorCode switch
+        {
+            MySqlErrorCode.BadFieldError => ErrorKind.MissingColumn,
+            MySqlErrorCode.NoSuchTable or MySqlErrorCode.UnknownTable => ErrorKind.MissingTable,
+            MySqlErrorCode.ParseError => ErrorKind.Syntax,
+            MySqlErrorCode.TableAccessDenied or MySqlErrorCode.ColumnAccessDenied or MySqlErrorCode.DatabaseAccessDenied => ErrorKind.Denied,
+            MySqlErrorCode.DuplicateKeyEntry => ErrorKind.Duplicate,
+            _ => ErrorKind.Other,
+        };
+        var name = ServerError.Quoted(e.Message, '\'', '\'');
+        var line = 0;
+        if (kind == ErrorKind.Syntax && e.Message.LastIndexOf("at line ", StringComparison.Ordinal) is > 0 and var at) _ = int.TryParse(e.Message.AsSpan(at + 8), out line);
+        // It gives the text that follows, that can be long, and its first word is what it did not expect.
+        if (kind == ErrorKind.Syntax) name = name.TrimStart().Split([' ', '\n', '\r', '(', ')', ',', ';'], 2)[0];
+        return new(e.Message, kind, name) { Code = $"{(int)e.ErrorCode} ({e.SqlState})", Line = line };
     }
 
     public override async Task<TableInfo> DescribeAsync(string schema, string table, CancellationToken cancel = default)
