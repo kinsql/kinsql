@@ -14,13 +14,13 @@ A person decides each step that others can see. Nothing here publishes by itself
 | `KinSQL-<version>-<system>.cdx.json` | The list of components (SBOM), in CycloneDX |
 | `SHA256SUMS-<system>` | Checksums of all of them |
 
-macOS is experimental: it is built, but nobody has used it, and it is not signed or notarized.
+macOS is experimental: it is built and it starts, but nobody has used it, and it is not signed or notarized.
 
 ## Steps
 
 1. `main` is clean, and its last runs of `ci`, `servers` and `platforms` passed.
 2. Change `Version` in `Directory.Build.props`, and give its name and date to `Unreleased` in `CHANGELOG.md`.
-3. Run the `package` workflow and download what it built.
+3. Run the `package` workflow, which also checks that each one starts, and download what it built.
 4. Install it in a clean computer of each system. Connect, run a query, update from the version before and uninstall. The data of
    the user has to stay.
 5. Check the checksums: `sha256sum -c SHA256SUMS-win-x64`. In a public repository, also where it was built:
