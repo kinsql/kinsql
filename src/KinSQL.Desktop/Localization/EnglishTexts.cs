@@ -800,7 +800,7 @@ internal sealed class EnglishTexts : Texts
     public override string DropReferencesText => "CASCADE. The other tables and their rows stay, without that check.";
     public override string ViewsWillFail => "The views stay, but they do not work until the table exists again.";
     public override string WriteToConfirm(string name) => $"Write {name} to confirm";
-    public override string OnlyToRead => "Read only. Made from the catalog of the server.";
+    public override string OnlyToRead => "Read-only. From the catalog of the database.";
     public override string LineCount(int count) => count == 1 ? "1 line" : $"{Number(count)} lines";
     public override string SaveView => "Save view";
     public override string SaveViewTitle(string name) => $"Save the view {name}";

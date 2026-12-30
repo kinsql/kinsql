@@ -32,7 +32,6 @@ public sealed partial class Settings : ObservableObject
     [ObservableProperty] public partial int Indent { get; set; } = 2;
     [ObservableProperty] public partial KeywordCase Keywords { get; set; }
     [ObservableProperty] public partial bool Suggests { get; set; } = true;
-    [ObservableProperty] public partial int RowsPerPage { get; set; } = 100;
     /// <summary>In seconds. Zero is without a limit.</summary>
     [ObservableProperty] public partial int Timeout { get; set; }
     /// <summary>In production it is always asked.</summary>

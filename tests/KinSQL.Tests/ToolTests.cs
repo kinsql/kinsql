@@ -13,6 +13,7 @@ using KinSQL.Desktop.Editor;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
+using KinSQL.Desktop.Tables;
 using KinSQL.Desktop.Tools;
 using KinSQL.ProviderTests;
 using Microsoft.Data.Sqlite;
@@ -361,6 +362,82 @@ public sealed class ToolTests : IDisposable
         }
     });
 
+    [Theory]
+    [InlineData("postgresql")]
+    [InlineData("mysql")]
+    public Task ChangesATableOfAServer(string engine) => InServer(engine, async (window, connection, session) =>
+    {
+        await window.Model.AllowWritingAsync(connection, true);
+        var schema = engine == "mysql" ? connection.Profile.Database : "public";
+        await window.Model.OpenTableAsync(connection, new(schema, "pedidos", ObjectKind.Table));
+        Dispatcher.UIThread.RunJobs();
+        var (tab, page) = ((TableTab)window.Model.SelectedTab!, (TablePage)window.Page.Content!);
+
+        // A row.
+        await Until(() => tab.Rows.Selected?.Edits != null && tab.Rows.IsIdle);
+        Assert.Equal(300, tab.Rows.Selected!.Store!.RowCount);
+        tab.Rows.Selected!.Edits!.Set(1, 2, "Devuelto");
+        Dispatcher.UIThread.RunJobs();
+        Shoot(window, $"s-data-{engine}");
+        await Accept("ReviewRowsButton", $"s-rows-{engine}", () => !tab.IsDirty && tab.Rows.IsIdle);
+        var grid = ((DataPart)page.Current!).Rows.Grid;
+        grid.View.Select(1, 2);
+        Assert.Equal("Devuelto", grid.View.SelectedText());
+
+        // Its columns.
+        tab.Part = TablePart.Structure;
+        await Until(() => tab.Details != null && !tab.IsLoading && Has(page, "AddColumnButton"));
+        Click(page, "AddColumnButton");
+        Find<TextBox>(page, "ColumnName").Text = "nota";
+        Find<TextBox>(page, "ColumnType").Text = "varchar(40)";
+        Find<TextBox>(page, "ColumnComment").Text = "Lo que pidió";
+        var state = tab.Draft!.Columns.Single(column => column.Now.Name == "estado");
+        state.Now = state.Now with { Name = "situacion" };
+        tab.DraftChanged();
+        Dispatcher.UIThread.RunJobs();
+        Shoot(window, $"s-structure-{engine}");
+        await Accept("ReviewStructureButton", $"s-structure-review-{engine}", () => !tab.IsWorking && !tab.IsLoading && tab.Draft!.Count == 0);
+        Assert.Equal(["id", "cliente_id", "situacion", "total", "nota"], tab.Details!.Columns.Select(column => column.Name));
+        Assert.Equal("Lo que pidió", tab.Details.Columns[^1].Comment);
+
+        // An index and a condition.
+        tab.Part = TablePart.Indexes;
+        await Until(() => Has(page, "NewIndexButton"));
+        Click(page, "NewIndexButton");
+        await Until(() => window.Asking != null);
+        Find<ComboBox>(window.Asking!, "ListColumn0").SelectedItem = "total";
+        Dispatcher.UIThread.RunJobs();
+        Shoot(window, $"s-index-{engine}");
+        Click(window.Asking!, "AcceptButton");
+        await Until(() => tab.Details!.Indexes.Any(index => index.Name == "pedidos_total_idx") && window.Asking == null, tab.Message);
+        Click(page, "NewConstraintButton");
+        await Until(() => window.Asking != null);
+        Shoot(window, $"s-constraint-{engine}");
+        window.Asking!.Close(false);
+        Dispatcher.UIThread.RunJobs();
+        Shoot(window, $"s-indexes-{engine}");
+
+        // How it is made, and who can use a view.
+        tab.Part = TablePart.Definition;
+        await Until(() => Has(page, "DefinitionEditor") && Find<Desktop.Editor.SqlEditor>(page, "DefinitionEditor").Document.Text.Contains("situacion"));
+        Shoot(window, $"s-ddl-{engine}");
+        await session.ChangeAsync(["CREATE VIEW ventas AS SELECT situacion, SUM(total) AS vendido FROM pedidos GROUP BY situacion"], false, Timeout);
+        await window.Model.OpenTableAsync(connection, new(schema, "ventas", ObjectKind.View), TablePart.Permissions);
+        Dispatcher.UIThread.RunJobs();
+        page = (TablePage)window.Page.Content!;
+        await Until(() => Has(page, "GrantList") && Find<ListBox>(page, "GrantList").ItemCount > 0, string.Join(" | ", Texts(page)));
+        Shoot(window, $"s-permissions-{engine}");
+
+        async Task Accept(string button, string name, Func<bool> done)
+        {
+            Click(page, button);
+            await Until(() => window.Asking != null);
+            Shoot(window, name);
+            Click(window.Asking!, "AcceptButton");
+            await Until(() => window.Asking == null && done(), $"{tab.Message} {string.Join(" | ", Texts(page))}");
+        }
+    });
+
     [Fact]
     public Task CopiesAFileAndRestoresIt() => InFile(async (window, connection) =>
     {
@@ -410,7 +487,7 @@ public sealed class ToolTests : IDisposable
         // From the dialog that deletes a table, it comes here with that table.
         await window.Model.AllowWritingAsync(connection, true);
         var schema = engine == "mysql" ? connection.Profile.Database : "public";
-        var asking = Desktop.Tables.DropForm.AskAsync(window, connection, new(schema, "inventario", ObjectKind.Table));
+        var asking = DropForm.AskAsync(window, connection, new(schema, "inventario", ObjectKind.Table));
         await Until(() => window.Asking != null);
         Shoot(window, $"f-drop-copy-{engine}");
         Click(window.Asking!, "CopyFirstButton");

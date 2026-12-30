@@ -1,4 +1,5 @@
 using System.Text;
+using KinSQL.Core.Backups;
 using KinSQL.Core.Connections;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Shell;
@@ -61,6 +62,17 @@ public sealed class ConnectingTests : IDisposable
             var tab = model.Open(connection, "", "select 1");
             await tab.RunAllAsync();
             Assert.Equal(1, tab.Results[0].Store!.RowCount);
+
+            // The program that makes copies also goes through the tunnel.
+            var maker = connection.Provider.Backups;
+            var program = maker.Choose(await ToolProcess.FindAsync(maker.Programs(false), "", maker.UsualFolders), connection.ServerVersion);
+            if (program != null)
+            {
+                var path = Path.Combine(_folder, "copy.sql");
+                var settings = await connection.SettingsAsync("", false, TestContext.Current.CancellationToken);
+                await maker.CreateAsync(new(path, BackupContent.All, BackupFormat.Sql, "kinsql_test_tunnel", []), settings, program, null, null, TestContext.Current.CancellationToken);
+                Assert.Contains("CREATE TABLE", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+            }
             await model.CloseAsync();
 
             // The next time nothing is asked.

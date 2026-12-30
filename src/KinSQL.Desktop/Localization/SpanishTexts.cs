@@ -800,7 +800,7 @@ internal sealed class SpanishTexts : Texts
     public override string DropReferencesText => "CASCADE. Las otras tablas y sus filas se quedan, sin esa comprobación.";
     public override string ViewsWillFail => "Las vistas no se borran, pero dejan de funcionar hasta que la tabla vuelva a existir.";
     public override string WriteToConfirm(string name) => $"Escribe {name} para confirmar";
-    public override string OnlyToRead => "Solo lectura. Reconstruido a partir del catálogo.";
+    public override string OnlyToRead => "Solo lectura. Según el catálogo de la base de datos.";
     public override string LineCount(int count) => count == 1 ? "1 línea" : $"{Number(count)} líneas";
     public override string SaveView => "Guardar vista";
     public override string SaveViewTitle(string name) => $"Guardar la vista {name}";

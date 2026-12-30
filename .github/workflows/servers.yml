@@ -3,9 +3,9 @@ name: servers
 on:
   push:
     branches: [main]
-    paths: ["src/KinSQL.Core/**", "src/KinSQL.Provider.*/**", "tests/KinSQL.ProviderTests/**", "src/KinSQL.Desktop/Tables/**", "src/KinSQL.Desktop/Tools/**", "tests/KinSQL.Tests/ToolTests.cs", "Directory.*", ".github/workflows/servers.yml"]
+    paths: ["src/KinSQL.Core/**", "src/KinSQL.Provider.*/**", "tests/KinSQL.ProviderTests/**", "src/KinSQL.Desktop/Ssh/**", "src/KinSQL.Desktop/Tables/**", "src/KinSQL.Desktop/Tools/**", "tests/KinSQL.Tests/ToolTests.cs", "tests/KinSQL.Tests/ConnectingTests.cs", "Directory.*", ".github/workflows/servers.yml"]
   pull_request:
-    paths: ["src/KinSQL.Core/**", "src/KinSQL.Provider.*/**", "tests/KinSQL.ProviderTests/**", "src/KinSQL.Desktop/Tables/**", "src/KinSQL.Desktop/Tools/**", "tests/KinSQL.Tests/ToolTests.cs", "Directory.*", ".github/workflows/servers.yml"]
+    paths: ["src/KinSQL.Core/**", "src/KinSQL.Provider.*/**", "tests/KinSQL.ProviderTests/**", "src/KinSQL.Desktop/Ssh/**", "src/KinSQL.Desktop/Tables/**", "src/KinSQL.Desktop/Tools/**", "tests/KinSQL.Tests/ToolTests.cs", "tests/KinSQL.Tests/ConnectingTests.cs", "Directory.*", ".github/workflows/servers.yml"]
   workflow_dispatch:
 
 permissions:
@@ -120,7 +120,7 @@ jobs:
           KINSQL_TEST_SECRETS: "1"
         run: |
           sudo systemctl start mysql
-          mysql -uroot -proot -e "CREATE USER 'kinsql'@'127.0.0.1' IDENTIFIED BY 'kinsql-test-2'"
+          mysql -uroot -proot -e "CREATE USER 'kinsql'@'127.0.0.1' IDENTIFIED BY 'kinsql-test-2'; CREATE DATABASE kinsql_test_tunnel; CREATE TABLE kinsql_test_tunnel.t (id INT); GRANT ALL ON kinsql_test_tunnel.* TO 'kinsql'@'127.0.0.1'"
           export KINSQL_TEST_MYSQL="127.0.0.1;3306;kinsql;kinsql-test-2"
           export KINSQL_TEST_SSH="127.0.0.1;55422;kinsql;$PWD/keys;kinsql-test"
           dotnet build tests/KinSQL.Tests -c Release
