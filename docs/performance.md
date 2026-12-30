@@ -12,23 +12,23 @@ Numbers without the way to repeat them are worth nothing, so here are both.
 
 ## Last measurement
 
-2026-12-29. Windows 11, Core i5-10210U, 24 GB, **on battery, with the processor limited to 75 % by Windows**. MariaDB
-11.8 in the same computer. `SELECT * FROM orders LIMIT 1000000`, 20 columns. Native build.
+2026-12-29. Windows 11, Core i5-10210U, 24 GB, plugged in. MariaDB 11.8 in the same computer.
+`SELECT * FROM orders LIMIT 1000000`, 20 columns. Native build. Median of three.
 
-| What | Value |
-|---|---|
-| Private memory when started | 74 MB |
-| Highest private memory with the result | 120 MB |
-| First rows visible | 0.2 s or less |
-| Whole result | 18 to 19 s |
-| 200 jumps to random rows | 5.0 to 5.5 s |
-| Cancel | 0.1 s |
-| Queries left in the server and temporary files after closing in the middle | 0 |
+| What | Value | Worst |
+|---|---|---|
+| Window visible | 0.5 s | 1.9 s, the first time |
+| Private memory when started | 73 MB | 73 MB |
+| Highest private memory with the result | 118 MB | 119 MB |
+| First rows visible | 0.1 s | 0.1 s |
+| Whole result | 8.2 s | 9.3 s |
+| 200 jumps to random rows | 1.4 s | 1.6 s |
+| Cancel, measured once | 0.1 s | |
 
-As a reference, the `mariadb` client took 23 s to write the same rows to a file, in the same conditions.
+Closing the window in the middle of the query left no query in the server and no temporary file.
 
-The prototype took 7.5 s for the whole result in this computer. The conditions of the processor were not written down
-then, so both numbers cannot be compared. **It is pending to measure it plugged in.**
+On battery, Windows limited the processor of this computer to 75 % and the whole result took 18 to 19 s. The `mariadb`
+client took 23 s to write the same number of similar rows to a file in those conditions.
 
 ## Repeat it
 

@@ -6,8 +6,8 @@ Only what has been tested is here. "Not tested" does not mean that it fails.
 
 | Database | Minimum wanted | Tested | State |
 |---|---|---|---|
-| MariaDB | 10.0 | 11.8 | Read-only |
-| MySQL | 5.7 | see the last run of the `servers` workflow | Read-only |
+| MariaDB | 10.0 | 10.6, 11.8 | Read-only |
+| MySQL | 5.7 | 5.7, 8.4 | Read-only |
 | PostgreSQL | 12 | | Planned for 0.1 |
 | SQLite | 3 | | Planned for 0.1 |
 | SQL Server | | | After 0.1. Its driver is not fully compatible with Native AOT |
@@ -17,7 +17,7 @@ Only what has been tested is here. "Not tested" does not mean that it fails.
 | System | State |
 |---|---|
 | Windows x64 | Tested by hand and with automatic tests |
-| Windows ARM64, Linux x64 and ARM64, macOS | See the last run of the `platforms` workflow. Not used by hand |
+| Windows ARM64, Linux x64 and ARM64, macOS x64 and ARM64 | The tests pass and the native build works (2026-12-29). Not used by hand |
 
 ## Known limits
 
