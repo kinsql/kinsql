@@ -1,0 +1,276 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using KinSQL.Core.Admin;
+using KinSQL.Core.Connections;
+using KinSQL.Core.Queries;
+using KinSQL.Desktop.Connections;
+using KinSQL.Desktop.Design;
+using KinSQL.Desktop.Editor;
+using KinSQL.Desktop.Queries;
+using KinSQL.Desktop.Shell;
+using KinSQL.Desktop.Storage;
+using KinSQL.ProviderTests;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace KinSQL.Tests;
+
+/// <summary>The tools of a database. The ones with a server need KINSQL_TEST_POSTGRESQL or KINSQL_TEST_MYSQL.</summary>
+[Collection("window")]
+public sealed class ToolTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"kinsql-test-{Guid.NewGuid():N}");
+
+    public ToolTests() => Directory.CreateDirectory(_folder);
+
+    public void Dispose() => Finding.Delete(_folder);
+
+    private static CancellationToken Timeout => TestContext.Current.CancellationToken;
+
+    private const string Shop = """
+        CREATE TABLE clientes (id INTEGER PRIMARY KEY, nombre VARCHAR(80) NOT NULL, email VARCHAR(120));
+        CREATE TABLE productos (id INTEGER PRIMARY KEY, nombre VARCHAR(80) NOT NULL, precio DECIMAL(10,2));
+        CREATE TABLE inventario (producto_id INTEGER PRIMARY KEY, unidades INTEGER NOT NULL, FOREIGN KEY (producto_id) REFERENCES productos (id));
+        CREATE TABLE pedidos (id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL, estado VARCHAR(20), total DECIMAL(10,2), FOREIGN KEY (cliente_id) REFERENCES clientes (id) ON DELETE CASCADE);
+        INSERT INTO clientes VALUES (1, 'Lucía Torres', 'lucia@example.com'), (2, 'Mateo Ruiz', NULL);
+        INSERT INTO productos VALUES (1, 'Café', 12.5), (2, 'Té', 7);
+        INSERT INTO inventario VALUES (1, 30), (2, 12);
+        """;
+
+    private string Orders(int count) => $"INSERT INTO pedidos VALUES {string.Join(", ", Enumerable.Range(1, count).Select(i => $"({i}, {1 + i % 2}, '{(i % 3 == 0 ? "Entregado" : i % 3 == 1 ? "Enviado" : "Pendiente")}', {i}.25)"))}";
+
+    private Task InWindow(Profile profile, string password, Func<MainWindow, Connection, Task> use) => HeadlessApp.Ui.Dispatch(async () =>
+    {
+        using (var data = new LocalData(Path.Combine(_folder, "data"))) data.Save(profile);
+        var window = new MainWindow(Path.Combine(_folder, "data"), [], new FakeSecrets { Saved = { [$"{profile.Id}/password"] = password } });
+        window.Show();
+        window.Model.Settings.Theme = ColorTheme.Light;
+        try
+        {
+            await window.Model.Explorer.ExpandAsync(window.Model.Explorer.Rows[0]);
+            Assert.True(window.Model.Connections[0].IsConnected);
+            await use(window, window.Model.Connections[0]);
+        }
+        finally
+        {
+            await window.Model.CloseAsync();
+            Settings.Current = new();
+        }
+        return true;
+    }, Timeout);
+
+    private Task InFile(Func<MainWindow, Connection, Task> use)
+    {
+        var file = Path.Combine(_folder, "comercio.db");
+        using (var connection = new SqliteConnection($"Data Source={file};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"{Shop}{Orders(300)}; CREATE INDEX pedidos_estado_idx ON pedidos (estado); ANALYZE";
+            command.ExecuteNonQuery();
+        }
+        return InWindow(new Profile { Id = "shop", Name = "Comercio local", Provider = "sqlite", Database = file, Environment = DatabaseEnvironment.Development }, "", use);
+    }
+
+    private async Task InServer(string engine, Func<MainWindow, Connection, SqlSession, Task> use)
+    {
+        var server = TestServer.From(engine == "mysql" ? "KINSQL_TEST_MYSQL" : "KINSQL_TEST_POSTGRESQL");
+        if (server == null) Assert.Skip($"There is no server of {engine} for the tests");
+        var provider = Desktop.Providers.Find(engine);
+        var name = TestServer.NewDatabase();
+        await using (var admin = await provider.OpenAsync(server.Settings with { CanWrite = true, Database = engine == "mysql" ? "" : "postgres" }, Timeout))
+        {
+            await admin.ChangeAsync([$"CREATE DATABASE {name}"], false, Timeout);
+        }
+        try
+        {
+            await using var session = await provider.OpenAsync(server.Settings with { CanWrite = true, Database = name }, Timeout);
+            await session.ChangeAsync([.. Shop.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), Orders(300), engine == "mysql" ? "ANALYZE TABLE pedidos" : "ANALYZE"], false, Timeout);
+            await InWindow(new Profile { Id = "shop", Name = "Comercio local", Provider = engine, Host = server.Host, Port = server.Port, User = server.User, Database = name, Encryption = Encryption.Preferred, Environment = DatabaseEnvironment.Development },
+                server.Password, (window, connection) => use(window, connection, session));
+        }
+        finally
+        {
+            await using var admin = await provider.OpenAsync(server.Settings with { CanWrite = true, Database = engine == "mysql" ? "" : "postgres" }, CancellationToken.None);
+            await admin.ChangeAsync([$"DROP DATABASE IF EXISTS {name}"], false, CancellationToken.None);
+        }
+    }
+
+    private static async Task Until(Func<bool> condition, string what = "It did not happen in time")
+    {
+        for (var i = 0; i < 1000; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (condition()) return;
+            await Task.Delay(10);
+        }
+        Assert.Fail(what);
+    }
+
+    private static void Shoot(MainWindow window, string name)
+    {
+        MainWindowTests.Shoot(window, name);
+        window.Model.Settings.Theme = ColorTheme.Dark;
+        MainWindowTests.Shoot(window, $"{name}-dark");
+        window.Model.Settings.Theme = ColorTheme.Light;
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static T Find<T>(Control inside, string name) where T : Control => inside.GetControl<T>().Single(control => control.Name == name);
+    private static bool Has(Control inside, string name) => inside.GetControl<Control>().Any(control => control.Name == name);
+    private static void Click(Control inside, string name)
+    {
+        Dispatcher.UIThread.RunJobs();
+        var button = Find<Button>(inside, name);
+        Assert.True(button.IsEffectivelyEnabled, name);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static async Task<Control> OpenAsync(MainWindow window, PageKind kind)
+    {
+        window.Model.OpenPage(kind);
+        Dispatcher.UIThread.RunJobs();
+        var page = (Control)window.Page.Content!;
+        await Until(() => Find<Button>(page, "RefreshToolButton").IsEffectivelyEnabled);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(Has(page, "ToolNote"), string.Join('\n', page.GetControl<TextBlock>().Select(text => text.Text)));
+        return page;
+    }
+
+    private static List<string> Texts(Control inside) => [.. inside.GetControl<TextBlock>().Select(text => text.Text ?? "")];
+
+    [Fact]
+    public Task ShowsOnlyTheToolsThatAFileHas() => InFile(async (window, _) =>
+    {
+        var tools = window.Explorer.GetControl<ListBox>().Single(list => list.Name == "Tools");
+        Assert.DoesNotContain(PageKind.Processes, tools.Items.OfType<Desktop.Explorer.ExplorerView.Tool>().Select(tool => tool.Kind));
+        var page = await OpenAsync(window, PageKind.Statistics);
+        Assert.Equal(PageKind.Statistics, (tools.SelectedItem as Desktop.Explorer.ExplorerView.Tool)?.Kind);
+        Assert.Contains("300", Texts(page));
+        Assert.Equal(4, Find<DataList<TableSize>>(page, "TableSizes").List.ItemCount);
+        Shoot(window, "f-stats-file");
+    });
+
+    [Theory]
+    [InlineData("postgresql")]
+    [InlineData("mysql")]
+    public Task ShowsHowMuchADatabaseTakes(string engine) => InServer(engine, async (window, connection, _) =>
+    {
+        var page = await OpenAsync(window, PageKind.Statistics);
+        Assert.Equal(["clientes", "inventario", "pedidos", "productos"], Find<DataList<TableSize>>(page, "TableSizes").List.Items.OfType<TableSize>().Select(table => table.Name).Order());
+        Assert.Contains("300", Texts(page));
+        Shoot(window, $"f-stats-{engine}");
+    });
+
+    [Theory]
+    [InlineData("postgresql")]
+    [InlineData("mysql")]
+    public Task ShowsWhoWaitsAndStopsIt(string engine) => InServer(engine, async (window, connection, session) =>
+    {
+        await using var other = await connection.Provider.OpenAsync(TestServer.From(engine == "mysql" ? "KINSQL_TEST_MYSQL" : "KINSQL_TEST_POSTGRESQL")!.Settings with { CanWrite = true, Database = connection.Profile.Database }, Timeout);
+        await session.BeginAsync(Timeout);
+        await session.Start("UPDATE pedidos SET estado = 'Enviado' WHERE id = 7", write: true).Completion;
+        var waits = other.Start("UPDATE pedidos\nSET estado = 'Pagado'\nWHERE id = 7", write: true);
+
+        var page = await OpenAsync(window, PageKind.Processes);
+        var list = Find<DataList<ServerProcess>>(page, "Processes");
+        for (var i = 0; i < 50 && list.Selected?.IsBlocked != true; i++)
+        {
+            await Task.Delay(100, Timeout);
+            Click(page, "RefreshToolButton");
+            await Until(() => Find<Button>(page, "RefreshToolButton").IsEffectivelyEnabled);
+        }
+        Assert.Equal((long)other.ProcessId, list.Selected?.Id);
+        Assert.Equal([(long)session.ProcessId], list.Selected!.BlockedBy);
+        Assert.Contains("Pagado", Find<SqlText>(page, "ProcessSql").Sql);
+        Shoot(window, $"f-processes-{engine}");
+
+        Click(page, "StopProcessButton");
+        await Until(() => window.Asking != null);
+        Shoot(window, $"f-stop-{engine}");
+        // The one that holds the row is looked at, and nothing is stopped.
+        Click(window.Asking!, "SeeBlockerButton");
+        await Until(() => list.Selected?.Id == session.ProcessId);
+        Assert.Equal(ProcessState.IdleInTransaction, list.Selected!.State);
+        Assert.False(waits.Completion.IsCompleted);
+
+        list.Selected = list.List.Items.OfType<ServerProcess>().Single(process => process.Id == other.ProcessId);
+        Click(page, "StopProcessButton");
+        await Until(() => window.Asking != null);
+        Click(window.Asking!, "AcceptButton");
+        Assert.Equal(QueryOutcome.Failed, await waits.Completion.WaitAsync(TimeSpan.FromSeconds(20), Timeout));
+        await Until(() => Has(page, "ToolNote"));
+        await session.RollbackAsync(Timeout);
+
+        Find<TextBox>(page, "ProcessSearch").Text = "nobody";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(list.List.Items);
+    });
+
+    private static async Task<QueryTab> AnalyzeAsync(MainWindow window, string sql)
+    {
+        var tab = window.Model.SelectedTab as QueryTab ?? window.Model.Open(window.Model.Connections[0]);
+        tab.Document.Text.Text = sql;
+        Dispatcher.UIThread.RunJobs();
+        window.Query.Editor.CaretOffset = 0;
+        window.Query.Analyze();
+        await Until(() => tab.IsIdle);
+        Dispatcher.UIThread.RunJobs();
+        return tab;
+    }
+
+    private const string Report = "SELECT c.nombre, SUM(p.total) AS vendido\nFROM pedidos p\nJOIN clientes c ON c.id = p.cliente_id\nWHERE p.estado <> 'Pendiente'\nGROUP BY c.nombre\nORDER BY vendido DESC\nLIMIT 10;";
+
+    [Theory]
+    [InlineData("postgresql")]
+    [InlineData("mysql")]
+    public Task ShowsHowAQueryRuns(string engine) => InServer(engine, async (window, connection, session) =>
+    {
+        var tab = await AnalyzeAsync(window, Report);
+        Assert.Equal("", tab.PlanProblem);
+        Assert.True(tab.Plan!.IsMeasured);
+        Assert.Contains(tab.Plan.Roots.SelectMany(root => root.All()), node => node.Table.Length > 0 && Math.Abs((node.Rows * node.Loops ?? 0) - 200) < 1);
+        Shoot(window, $"f-plan-{engine}");
+        Assert.Equal(PageKind.Plan, (window.Explorer.GetControl<ListBox>().Single(list => list.Name == "Tools").SelectedItem as Desktop.Explorer.ExplorerView.Tool)?.Kind);
+
+        // A change is never made only to measure it.
+        await window.Model.AllowWritingAsync(connection, true);
+        tab = await AnalyzeAsync(window, "DELETE FROM pedidos WHERE id < 100");
+        Assert.True(tab.Plan is null or { IsMeasured: false });
+        Assert.True(engine == "mysql" || tab.Plan != null, tab.PlanProblem);
+        Assert.Equal(300, await session.EstimateRowsAsync(engine == "mysql" ? connection.Profile.Database : "public", "pedidos", Timeout));
+
+        tab.Document.Text.Text = "SELECT 1";
+        await tab.RunAllAsync();
+        Assert.False(tab.IsPlan);
+        Assert.Single(tab.Results);
+    });
+
+    [Fact]
+    public Task ExplainsAQueryOfAFile() => InFile(async (window, _) =>
+    {
+        window.OpenPlan();
+        Dispatcher.UIThread.RunJobs();
+        var tab = (QueryTab)window.Model.SelectedTab!;
+        Assert.Null(tab.Plan);
+        Shoot(window, "f-plan-none");
+        await AnalyzeAsync(window, Report);
+        Assert.False(tab.Plan!.IsMeasured);
+        Shoot(window, "f-plan-file");
+        // The steps that are inside another one can be hidden.
+        await AnalyzeAsync(window, "SELECT * FROM (SELECT DISTINCT estado FROM pedidos ORDER BY total) UNION SELECT nombre FROM clientes");
+        var list = window.Query.GetControl<ListBox>().Single(list => list.Classes.Contains("tall"));
+        var all = list.ItemCount;
+        list.SelectedIndex = 0;
+        Assert.NotEmpty(tab.Plan!.Roots[0].Children);
+        list.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter });
+        Assert.True(list.ItemCount < all);
+        await AnalyzeAsync(window, "SELECT nada FROM pedidos");
+        Assert.Contains("nada", tab.PlanProblem);
+        Shoot(window, "f-plan-wrong");
+        Click(window.Query, "ClosePlanButton");
+        Assert.False(tab.IsPlan);
+    });
+}

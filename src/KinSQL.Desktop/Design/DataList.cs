@@ -15,16 +15,17 @@ internal sealed class DataList<T> : DockPanel where T : class
     /// <param name="classes">mid or tall give more height to the rows, and grid draws lines between the columns.</param>
     public DataList(string name, IReadOnlyList<ListColumn<T>> columns, string classes = "")
     {
+        var hasLines = classes.Contains("grid");
         _shape = new(string.Join(',', columns.Select(column => column.Width)));
         var header = new Grid { ColumnDefinitions = [.. _shape.Select(Copy)], Height = 32 };
-        for (var i = 0; i < columns.Count; i++) header.Children.Add(Place(new TextBlock { Text = columns[i].Header, FontSize = 11.5 }.With("bold ink2"), columns[i], i));
+        for (var i = 0; i < columns.Count; i++) header.Children.Add(Place(new TextBlock { Text = columns[i].Header, FontSize = 11.5 }.With("bold ink2"), columns[i], i, hasLines && i < columns.Count - 1));
         Children.Add(new Border { Child = header, BorderThickness = new(0, 0, 0, 1) }.Paint(Border.BackgroundProperty, "SurfaceApp").Paint(Border.BorderBrushProperty, "Line").Docked(Dock.Top));
         List = new ListBox
         {
             ItemTemplate = Ui.Template<T>(item =>
             {
                 var row = new Grid { ColumnDefinitions = [.. _shape.Select(Copy)], Background = Avalonia.Media.Brushes.Transparent };
-                for (var i = 0; i < columns.Count; i++) row.Children.Add(Place(columns[i].Cell(item), columns[i], i));
+                for (var i = 0; i < columns.Count; i++) row.Children.Add(Place(columns[i].Cell(item), columns[i], i, hasLines && i < columns.Count - 1));
                 return row;
             }),
         }.With($"rows {classes}".Trim()).Named(name);
@@ -56,10 +57,12 @@ internal sealed class DataList<T> : DockPanel where T : class
 
     private static ColumnDefinition Copy(ColumnDefinition column) => new(column.Width);
 
-    private static Border Place(Control cell, ListColumn<T> column, int at)
+    private static Border Place(Control cell, ListColumn<T> column, int at, bool hasLine)
     {
         cell.VerticalAlignment = VerticalAlignment.Center;
         if (column.IsRight) cell.HorizontalAlignment = HorizontalAlignment.Right;
-        return new Border { Child = cell, Padding = new Thickness(12, 0), ClipToBounds = true }.At(at);
+        var place = new Border { Child = cell, Padding = new Thickness(12, 0), ClipToBounds = true }.At(at);
+        if (hasLine) place.Paint(Border.BorderBrushProperty, "LineSoft").BorderThickness = new(0, 0, 1, 0);
+        return place;
     }
 }

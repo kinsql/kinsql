@@ -51,7 +51,7 @@ public sealed partial class QueryTab : DocumentTab
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
-    [NotifyPropertyChangedFor(nameof(IsIdle))]
+    [NotifyPropertyChangedFor(nameof(IsIdle), nameof(ShowsRun), nameof(ShowsAnalyze))]
     public partial bool IsRunning { get; private set; }
 
     [ObservableProperty]
@@ -73,6 +73,7 @@ public sealed partial class QueryTab : DocumentTab
                 _used = Connection;
                 Document.Dialect = Connection?.Provider.Dialect ?? AnyDialect;
                 Schema = "";
+                (Plan, PlanProblem, IsPlan, CanMeasure) = (null, "", false, true);
                 _ = CloseSessionAsync();
                 break;
             case nameof(Schema): _ = CloseSessionAsync(); break;
@@ -124,6 +125,7 @@ public sealed partial class QueryTab : DocumentTab
             if (HasEdits && !await _host.Dialogs.ConfirmAsync(T.DiscardEditsQuestion(EditCount), T.DiscardEdits)) return;
             var answer = await ConfirmWritesAsync(statements, connection);
             if (answer == WriteAnswer.No) return;
+            IsPlan = false;
             if (!connection.IsConnected && !await _host.ConnectAsync(connection)) return;
             Clear();
             Status = T.Connecting;

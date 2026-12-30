@@ -31,11 +31,14 @@
           <Button x:Name="FormatButton" Click="OnFormat">
             <StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="AlignLeft" /><TextBlock Text="{Binding T.FormatText}" VerticalAlignment="Center" /></StackPanel>
           </Button>
-          <Button x:Name="RunButton" Classes="primary" Click="OnRun" IsVisible="{Binding IsIdle}">
+          <Button x:Name="RunButton" Classes="primary" Click="OnRun" IsVisible="{Binding ShowsRun}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <d:Icon Kind="Play" IsFilled="True" /><TextBlock Text="{Binding T.Run}" VerticalAlignment="Center" />
               <ContentControl x:Name="RunKeys" />
             </StackPanel>
+          </Button>
+          <Button x:Name="AnalyzeButton" Classes="primary" Click="OnAnalyze" IsVisible="{Binding ShowsAnalyze}">
+            <StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="Play" IsFilled="True" /><TextBlock Text="{Binding T.Analyze}" VerticalAlignment="Center" /></StackPanel>
           </Button>
           <Button x:Name="CancelButton" Classes="quiet" Command="{Binding CancelCommand}" IsVisible="{Binding IsRunning}">
             <StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="CircleStop" /><TextBlock Text="{Binding T.Stop}" VerticalAlignment="Center" /></StackPanel>
@@ -129,6 +132,8 @@
       <ContentControl x:Name="Message" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       <ProgressBar x:Name="Moving" IsIndeterminate="True" Height="4" MinHeight="4" VerticalAlignment="Top" Foreground="{DynamicResource AccentInk}" Background="{DynamicResource NeutralSoft}" IsVisible="False" />
     </Panel>
+
+    <q:PlanView x:Name="Plan" Grid.Row="4" Grid.RowSpan="3" IsVisible="{Binding IsPlan}" />
 
     <Border x:Name="EditBar" Grid.Row="7" Classes="foot" MinHeight="52" IsVisible="False">
       <Grid ColumnDefinitions="*,Auto">

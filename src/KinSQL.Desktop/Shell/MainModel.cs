@@ -477,13 +477,17 @@ public sealed partial class MainModel : ViewModel, ITabHost
         if (isOfTheServer) connection ??= CurrentConnection;
         else connection = null;
         var known = Tabs.OfType<PageTab>().FirstOrDefault(tab => tab.Kind == kind && tab.Connection == connection && (schema.Length == 0 || tab.Schema == schema));
-        if (known == null) return Show(new PageTab(kind, connection, schema.Length > 0 ? schema : isOfTheServer ? SelectedTab?.Schema ?? "" : "") { Part = part });
+        if (known == null) return Show(new PageTab(kind, connection, schema.Length > 0 ? schema : isOfTheServer ? SchemaOf(connection) : "") { Part = part });
         if (part.Length > 0) known.Part = part;
         // It has to look at the part even if it was already there.
         if (SelectedTab == known) OnPropertyChanged(nameof(SelectedTab));
         SelectedTab = known;
         return known;
     }
+
+    /// <summary>The schema that is being used of a connection, or nothing.</summary>
+    private string SchemaOf(Connection? connection) =>
+        SelectedTab is { Schema.Length: > 0 } tab && tab.Connection == connection ? tab.Schema : Explorer.Selected is { } row && row.Connection == connection ? row.Schema : "";
 
     /// <summary>Shows a table, and reads its first rows.</summary>
     public Task OpenTableAsync(ExplorerRow row, TablePart part = TablePart.Data) => row.Object is { } table ? OpenTableAsync(row.Connection, table, part) : Task.CompletedTask;

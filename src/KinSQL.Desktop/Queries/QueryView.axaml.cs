@@ -52,7 +52,7 @@ public sealed partial class QueryView : UserControl
         set
         {
             _window = value;
-            RunKeys.Content = Ui.Key(Shortcuts.Show(value?.Actions.FirstOrDefault(action => action.Id == "run")?.Gesture));
+            ShowKeys();
         }
     }
 
@@ -62,7 +62,13 @@ public sealed partial class QueryView : UserControl
     {
         Editor.Apply(settings);
         Results.Apply(settings);
-        RunKeys.Content = Ui.Key(Shortcuts.Show(_window?.Actions.FirstOrDefault(action => action.Id == "run")?.Gesture));
+        ShowKeys();
+    }
+
+    private void ShowKeys()
+    {
+        RunKeys.Content = Ui.Key(Keys("run"));
+        Plan.Keys = Keys("explain");
     }
 
     internal bool HasSuggestions => Editor.HasSuggestions;
@@ -101,6 +107,11 @@ public sealed partial class QueryView : UserControl
         {
             Results.Refresh();
             if (e.PropertyName == nameof(QueryTab.IsRunning)) ShowEdits();
+            ShowOutcome();
+        }
+        else if (e.PropertyName == nameof(QueryTab.IsPlan))
+        {
+            ShowEdits();
             ShowOutcome();
         }
         else if (e.PropertyName == nameof(QueryTab.Transaction)) ShowMode();
@@ -155,7 +166,7 @@ public sealed partial class QueryView : UserControl
         ExportButton.IsVisible = _result?.Store != null && _tab?.Connection != null;
         // What is written while the edits are being saved would be lost.
         Results.CanEdit = _tab is { IsIdle: true };
-        EditBar.IsVisible = _tab?.Connection is { CanWrite: true } && (_edits != null || _result is { EditProblem.Length: > 0 });
+        EditBar.IsVisible = _tab is { IsPlan: false, Connection: not null } && _tab.Connection is { CanWrite: true } && (_edits != null || _result is { EditProblem.Length: > 0 });
         EditButtons.IsVisible = _edits != null;
         var hasEdits = _edits is { Count: > 0 };
         SaveEditsButton.IsVisible = DiscardEditsButton.IsVisible = EditIcon.IsVisible = hasEdits;
@@ -181,7 +192,7 @@ public sealed partial class QueryView : UserControl
         if (isWaiting) _clock.Text = _tab!.RunningFor.ToString(@"hh\:mm\:ss");
 
         // While it runs this happens many times, and most of them nothing is different.
-        var state = (_tab, _result, isWaiting, isRunning, _result?.Outcome, rows == 0, rows, _tab?.Status, _tab?.IsRunning);
+        var state = (_tab, _result, isWaiting, isRunning, _result?.Outcome, rows == 0, rows, _tab?.Status, _tab?.IsRunning, _tab?.IsPlan);
         if (state.Equals(_shown)) return;
         _shown = state;
 
@@ -207,6 +218,14 @@ public sealed partial class QueryView : UserControl
         StatusText.Classes.Set("ok", _result is { Outcome: QueryOutcome.Complete, HasProblem: false } && _tab is { IsRunning: false });
         // A refusal has no result, and it is not something that went well.
         if (_result == null) StatusIcon.IsVisible = false;
+        if (_tab is { IsPlan: true } analyzed)
+        {
+            var isGood = analyzed is { Plan: not null, IsRunning: false };
+            (StatusIcon.IsVisible, StatusIcon.Kind) = (isGood || analyzed.PlanProblem.Length > 0, isGood ? IconKind.CircleCheck : IconKind.CircleAlert);
+            StatusIcon.Classes.Set("bad", !isGood);
+            StatusIcon.Classes.Set("ok", isGood);
+            StatusText.Classes.Set("ok", isGood);
+        }
 
         Message.Content = isWaiting ? Waiting()
             : isRunning || rows > 0 ? null
@@ -323,7 +342,7 @@ public sealed partial class QueryView : UserControl
     private void ShowRange()
     {
         var (first, last, all) = Results.Range;
-        var isVisible = all > 0;
+        var isVisible = all > 0 && _tab is not { IsPlan: true };
         RangeText.IsVisible = PageUpButton.IsVisible = PageDownButton.IsVisible = isVisible;
         if (!isVisible) return;
         RangeText.Text = Results.Filter.Length > 0 ? T.FilteredRange(first, last, all, Results.IsFilterCut) : T.Range(first, last, all);
@@ -335,6 +354,15 @@ public sealed partial class QueryView : UserControl
     private void OnPageDown(object? sender, RoutedEventArgs e) => Results.MovePage(1);
 
     private void OnFormat(object? sender, RoutedEventArgs e) => Format();
+
+    private void OnAnalyze(object? sender, RoutedEventArgs e) => Analyze();
+
+    /// <summary>Shows how the server runs the statement where the caret is, or what is selected.</summary>
+    public void Analyze()
+    {
+        if (_tab is not { IsIdle: true } tab) return;
+        _ = tab.AnalyzeAsync(Editor.CaretOffset, Editor.SelectedText);
+    }
 
     /// <summary>What is selected, or everything.</summary>
     public void Format()

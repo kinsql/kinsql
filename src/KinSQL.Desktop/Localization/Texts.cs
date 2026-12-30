@@ -771,6 +771,119 @@ public abstract class Texts
 
     public abstract string Required { get; }
 
+    public abstract string Pid { get; }
+    public abstract string ProcessesTitle { get; }
+    public abstract string StatisticsTitle { get; }
+    public abstract string SessionCount(int count);
+    public abstract string ActiveCount(int count);
+    public abstract string SearchSessions { get; }
+    public abstract string Application { get; }
+    public abstract string OwnSession { get; }
+    public abstract string ActiveState { get; }
+    public abstract string IdleState { get; }
+    public abstract string IdleInTransactionState { get; }
+    public abstract string WaitEvent { get; }
+    public abstract string WaitType { get; }
+    public abstract string CurrentQuery { get; }
+    public abstract string LastQuery { get; }
+    public abstract string InThisState { get; }
+    public abstract string SessionTitle(long id);
+    public abstract string QueryStarted { get; }
+    public abstract string ClientAddress { get; }
+    public abstract string WaitsFor(string ids);
+    public abstract string Blocks(string ids);
+    public abstract string KeepsConnection { get; }
+    public abstract string CancelQueryMore { get; }
+    public abstract string EndSessionMore { get; }
+    public abstract string CancelQuery { get; }
+    public abstract string EndSession { get; }
+    public abstract string CancelQueryText { get; }
+    public abstract string EndSessionText { get; }
+    public abstract string StopQueryOf(long id);
+    public abstract string EndSessionOf(long id);
+    public abstract string RunningFor(string time);
+    public abstract string StillBlocked { get; }
+    public abstract string StillBlockedText(long blocker, string state, string time, long id);
+    public abstract string SeeSession(long id);
+    public abstract string SessionGone(long id);
+    public abstract string QueryStopped(long id);
+    public abstract string SessionEnded(long id);
+    public abstract string OnlyOwnSessions { get; }
+    public abstract string NoSessionSelected { get; }
+    public abstract string NoSqlSeen { get; }
+    public abstract string LessThanASecond { get; }
+    public abstract string ChooseConnectionText { get; }
+    public abstract string Asking { get; }
+    public abstract string CouldNotRefresh { get; }
+    public abstract string TotalSize { get; }
+    public abstract string SizeParts { get; }
+    public abstract string SizeOfFile { get; }
+    public abstract string SizeOfSchema { get; }
+    public abstract string Sessions { get; }
+    public abstract string ActiveNow(int count);
+    public abstract string CacheHits { get; }
+    public abstract string CacheHitsText { get; }
+    public abstract string FreeSpace { get; }
+    public abstract string FreeSpaceText { get; }
+    public abstract string SchemaOf(string name);
+    public abstract string StorageByType { get; }
+    public abstract string StorageOf(string name);
+    public abstract string DataPart { get; }
+    public abstract string OtherPart { get; }
+    public abstract string UsedPart { get; }
+    public abstract string FreePart { get; }
+    public abstract string SizesByTable { get; }
+    public abstract string RowsByTable { get; }
+    public abstract string OrderedBySize { get; }
+    public abstract string EstimatedRows { get; }
+    public abstract string TotalWord { get; }
+    public abstract string SizesNote { get; }
+    public abstract string SqliteSizesNote { get; }
+    public abstract string TableTotal(int count);
+    public abstract string CopySql { get; }
+
+    public abstract string NoConnectionHere { get; }
+
+    public abstract string BackWord { get; }
+
+    public abstract string Analyze { get; }
+    public abstract string AnalyzeQuery { get; }
+    public abstract string PlanTitle { get; }
+    public abstract string RealFigures { get; }
+    public abstract string OnlyEstimates { get; }
+    public abstract string CopyPlan { get; }
+    public abstract string BackToResults { get; }
+    public abstract string PlanChoice { get; }
+    public abstract string PlanningTime { get; }
+    public abstract string ExecutionTime { get; }
+    public abstract string RealRows { get; }
+    public abstract string EstimatedCost { get; }
+    public abstract string Milliseconds(double value);
+    public abstract string Operation { get; }
+    public abstract string TimeMs { get; }
+    public abstract string LoopsWord { get; }
+    public abstract string CostWord { get; }
+    public abstract string PlanTimesNote { get; }
+    public abstract string PlanEstimatesNote { get; }
+    public abstract string Relation { get; }
+    public abstract string IndexWord { get; }
+    public abstract string ReturnedRows { get; }
+    public abstract string DiscardedRows { get; }
+    public abstract string MatchApplied { get; }
+    public abstract string FilterApplied { get; }
+    public abstract string Analyzing { get; }
+    public abstract string PlanMeasured { get; }
+    public abstract string PlanEstimated { get; }
+    public abstract string PlanNotMeasured { get; }
+    public abstract string PlanFailed { get; }
+    public abstract string PlanInTransaction { get; }
+    public abstract string NoPlanYet { get; }
+    public abstract string NoPlanYetText(string keys);
+    public abstract string AnalyzeOne { get; }
+    public abstract string ExpandStep { get; }
+
+    public abstract string Name(Core.Admin.PlanKind kind);
+
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 
@@ -813,6 +926,23 @@ public abstract class Texts
 
     public string Count(long value) => Number(value);
     public string Bytes(long value) => Size(value);
+
+    /// <summary>With one decimal, to compare sizes: 84.0 MB.</summary>
+    public string Measure(long bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1024 * 1024 ? $"{Decimal(bytes / 1024.0)} kB" : bytes < 1024L * 1024 * 1024 ? $"{Decimal(bytes / (1024.0 * 1024))} MB" : $"{Decimal(bytes / (1024.0 * 1024 * 1024))} GB";
+    public string Percent(double part) => $"{Decimal(part * 100)} %";
+
+    /// <summary>With some decimals, but not with the ones that say nothing.</summary>
+    public string Decimal(double value, int digits = 1) => value.ToString("#,0." + new string('0', digits), new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal, NumberGroupSeparator = Separators.Group });
+
+    /// <summary>The day and the hour of something that was read: 30 Dec 2026 · 10:42:18.</summary>
+    public string Stamp(DateTimeOffset when)
+    {
+        var local = when.ToLocalTime();
+        return $"{local.Day} {Months[local.Month - 1]} {local.Year} · {local:HH:mm:ss}";
+    }
+
+    /// <summary>A time that goes on, like the one of a clock: 00:01:24.</summary>
+    public string Clock(TimeSpan time) => time.TotalSeconds < 1 ? LessThanASecond : $"{(long)time.TotalHours:00}:{time.Minutes:00}:{time.Seconds:00}";
 
     /// <summary>Short names. The languages of the system are not in the program.</summary>
     protected abstract string[] Months { get; }

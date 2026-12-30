@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using KinSQL.Core.Connections;
 using KinSQL.Desktop.Design;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Shell;
@@ -16,7 +17,7 @@ public sealed partial class ExplorerView : UserControl
     private const double SmallestTree = 124;
 
     /// <summary>The tools, in the order in which they are shown.</summary>
-    private static readonly PageKind[] ToolKinds = [PageKind.History];
+    private static readonly PageKind[] ToolKinds = [PageKind.Statistics, PageKind.Processes, PageKind.Plan, PageKind.History];
 
     private bool _showing;
 
@@ -31,7 +32,6 @@ public sealed partial class ExplorerView : UserControl
             var row = Ui.Row(10, Ui.Icon(PageTab.IconOf(tool.Kind)), Ui.Line(Texts.Current.Page(tool.Kind)));
             return row;
         });
-        Tools.ItemsSource = ToolKinds.Select(kind => new Tool(kind)).ToList();
         PreferencesItem.ItemsSource = new[] { new Tool(PageKind.Preferences) };
         FilterBox.KeyDown += (_, e) =>
         {
@@ -62,19 +62,32 @@ public sealed partial class ExplorerView : UserControl
         Rows.IsVisible = model.Connections.Count > 0;
     }
 
+    /// <summary>Only the tools that the database has.</summary>
+    internal void ShowTools(DatabaseProvider? provider)
+    {
+        var tools = ToolKinds.Where(kind => kind == PageKind.History || (provider != null && (kind != PageKind.Processes || provider.HasSessions))).Select(kind => new Tool(kind)).ToList();
+        if (Tools.ItemsSource is List<Tool> shown && shown.SequenceEqual(tools)) return;
+        _showing = true;
+        var selected = Tools.SelectedItem;
+        Tools.ItemsSource = tools;
+        Tools.SelectedItem = selected;
+        _showing = false;
+    }
+
     /// <summary>Marks the tool that is open.</summary>
-    internal void ShowPage(PageTab? page)
+    internal void ShowPage(PageKind? kind)
     {
         _showing = true;
-        Tools.SelectedItem = Tools.Items.OfType<Tool>().FirstOrDefault(tool => tool.Kind == page?.Kind);
-        PreferencesItem.SelectedItem = PreferencesItem.Items.OfType<Tool>().FirstOrDefault(tool => tool.Kind == page?.Kind);
+        Tools.SelectedItem = Tools.Items.OfType<Tool>().FirstOrDefault(tool => tool.Kind == kind);
+        PreferencesItem.SelectedItem = PreferencesItem.Items.OfType<Tool>().FirstOrDefault(tool => tool.Kind == kind);
         _showing = false;
     }
 
     private void OnTool(object? sender, SelectionChangedEventArgs e)
     {
         if (_showing || (sender as ListBox)?.SelectedItem is not Tool tool) return;
-        Model.OpenPage(tool.Kind);
+        if (tool.Kind == PageKind.Plan) Window?.OpenPlan();
+        else Model.OpenPage(tool.Kind);
     }
 
     private void OnConnections(object? sender, RoutedEventArgs e) => Model.OpenPage(PageKind.Connections);

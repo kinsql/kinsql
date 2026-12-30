@@ -303,6 +303,7 @@
   <Style Selector="ListBox.rows ListBoxItem:nth-child(even)"><Setter Property="Background" Value="{DynamicResource SurfaceSubtle}" /></Style>
   <Style Selector="ListBox.rows ListBoxItem:pointerover"><Setter Property="Background" Value="{DynamicResource SurfaceLine}" /></Style>
   <Style Selector="ListBox.rows ListBoxItem:selected"><Setter Property="Background" Value="{DynamicResource AccentSoft}" /></Style>
+  <Style Selector="ListBox.rows.lined ListBoxItem"><Setter Property="Height" Value="34" /></Style>
   <Style Selector="ListBox.rows.mid ListBoxItem"><Setter Property="Height" Value="38" /></Style>
   <Style Selector="ListBox.rows.tall ListBoxItem"><Setter Property="Height" Value="47" /></Style>
   <!-- The path of a document, that also changes it. -->

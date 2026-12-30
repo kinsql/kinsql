@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using KinSQL.Core.Connections;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Design;
 
@@ -48,6 +49,32 @@ public sealed class PageTab : DocumentTab
 
     /// <summary>Stops what the page has running.</summary>
     public CancellationTokenSource Closed { get; } = new();
+
+    private readonly SemaphoreSlim _opening = new(1);
+    private SqlSession? _session;
+
+    /// <summary>What a tool asks does not make the explorer wait, so it has its own connection to the server.</summary>
+    public async Task<SqlSession> SessionAsync(Connection connection)
+    {
+        await _opening.WaitAsync(Closed.Token);
+        try
+        {
+            return _session ??= await connection.OpenSessionAsync("", Closed.Token);
+        }
+        finally
+        {
+            _opening.Release();
+        }
+    }
+
+    public override async Task CloseSessionAsync()
+    {
+        await _opening.WaitAsync();
+        var session = _session;
+        _session = null;
+        _opening.Release();
+        if (session != null) await Task.Run(async () => await session.DisposeAsync());
+    }
 
     public override Task CloseAsync()
     {

@@ -100,7 +100,8 @@ public sealed partial class MainWindow : Window, IDialogs
             Page.Content = page;
             (page as IPage)?.Shown();
         }
-        Explorer.ShowPage(tab as PageTab);
+        Explorer.ShowTools(_model.CurrentConnection?.Provider);
+        ShowTool();
         if (tab is TableTab table && _model.Explorer.Rows.FirstOrDefault(row => row.IsData && row.Connection == table.Connection && row.Object == table.Item) is { } row) _model.Explorer.Selected = row;
         Dispatcher.UIThread.Post(() => { if (_model.SelectedTab is QueryTab && _dialogs.Count == 0) Query.FocusEditor(); }, DispatcherPriority.Loaded);
     }
@@ -128,11 +129,40 @@ public sealed partial class MainWindow : Window, IDialogs
     private Connection? _connection;
 
     /// <summary>The bar at the bottom and the title speak of the connection that is being used.</summary>
+    private QueryTab? _query;
+
+    /// <summary>Marks the tool that is open. The analysis of a query is seen in its own tab.</summary>
+    private void ShowTool()
+    {
+        if (_query != null) _query.PropertyChanged -= OnQueryChanged;
+        _query = _model.SelectedTab as QueryTab;
+        if (_query != null) _query.PropertyChanged += OnQueryChanged;
+        Explorer.ShowPage(_query is { IsPlan: true } ? PageKind.Plan : (_model.SelectedTab as PageTab)?.Kind);
+    }
+
+    private void OnQueryChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(QueryTab.IsPlan)) ShowTool();
+    }
+
+    /// <summary>Goes to a query to analyze it. Nothing runs until the user asks for it.</summary>
+    internal void OpenPlan()
+    {
+        if (_model.SelectedTab is not QueryTab)
+        {
+            var connection = _model.CurrentConnection;
+            if (_model.Tabs.OfType<QueryTab>().LastOrDefault(tab => tab.Connection == connection) is { } last) _model.SelectedTab = last;
+            else _model.Open(connection, _model.SelectedTab?.Schema ?? "");
+        }
+        ((QueryTab)_model.SelectedTab!).IsPlan = true;
+    }
+
     private void FollowConnection()
     {
         if (_connection != null) _connection.PropertyChanged -= OnConnectionChanged;
         _connection = _model.CurrentConnection;
         if (_connection != null) _connection.PropertyChanged += OnConnectionChanged;
+        Explorer.ShowTools(_connection?.Provider);
         ShowState();
     }
 
@@ -228,6 +258,7 @@ public sealed partial class MainWindow : Window, IDialogs
             new("run", ActionGroup.Queries, T.RunQuery, "Ctrl+Enter", () => Query.Run(), HasQuery),
             new("run-all", ActionGroup.Queries, T.RunSelectionOrAll, "Ctrl+Shift+Enter", () => Query.RunAll(), HasQuery),
             new("stop", ActionGroup.Queries, T.Stop, "Ctrl+OemPeriod", () => ShownRows?.CancelCommand.Execute(null), () => ShownRows?.CancelCommand.CanExecute(null) == true),
+            new("explain", ActionGroup.Queries, T.AnalyzeQuery, "Ctrl+E", () => Query.Analyze(), HasQuery),
             new("format", ActionGroup.Queries, T.FormatSql, "Ctrl+Shift+F", () => Query.Format(), HasQuery),
             new("save", ActionGroup.Queries, T.SaveQuery, "Ctrl+S", SaveWhatIsShown, () => _model.SelectedTab is QueryTab or TableTab),
             new("find", ActionGroup.Queries, T.FindText, "Ctrl+F", () => Query.OpenFind(), HasQuery),
