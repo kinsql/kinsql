@@ -16,8 +16,8 @@ Only what has been tested is here. "Not tested" does not mean that it fails.
 
 | System | State |
 |---|---|
-| Windows x64 | Tested by hand and with automatic tests |
-| Windows ARM64, Linux x64 and ARM64, macOS x64 and ARM64 | The tests pass and the native build works (2026-12-29). Not used by hand |
+| Windows x64 | Tested by hand and with automatic tests. Installed, updated and uninstalled |
+| Windows ARM64, Linux x64 and ARM64, macOS x64 and ARM64 | The tests pass, and the packaged application starts (2026-12-30). Not used by hand |
 
 ## The way to the server
 
