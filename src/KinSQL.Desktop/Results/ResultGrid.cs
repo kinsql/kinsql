@@ -16,6 +16,9 @@ using KinSQL.Desktop.Localization;
 
 namespace KinSQL.Desktop.Results;
 
+/// <summary>Where the user is in a result, to come back to it later.</summary>
+internal sealed record GridPlace(double[] Widths, bool[] SetByUser, double Top, double Left, long Row, int Column);
+
 /// <summary>
 /// Shows a result of any size. There are no controls for the cells: only the
 /// text of the visible ones exists, and it is drawn directly.
@@ -48,6 +51,12 @@ public sealed class ResultGrid : Grid
     public void Refresh() => _cells.Refresh();
 
     internal Cells View => _cells;
+
+    internal GridPlace? Place
+    {
+        get => _cells.Place;
+        set => _cells.Place = value;
+    }
 
     private void UpdateBars()
     {
@@ -121,6 +130,19 @@ public sealed class ResultGrid : Grid
                 _top = _left = 0;
                 _selectedRow = -1;
                 _selectedColumn = 0;
+                Refresh();
+            }
+        }
+
+        /// <summary>It has to be set after its result.</summary>
+        public GridPlace? Place
+        {
+            get => _store == null ? null : new([.. _widths], [.. _setByUser], _top, _left, _selectedRow, _selectedColumn);
+            set
+            {
+                if (value == null || value.Widths.Length != _widths.Length) return;
+                (_widths, _setByUser, _selectedRow, _selectedColumn) = ([.. value.Widths], [.. value.SetByUser], value.Row, value.Column);
+                (_top, _left, _sized) = (value.Top, value.Left, true);
                 Refresh();
             }
         }

@@ -1,5 +1,6 @@
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
+using KinSQL.Desktop.Editor;
 
 namespace KinSQL.Desktop.Localization;
 
@@ -17,6 +18,8 @@ internal sealed class SpanishTexts : Texts
     public override string EncryptionRequired => "Cifrada";
     public override string EncryptionPreferred => "Cifrada si está disponible";
     public override string Connect => "Conectar";
+    public override string EncryptionLabel => "Cifrado";
+    public override string HostNeeded => "Falta el servidor.";
     public override string Disconnect => "Desconectar";
     public override string Run => "Ejecutar";
     public override string Cancel => "Cancelar";
@@ -62,4 +65,65 @@ internal sealed class SpanishTexts : Texts
     public override string Results => "Resultados";
     public override string ResultsSize(long rows, int columns) => $"{Number(rows)} filas, {columns} columnas";
     public override string Cell(long row, string column, string value) => $"Fila {row}, {column}: {value}";
+
+    public override string NothingHere => "No hay nada";
+    public override string ChooseConnection => "Elige una conexión para esta pestaña.";
+    public override string NewConnection => "Nueva conexión";
+    public override string EditConnection => "Editar conexión";
+    public override string ConnectionName => "Nombre";
+    public override string Environment => "Entorno";
+    public override string Development => "Desarrollo";
+    public override string Staging => "Pruebas";
+    public override string Production => "Producción";
+    public override string DatabaseFile => "Archivo de la base de datos";
+    public override string Browse => "Buscar…";
+    public override string Save => "Guardar";
+    public override string GoBack => "Cancelar";
+    public override string Edit => "Editar…";
+    public override string Delete => "Eliminar";
+    public override string Replace => "Reemplazar";
+    public override string NameNeeded => "Falta el nombre.";
+    public override string DatabaseNeeded => "Falta el archivo de la base de datos.";
+    public override string PasswordNotSaved => "La contraseña no se guarda. Se pide al conectar.";
+    public override string NewQuery => "Nueva consulta";
+    public override string ViewRows => "Ver filas";
+    public override string CopyName => "Copiar nombre";
+    public override string Refresh => "Actualizar";
+    public override string Filter => "Filtrar tablas";
+    public override string Explorer => "Explorador";
+    public override string Saved => "Guardadas";
+    public override string History => "Historial";
+    public override string Search => "Buscar";
+    public override string ClearHistory => "Borrar historial";
+    public override string ClearHistoryQuestion => "Se borrará todo el historial.";
+    public override string RunAll => "Ejecutar todo";
+    public override string SaveQuery => "Guardar consulta";
+    public override string OpenFile => "Abrir archivo…";
+    public override string CloseTab => "Cerrar pestaña";
+    public override string CloseRunningTab => "Una consulta sigue en marcha en esta pestaña. Se cancelará.";
+    public override string DefaultSchema => "Esquema por defecto";
+    public override string NoConnection => "Sin conexión";
+    public override string NoTabs => "No hay consultas abiertas";
+    public override string FindText => "Buscar en el texto";
+    public override string NewerData => "Los datos locales son de una versión posterior de KinSQL. No se guardan pestañas, historial ni conexiones.";
+    public override string OtherWindow => "Hay otro KinSQL abierto. Las pestañas de esta ventana no se guardan.";
+    public override string CannotUseData(string reason) => $"Los datos locales no se pueden usar, así que no se guarda nada: {reason}";
+    public override string CannotSave(string reason) => $"No se pudieron guardar los datos locales: {reason}";
+    public override string CannotOpenFile(string reason) => $"No se pudo abrir el archivo: {reason}";
+    public override string QueryTitle(int number) => $"Consulta {number}";
+    public override string DeleteConnection(string name) => $"La conexión {name} se eliminará de KinSQL. La base de datos no cambia.";
+    public override string DeleteQuery(string name) => $"La consulta guardada {name} se eliminará.";
+    public override string ReplaceQuery(string name) => $"Ya existe una consulta guardada con el nombre {name}.";
+    public override string ConnectTo(string name) => $"Conectar a {name}";
+    public override string NoMatches => "Sin resultados";
+
+    public override string Kind(SuggestionKind kind) => kind switch
+    {
+        SuggestionKind.Table => "tabla",
+        SuggestionKind.View => "vista",
+        SuggestionKind.Schema => "esquema",
+        SuggestionKind.Alias => "tabla",
+        SuggestionKind.Function => "función",
+        _ => "",
+    };
 }

@@ -1,5 +1,6 @@
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
+using KinSQL.Desktop.Editor;
 
 namespace KinSQL.Desktop.Localization;
 
@@ -17,6 +18,8 @@ internal sealed class EnglishTexts : Texts
     public override string EncryptionRequired => "Encrypted";
     public override string EncryptionPreferred => "Encrypted if available";
     public override string Connect => "Connect";
+    public override string EncryptionLabel => "Encryption";
+    public override string HostNeeded => "The host is needed.";
     public override string Disconnect => "Disconnect";
     public override string Run => "Run";
     public override string Cancel => "Cancel";
@@ -62,4 +65,65 @@ internal sealed class EnglishTexts : Texts
     public override string Results => "Results";
     public override string ResultsSize(long rows, int columns) => $"{Number(rows)} rows, {columns} columns";
     public override string Cell(long row, string column, string value) => $"Row {row}, {column}: {value}";
+
+    public override string NothingHere => "Nothing here";
+    public override string ChooseConnection => "Choose a connection for this tab.";
+    public override string NewConnection => "New connection";
+    public override string EditConnection => "Edit connection";
+    public override string ConnectionName => "Name";
+    public override string Environment => "Environment";
+    public override string Development => "Development";
+    public override string Staging => "Staging";
+    public override string Production => "Production";
+    public override string DatabaseFile => "Database file";
+    public override string Browse => "Browse…";
+    public override string Save => "Save";
+    public override string GoBack => "Cancel";
+    public override string Edit => "Edit…";
+    public override string Delete => "Delete";
+    public override string Replace => "Replace";
+    public override string NameNeeded => "A name is needed.";
+    public override string DatabaseNeeded => "The database file is needed.";
+    public override string PasswordNotSaved => "The password is not saved. It is asked for when connecting.";
+    public override string NewQuery => "New query";
+    public override string ViewRows => "View rows";
+    public override string CopyName => "Copy name";
+    public override string Refresh => "Refresh";
+    public override string Filter => "Filter tables";
+    public override string Explorer => "Explorer";
+    public override string Saved => "Saved";
+    public override string History => "History";
+    public override string Search => "Search";
+    public override string ClearHistory => "Clear history";
+    public override string ClearHistoryQuestion => "The whole history will be deleted.";
+    public override string RunAll => "Run all";
+    public override string SaveQuery => "Save query";
+    public override string OpenFile => "Open file…";
+    public override string CloseTab => "Close tab";
+    public override string CloseRunningTab => "A query is still running in this tab. It will be canceled.";
+    public override string DefaultSchema => "Default schema";
+    public override string NoConnection => "No connection";
+    public override string NoTabs => "No open queries";
+    public override string FindText => "Find";
+    public override string NewerData => "The local data was made by a later version of KinSQL. Tabs, history and connections are not saved.";
+    public override string OtherWindow => "Another KinSQL is open. The tabs of this window are not saved.";
+    public override string CannotUseData(string reason) => $"The local data cannot be used, so nothing is saved: {reason}";
+    public override string CannotSave(string reason) => $"Cannot save the local data: {reason}";
+    public override string CannotOpenFile(string reason) => $"Cannot open the file: {reason}";
+    public override string QueryTitle(int number) => $"Query {number}";
+    public override string DeleteConnection(string name) => $"The connection {name} will be deleted from KinSQL. The database does not change.";
+    public override string DeleteQuery(string name) => $"The saved query {name} will be deleted.";
+    public override string ReplaceQuery(string name) => $"There is already a saved query with the name {name}.";
+    public override string ConnectTo(string name) => $"Connect to {name}";
+    public override string NoMatches => "No results";
+
+    public override string Kind(SuggestionKind kind) => kind switch
+    {
+        SuggestionKind.Table => "table",
+        SuggestionKind.View => "view",
+        SuggestionKind.Schema => "schema",
+        SuggestionKind.Alias => "table",
+        SuggestionKind.Function => "function",
+        _ => "",
+    };
 }

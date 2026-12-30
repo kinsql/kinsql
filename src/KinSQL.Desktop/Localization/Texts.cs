@@ -1,5 +1,7 @@
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
+using KinSQL.Desktop.Editor;
+using KinSQL.Desktop.Storage;
 
 namespace KinSQL.Desktop.Localization;
 
@@ -24,6 +26,8 @@ public abstract class Texts
     public abstract string EncryptionRequired { get; }
     public abstract string EncryptionPreferred { get; }
     public abstract string Connect { get; }
+    public abstract string EncryptionLabel { get; }
+    public abstract string HostNeeded { get; }
     public abstract string Disconnect { get; }
     public abstract string Run { get; }
     public abstract string Cancel { get; }
@@ -49,9 +53,68 @@ public abstract class Texts
     public abstract string ResultsSize(long rows, int columns);
     public abstract string Cell(long row, string column, string value);
 
+    public abstract string NothingHere { get; }
+    public abstract string ChooseConnection { get; }
+    public abstract string NewConnection { get; }
+    public abstract string EditConnection { get; }
+    public abstract string ConnectionName { get; }
+    public abstract string Environment { get; }
+    public abstract string Development { get; }
+    public abstract string Staging { get; }
+    public abstract string Production { get; }
+    public abstract string DatabaseFile { get; }
+    public abstract string Browse { get; }
+    public abstract string Save { get; }
+    public abstract string GoBack { get; }
+    public abstract string Edit { get; }
+    public abstract string Delete { get; }
+    public abstract string Replace { get; }
+    public abstract string NameNeeded { get; }
+    public abstract string DatabaseNeeded { get; }
+    public abstract string PasswordNotSaved { get; }
+    public abstract string NewQuery { get; }
+    public abstract string ViewRows { get; }
+    public abstract string CopyName { get; }
+    public abstract string Refresh { get; }
+    public abstract string Filter { get; }
+    public abstract string Explorer { get; }
+    public abstract string Saved { get; }
+    public abstract string History { get; }
+    public abstract string Search { get; }
+    public abstract string ClearHistory { get; }
+    public abstract string ClearHistoryQuestion { get; }
+    public abstract string RunAll { get; }
+    public abstract string SaveQuery { get; }
+    public abstract string OpenFile { get; }
+    public abstract string CloseTab { get; }
+    public abstract string CloseRunningTab { get; }
+    public abstract string DefaultSchema { get; }
+    public abstract string NoConnection { get; }
+    public abstract string NoTabs { get; }
+    public abstract string FindText { get; }
+    public abstract string NewerData { get; }
+    public abstract string OtherWindow { get; }
+    public abstract string CannotUseData(string reason);
+    public abstract string CannotSave(string reason);
+    public abstract string CannotOpenFile(string reason);
+    public abstract string QueryTitle(int number);
+    public abstract string DeleteConnection(string name);
+    public abstract string DeleteQuery(string name);
+    public abstract string ReplaceQuery(string name);
+    public abstract string ConnectTo(string name);
+    public abstract string NoMatches { get; }
+    public abstract string Kind(SuggestionKind kind);
+
     protected string Number(long value) =>
         value.ToString("#,0", new System.Globalization.NumberFormatInfo { NumberGroupSeparator = Separators.Group });
 
     protected string Seconds(TimeSpan value) =>
         value.TotalSeconds.ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal }) + " s";
+
+    public string Name(DatabaseEnvironment environment) => environment switch
+    {
+        DatabaseEnvironment.Production => Production,
+        DatabaseEnvironment.Staging => Staging,
+        _ => Development,
+    };
 }

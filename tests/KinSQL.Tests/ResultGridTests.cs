@@ -12,17 +12,10 @@ using Xunit;
 
 namespace KinSQL.Tests;
 
-public static class HeadlessApp
-{
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<Desktop.App>().UseSkia().WithInterFont()
-        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
-}
-
+[Collection("window")]
 public class ResultGridTests
 {
-    private static readonly HeadlessUnitTestSession Ui = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
-
-    private static Task OnUi(Action<Window, ResultGrid> test) => Ui.Dispatch(() =>
+    private static Task OnUi(Action<Window, ResultGrid> test) => HeadlessApp.Ui.Dispatch(() =>
     {
         var grid = new ResultGrid();
         var window = new Window { Width = 1200, Height = 700, Content = grid };

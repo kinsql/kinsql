@@ -1,55 +1,75 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:l="using:KinSQL.Desktop.Localization"
-        xmlns:r="using:KinSQL.Desktop.Results"
-        xmlns:c="using:KinSQL.Core.Connections"
+        xmlns:s="using:KinSQL.Desktop.Shell"
+        xmlns:x2="using:KinSQL.Desktop.Explorer"
+        xmlns:q="using:KinSQL.Desktop.Queries"
+        xmlns:d="using:KinSQL.Desktop.Storage"
         x:Class="KinSQL.Desktop.Shell.MainWindow"
-        x:DataType="l:Texts"
-        Title="KinSQL" Icon="/Assets/kinsql.ico" Width="1200" Height="760" MinWidth="720" MinHeight="420">
-  <Grid RowDefinitions="Auto,180,4,*,Auto">
-    <Border Padding="10,8">
+        x:DataType="s:MainModel"
+        Title="KinSQL" Icon="/Assets/kinsql.ico" Width="1280" Height="800" MinWidth="760" MinHeight="460">
+  <Grid ColumnDefinitions="280,4,*" RowDefinitions="Auto,*">
+    <Border Grid.ColumnSpan="3" Classes="badge" CornerRadius="0" IsVisible="{Binding HasProblem}"><TextBlock Text="{Binding Problem}" TextWrapping="Wrap" /></Border>
+
+    <Border Grid.Row="1" Background="{DynamicResource SideBrush}">
+      <TabControl x:Name="Side" Padding="0" SelectionChanged="OnSideChanged">
+        <TabControl.Styles><Style Selector="TabItem"><Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="34" /><Setter Property="Padding" Value="10,0" /></Style></TabControl.Styles>
+        <TabItem Header="{Binding T.Explorer}"><x2:ExplorerView /></TabItem>
+        <TabItem Header="{Binding T.Saved}">
+          <ListBox x:Name="SavedList" Classes="side" ItemsSource="{Binding SavedQueries}" DoubleTapped="OnSavedOpened" KeyDown="OnSavedKey">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="d:SavedQuery"><TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Text}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </TabItem>
+        <TabItem x:Name="HistoryTab" Header="{Binding T.History}">
+          <DockPanel>
+            <TextBox DockPanel.Dock="Top" Margin="8" PlaceholderText="{Binding T.Search}" Text="{Binding HistorySearch}" />
+            <Button DockPanel.Dock="Bottom" Margin="8" Content="{Binding T.ClearHistory}" Command="{Binding ClearHistoryCommand}" />
+            <ListBox x:Name="HistoryList" Classes="side" ItemsSource="{Binding History}" DoubleTapped="OnHistoryOpened" KeyDown="OnHistoryKey">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="d:HistoryEntry">
+                  <StackPanel ToolTip.Tip="{Binding Text}" Margin="0,2">
+                    <TextBlock Text="{Binding Text, Converter={x:Static s:MainWindow.OneLine}}" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource CodeFont}" FontSize="12" />
+                    <TextBlock Text="{Binding Converter={x:Static s:MainWindow.When}}" FontSize="11" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </TabItem>
+      </TabControl>
+    </Border>
+
+    <GridSplitter Grid.Row="1" Grid.Column="1" ResizeDirection="Columns" />
+
+    <DockPanel Grid.Row="1" Grid.Column="2">
+      <DockPanel DockPanel.Dock="Top" Background="{DynamicResource SideBrush}">
+        <Button DockPanel.Dock="Right" Classes="icon" Margin="4" Command="{Binding NewTabCommand}" ToolTip.Tip="Ctrl+T" AutomationProperties.Name="{Binding T.NewQuery}">
+          <PathIcon Data="{StaticResource PlusIcon}" />
+        </Button>
+        <ListBox x:Name="TabList" Classes="strip" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" PointerReleased="OnTabReleased">
+          <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="q:QueryTab">
+              <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Connection.Name}">
+                <Ellipse Width="7" Height="7" Fill="#5157D6" IsVisible="{Binding IsRunning}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Title}" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Button Classes="icon" Padding="3" Click="OnTabClose" AutomationProperties.Name="{Binding T.CloseTab}"><PathIcon Data="{StaticResource CloseIcon}" Width="8" Height="8" /></Button>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
       <Panel>
-        <WrapPanel x:Name="ConnectForm" ItemSpacing="8" LineSpacing="8">
-          <ComboBox x:Name="ProviderBox" Width="170" SelectionChanged="OnProviderChanged" AutomationProperties.Name="{Binding Engine}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="c:DatabaseProvider">
-                <TextBlock Text="{Binding Name}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <TextBox x:Name="HostBox" Width="190" PlaceholderText="{Binding Host}" Text="127.0.0.1" />
-          <TextBox x:Name="PortBox" Width="64" PlaceholderText="{Binding Port}" Text="3306" />
-          <TextBox x:Name="UserBox" Width="130" PlaceholderText="{Binding User}" />
-          <TextBox x:Name="PasswordBox" Width="130" PlaceholderText="{Binding Password}" PasswordChar="●" />
-          <TextBox x:Name="DatabaseBox" Width="150" PlaceholderText="{Binding Database}" />
-          <ComboBox x:Name="EncryptionBox" Width="230" SelectedIndex="1">
-            <ComboBoxItem Content="{Binding EncryptionVerified}" />
-            <ComboBoxItem Content="{Binding EncryptionRequired}" />
-            <ComboBoxItem Content="{Binding EncryptionPreferred}" />
-          </ComboBox>
-          <Button x:Name="ConnectButton" Classes="accent" Content="{Binding Connect}" Click="OnConnect" />
-        </WrapPanel>
-        <DockPanel x:Name="ConnectedBar" IsVisible="False">
-          <Button x:Name="DisconnectButton" DockPanel.Dock="Right" Content="{Binding Disconnect}" Click="OnDisconnect" />
-          <TextBlock x:Name="ServerText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        </DockPanel>
+        <q:QueryView x:Name="Query" DataContext="{Binding SelectedTab}" />
+        <StackPanel IsVisible="{Binding HasNoTabs}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+          <TextBlock Text="{Binding T.NoTabs}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+            <Button Content="{Binding T.NewConnection}" Command="{Binding NewConnectionCommand}" />
+            <Button Classes="accent" Content="{Binding T.NewQuery}" Command="{Binding NewTabCommand}" />
+          </StackPanel>
+        </StackPanel>
       </Panel>
-    </Border>
-
-    <DockPanel Grid.Row="1" Margin="10,0">
-      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8">
-        <Button x:Name="RunButton" Classes="accent" Content="{Binding Run}" Click="OnRun" IsEnabled="False" ToolTip.Tip="Ctrl+Enter" />
-        <Button x:Name="CancelButton" Content="{Binding Cancel}" Click="OnCancel" IsEnabled="False" ToolTip.Tip="Esc" />
-      </StackPanel>
-      <TextBox x:Name="SqlBox" AcceptsReturn="True" AcceptsTab="True" FontFamily="{StaticResource CodeFont}"
-               PlaceholderText="SELECT …" VerticalContentAlignment="Top" />
     </DockPanel>
-
-    <GridSplitter Grid.Row="2" ResizeDirection="Rows" />
-    <r:ResultGrid x:Name="Results" Grid.Row="3" />
-
-    <Border Grid.Row="4" Padding="10,5">
-      <SelectableTextBlock x:Name="StatusText" Text="{Binding NotConnected}" TextWrapping="Wrap" MaxHeight="90" />
-    </Border>
   </Grid>
 </Window>

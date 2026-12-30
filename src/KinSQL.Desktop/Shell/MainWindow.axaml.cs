@@ -1,188 +1,207 @@
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using KinSQL.Core.Connections;
-using KinSQL.Core.Queries;
-using KinSQL.Core.Results;
+using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Localization;
+using KinSQL.Desktop.Queries;
+using KinSQL.Desktop.Storage;
 
 namespace KinSQL.Desktop.Shell;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, IDialogs
 {
     private static readonly Texts T = Texts.Current;
 
-    private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(60) };
-    private SqlSession? _session;
-    private QueryRun? _run;
-    private ResultStore? _store;
+    public static readonly FuncValueConverter<string?, string> OneLine = new(text =>
+        string.Join(' ', (text ?? "")[..Math.Min(text?.Length ?? 0, 200)].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+
+    public static readonly FuncValueConverter<HistoryEntry?, string> When = new(entry =>
+        entry == null ? "" : $"{entry.Started.LocalDateTime:yyyy-MM-dd HH:mm}  ·  {entry.Connection}  ·  {T.Rows(entry.Rows, entry.Elapsed)}");
+
+    private readonly MainModel _model;
     private bool _closing;
 
-    public MainWindow()
+    public MainWindow() : this(LocalData.DefaultFolder) { }
+
+    public MainWindow(string folder)
     {
-        DataContext = T;
         InitializeComponent();
-        ProviderBox.ItemsSource = Providers.All;
-        ProviderBox.SelectedIndex = 0;
-        _refresh.Tick += (_, _) => ShowProgress();
+        var (data, problem) = OpenData(folder);
+        _model = new MainModel(data, this, problem);
+        Query.Model = _model;
+        DataContext = _model;
+        Query.IsVisible = !_model.HasNoTabs;
+        _model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(MainModel.SelectedTab)) return;
+            Query.IsVisible = _model.SelectedTab != null;
+            Dispatcher.UIThread.Post(Query.FocusEditor, DispatcherPriority.Loaded);
+        };
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Closing += OnClosing;
     }
 
-    private async void OnConnect(object? sender, RoutedEventArgs e)
+    internal MainModel Model => _model;
+
+    private static (LocalData?, string) OpenData(string folder)
     {
-        var provider = (DatabaseProvider)ProviderBox.SelectedItem!;
-        var port = 0;
-        if (!provider.IsFile && (!int.TryParse(PortBox.Text, out port) || port is <= 0 or > 65535))
-        {
-            StatusText.Text = T.InvalidPort;
-            return;
-        }
-        var settings = new ConnectionSettings
-        {
-            Host = provider.IsFile ? "" : HostBox.Text?.Trim() ?? "",
-            Port = port,
-            User = UserBox.Text ?? "",
-            Password = PasswordBox.Text ?? "",
-            Database = DatabaseBox.Text?.Trim() ?? "",
-            Encryption = (Encryption)EncryptionBox.SelectedIndex,
-        };
-        ConnectForm.IsEnabled = false;
-        StatusText.Text = T.Connecting;
         try
         {
-            _session = await Task.Run(() => provider.OpenAsync(settings));
-            PasswordBox.Text = "";
-            ServerText.Text = $"{T.ReadOnly}  ·  {settings}  ·  {_session.ServerVersion}" +
-                (provider.IsFile ? "" : $"  ·  {(_session.IsEncrypted ? T.Encrypted : T.NotEncrypted)}");
-            StatusText.Text = T.Connected;
-            SetConnected(true);
-            SqlBox.Focus();
+            var data = new LocalData(folder);
+            return (data, data.OwnsTabs ? "" : T.OtherWindow);
         }
-        catch (Exception error)
+        catch (NewerDataException)
         {
-            StatusText.Text = error is UnsafeServerException { IsTooOld: var old } ? old ? T.ServerTooOld : T.ServerUnsafe : T.CannotConnect(Describe(error));
+            return (null, T.NewerData);
         }
-        finally
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
-            ConnectForm.IsEnabled = true;
+            // What is there is not deleted: somebody may be able to recover it.
+            return (null, T.CannotUseData(error.Message));
         }
-    }
-
-    private void OnProviderChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (ProviderBox.SelectedItem is not DatabaseProvider provider) return;
-        PortBox.Text = provider.DefaultPort.ToString();
-        HostBox.IsVisible = PortBox.IsVisible = UserBox.IsVisible = PasswordBox.IsVisible = EncryptionBox.IsVisible = !provider.IsFile;
-    }
-
-    private async void OnDisconnect(object? sender, RoutedEventArgs e)
-    {
-        DisconnectButton.IsEnabled = false;
-        await CloseSessionAsync();
-        DisconnectButton.IsEnabled = true;
-        SetConnected(false);
-        StatusText.Text = T.NotConnected;
-    }
-
-    private void SetConnected(bool connected)
-    {
-        ConnectForm.IsVisible = !connected;
-        ConnectedBar.IsVisible = connected;
-        RunButton.IsEnabled = connected;
-    }
-
-    private async void OnRun(object? sender, RoutedEventArgs e)
-    {
-        if (_session is not { } session || _run != null) return;
-        var sql = SqlBox.SelectedText is { Length: > 0 } selected ? selected : SqlBox.Text ?? "";
-        QueryRun run;
-        try
-        {
-            run = session.Start(sql);
-        }
-        catch (QueryRefusedException refused)
-        {
-            StatusText.Text = T.Refused(refused.Refusal);
-            return;
-        }
-
-        _run = run;
-        RunButton.IsEnabled = false;
-        CancelButton.IsEnabled = true;
-        ShowStore(null);
-        _refresh.Start();
-        if (await run.Store is { } store) ShowStore(store);
-        var outcome = await run.Completion;
-        _refresh.Stop();
-        _run = null;
-        CancelButton.IsEnabled = false;
-        RunButton.IsEnabled = _session != null;
-        Results.Refresh();
-
-        StatusText.Text = T.Outcome(outcome, T.Rows(_store?.RowCount ?? 0, run.Elapsed), run.Error == null ? "" : Describe(run.Error));
-    }
-
-    private void ShowStore(ResultStore? store)
-    {
-        Results.Store = store;
-        _store?.Dispose();
-        _store = store;
-    }
-
-    private void ShowProgress()
-    {
-        if (_run is not { } run) return;
-        Results.Refresh();
-        var rows = _store?.RowCount ?? 0;
-        StatusText.Text = CancelButton.IsEnabled ? T.Running(rows, run.Elapsed) : T.Canceling(rows, run.Elapsed);
-    }
-
-    private void OnCancel(object? sender, RoutedEventArgs e)
-    {
-        if (_run is not { } run) return;
-        CancelButton.IsEnabled = false;
-        ShowProgress();
-        run.Cancel();
     }
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && ConnectedBar.IsVisible) OnRun(sender, e);
-        else if (e.Key == Key.F5) OnRun(sender, e);
-        else if (e.Key == Key.Escape && _run != null) OnCancel(sender, e);
-        else if (e.Key == Key.Enter && ConnectForm is { IsVisible: true, IsEnabled: true } && ConnectForm.IsKeyboardFocusWithin && e.Source is not Button) OnConnect(sender, e);
-        else return;
+        var control = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        switch (e.Key)
+        {
+            case Key.Enter when control && shift: Query.RunAll(); break;
+            case Key.Enter when control: Query.Run(); break;
+            case Key.F5 when Query.IsKeyboardFocusWithin: Query.Run(); break;
+            case Key.T or Key.N when control: _model.NewTabCommand.Execute(null); break;
+            case Key.W when control: _model.CloseTabCommand.Execute(null); break;
+            case Key.S when control: _model.SaveQueryCommand.Execute(null); break;
+            case Key.O when control: _ = OpenFileAsync(); break;
+            case Key.F when control && _model.SelectedTab != null: Query.OpenFind(); break;
+            case Key.Tab when control && _model.Tabs.Count > 1:
+                var next = _model.Tabs.IndexOf(_model.SelectedTab!) + (shift ? -1 : 1);
+                _model.SelectedTab = _model.Tabs[(next + _model.Tabs.Count) % _model.Tabs.Count];
+                break;
+            case Key.Escape when Query.CloseFind(): break;
+            case Key.Escape when _model.SelectedTab is { } tab && tab.CancelCommand.CanExecute(null): tab.CancelCommand.Execute(null); break;
+            default: return;
+        }
         e.Handled = true;
     }
 
-    private async Task CloseSessionAsync()
+    private async Task OpenFileAsync()
     {
-        if (_session is not { } session) return;
-        _session = null;
-        await Task.Run(async () => await session.DisposeAsync());
-        ShowStore(null);
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = T.OpenFile,
+            FileTypeFilter = [new("SQL") { Patterns = ["*.sql", "*.txt"] }, FilePickerFileTypes.All],
+        });
+        if (files is not [var file]) return;
+        try
+        {
+            await using var stream = await file.OpenReadAsync();
+            using var reader = new StreamReader(stream);
+            var text = await reader.ReadToEndAsync();
+            _model.Open(_model.SelectedTab?.Connection, _model.SelectedTab?.Schema ?? "", text, file.Name);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            await new Dialog(T.OpenFile, Dialog.Text(T.CannotOpenFile(error.Message)), "OK").ShowDialog<bool>(this);
+        }
     }
+
+    private void OnSideChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded && HistoryTab.IsSelected && e.Source == Side) _ = _model.ReadHistoryAsync();
+    }
+
+    private void OnTabClose(object? sender, RoutedEventArgs e) => _model.CloseTabCommand.Execute((sender as Control)?.DataContext as QueryTab);
+
+    private void OnTabReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.InitialPressMouseButton == MouseButton.Middle && (e.Source as Control)?.DataContext is QueryTab tab) _model.CloseTabCommand.Execute(tab);
+    }
+
+    private void OnSavedOpened(object? sender, TappedEventArgs e) => OpenSaved();
+    private void OnHistoryOpened(object? sender, TappedEventArgs e) => OpenHistory();
+
+    private void OpenSaved()
+    {
+        if (SavedList.SelectedItem is SavedQuery query) _model.OpenSaved(query);
+    }
+
+    private void OpenHistory()
+    {
+        if (HistoryList.SelectedItem is HistoryEntry entry) _model.OpenHistory(entry);
+    }
+
+    private void OnSavedKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) OpenSaved();
+        else if (e.Key == Key.Delete && SavedList.SelectedItem is SavedQuery query) _ = _model.DeleteSavedAsync(query);
+    }
+
+    private void OnHistoryKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) OpenHistory();
+    }
+
+    // What is asked
+
+    public async Task<Profile?> EditProfileAsync(Profile? profile)
+    {
+        var form = profile == null ? new ConnectionForm() : new ConnectionForm(profile);
+        var dialog = new Dialog(profile == null ? T.NewConnection : T.EditConnection, form, T.Save, () => Task.FromResult(form.Problem()), 480);
+        return await dialog.ShowDialog<bool>(this) ? form.ToProfile() : null;
+    }
+
+    public async Task<bool> ConnectAsync(Connection connection)
+    {
+        if (!connection.NeedsPassword)
+        {
+            await connection.ConnectAsync("");
+            return true;
+        }
+        var password = new TextBox { PasswordChar = '●', PlaceholderText = T.Password };
+        password.AttachedToVisualTree += (_, _) => password.Focus();
+        var content = new StackPanel { Spacing = 10, Children = { Dialog.Text($"{connection.Profile.User}@{connection.Profile.Host}:{connection.Profile.Port}"), password } };
+        using var cancel = new CancellationTokenSource();
+        var dialog = new Dialog(T.ConnectTo(connection.Name), content, T.Connect, async () =>
+        {
+            try
+            {
+                await connection.ConnectAsync(password.Text ?? "", cancel.Token);
+                return null;
+            }
+            catch (Exception error)
+            {
+                return T.CannotConnect(Errors.Describe(error));
+            }
+        });
+        var accepted = await dialog.ShowDialog<bool>(this);
+        if (!accepted) await cancel.CancelAsync();
+        return accepted;
+    }
+
+    public async Task<string?> AskNameAsync(string title, string name)
+    {
+        var box = new TextBox { Text = name };
+        box.AttachedToVisualTree += (_, _) => { box.Focus(); box.SelectAll(); };
+        var dialog = new Dialog(title, box, T.Save, () => Task.FromResult(string.IsNullOrWhiteSpace(box.Text) ? T.NameNeeded : null));
+        return await dialog.ShowDialog<bool>(this) ? box.Text!.Trim() : null;
+    }
+
+    public Task<bool> ConfirmAsync(string question, string action) => new Dialog("KinSQL", Dialog.Text(question), action).ShowDialog<bool>(this);
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_closing || _session == null) return;
-        // The server has to be told to stop before the window goes away.
+        if (_closing) return;
+        // What is written has to be saved, and the servers told to stop, before the window goes away.
         e.Cancel = true;
         _closing = true;
+        Query.SavePlace();
         Hide();
-        await Task.WhenAny(CloseSessionAsync(), Task.Delay(TimeSpan.FromSeconds(5)));
+        await _model.CloseAsync();
         Close();
-    }
-
-    private static string Describe(Exception error)
-    {
-        var text = error.Message;
-        for (var inner = error.InnerException; inner != null; inner = inner.InnerException)
-        {
-            if (!text.Contains(inner.Message)) text += $" ({inner.Message})";
-        }
-        return text;
     }
 }
