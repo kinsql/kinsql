@@ -48,6 +48,12 @@ public abstract class TableWriter(SqlDialect dialect)
     /// <summary>Whether an index can be made while the table is written.</summary>
     public virtual bool HasIndexesWithoutLocking => false;
 
+    /// <summary>Whether this version keeps the order of an index. The other ones accept it, and do nothing with it.</summary>
+    public virtual bool OrdersIndexes(string serverVersion) => true;
+
+    /// <summary>Whether this version applies the conditions of a table. The other ones accept them, and do nothing with them.</summary>
+    public virtual bool AppliesChecks(string serverVersion) => true;
+
     /// <summary>The first one is the usual one. It is empty if there is nothing to choose.</summary>
     public virtual IReadOnlyList<string> IndexMethods => [];
 

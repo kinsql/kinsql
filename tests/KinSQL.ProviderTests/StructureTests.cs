@@ -44,7 +44,7 @@ public abstract partial class ProviderTests
         Assert.Equal(Orders.Columns[0].Comment, orders.Columns[0].Comment);
 
         var index = Assert.Single(orders.Indexes, index => index.Name == "orders_state");
-        Assert.Equal([new("state"), new("made", IsDescending: Provider.Id != "mysql" || !session.ServerVersion.StartsWith("MySQL 5"))], index.Parts);
+        Assert.Equal([new("state"), new("made", IsDescending: Tables.OrdersIndexes(session.ServerVersion))], index.Parts);
         Assert.False(index.IsUnique || index.IsPrimary || index.IsOfConstraint);
         // In SQLite the key is the row itself.
         Assert.Equal(!Provider.IsFile, orders.Indexes.Any(i => i.IsPrimary));
@@ -158,7 +158,7 @@ public abstract partial class ProviderTests
         await session.ChangeAsync([Tables.AddCheck(Schema, "orders", "code_check", "code > 0"), Tables.AddUnique(Schema, "orders", "code_once", ["code", "t_id"])], Tables.ChangesTogether, Timeout);
         orders = await session.InspectAsync(Table("orders"), Timeout);
         Assert.Contains(orders.Constraints, constraint => constraint is { Kind: ConstraintKind.Unique, Name: "code_once" });
-        var mustCheck = !session.ServerVersion.StartsWith("MySQL 5");
+        var mustCheck = Tables.AppliesChecks(session.ServerVersion);
         if (mustCheck) Assert.Equal(["code"], Assert.Single(orders.Constraints, constraint => constraint is { Kind: ConstraintKind.Check, Name: "code_check" }).Columns);
         await session.ChangeAsync([.. orders.Constraints.Where(constraint => constraint.Name.StartsWith("code_") || constraint.Kind == ConstraintKind.Foreign).Select(constraint => Tables.DropConstraint(Schema, "orders", constraint)),
             Tables.DropIndex(Schema, "orders", "orders_state"), Tables.CommentTable(Schema, "orders", "")], Tables.ChangesTogether, Timeout);

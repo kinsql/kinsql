@@ -77,7 +77,7 @@ internal static class IndexForm
         {
             propose(Proposed());
             changed();
-        }, hasOrder: true);
+        }, hasOrder: writer.OrdersIndexes(tab.Connection.ServerVersion));
         var unique = Ui.Check(T.UniqueIndex, changed: _ => changed());
         var online = Ui.Check(T.WithoutLocking, writer.HasIndexesWithoutLocking, _ => changed());
         ToolTip.SetTip(online, T.WithoutLockingHelp);
@@ -112,7 +112,9 @@ internal static class ConstraintForm
         var writer = connection.Provider.Tables;
         var names = tab.Details!.Columns.Select(column => column.Name).ToList();
         var hasPrimary = tab.Details.Constraints.Any(constraint => constraint.Kind == ConstraintKind.Primary);
-        ConstraintKind[] kinds = hasPrimary ? [ConstraintKind.Foreign, ConstraintKind.Unique, ConstraintKind.Check] : [ConstraintKind.Primary, ConstraintKind.Foreign, ConstraintKind.Unique, ConstraintKind.Check];
+        List<ConstraintKind> kinds = [ConstraintKind.Foreign, ConstraintKind.Unique];
+        if (!hasPrimary) kinds.Insert(0, ConstraintKind.Primary);
+        if (writer.AppliesChecks(connection.ServerVersion)) kinds.Add(ConstraintKind.Check);
         var kind = kinds[0];
         Action changed = () => { };
         var (name, propose) = ChangeForm.NameBox("ConstraintName", () => changed);

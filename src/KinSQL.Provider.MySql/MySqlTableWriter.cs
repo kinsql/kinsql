@@ -104,6 +104,13 @@ internal sealed class MySqlTableWriter() : TableWriter(MySqlDialect.Instance)
 
     // Indexes and constraints
 
+    public override bool OrdersIndexes(string serverVersion) => IsAtLeast(serverVersion, new(8, 0), new(10, 8));
+
+    public override bool AppliesChecks(string serverVersion) => IsAtLeast(serverVersion, new(8, 0, 16), new(10, 2, 1));
+
+    private static bool IsAtLeast(string serverVersion, Version mySql, Version maria) =>
+        Version.TryParse(serverVersion.Split(' ')[^1], out var version) && version >= (serverVersion.StartsWith("MariaDB", StringComparison.Ordinal) ? maria : mySql);
+
     public override string CreateIndex(string schema, string table, IndexDraft index) =>
         $"CREATE {(index.IsUnique ? "UNIQUE " : index.Method is "FULLTEXT" or "SPATIAL" ? index.Method + " " : "")}INDEX {Dialect.Write(index.Name)} ON {NameOf(schema, table)} ({Parts(index)})";
 

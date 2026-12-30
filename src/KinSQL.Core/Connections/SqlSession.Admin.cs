@@ -10,7 +10,7 @@ public abstract partial class SqlSession
     /// <summary>Says how the server would run a query.</summary>
     /// <param name="sql">Only one statement.</param>
     /// <param name="measure">Runs it, to have the real times. It is only possible with what does not change anything.</param>
-    /// <remarks>MariaDB does not explain a change in a transaction that only reads, and says so.</remarks>
+    /// <remarks>MySQL and MariaDB do not explain a change in a transaction that only reads, and say so.</remarks>
     /// <exception cref="QueryRefusedException">It would change something, or it is not known that it does not.</exception>
     public Task<QueryPlan> PlanAsync(string sql, bool measure, CancellationToken cancel = default)
     {
