@@ -25,6 +25,7 @@ public class MySqlSessionTests : IAsyncLifetime
             UserID = Server.User,
             Password = Server.Password,
             Pooling = false,
+            TlsCipherSuites = MySqlSession.Ciphers,
         }.ConnectionString);
         await _admin.OpenAsync(Timeout);
         await Admin($"CREATE DATABASE {_database}; USE {_database}; CREATE TABLE t (id INT PRIMARY KEY, n INT); INSERT INTO t VALUES (1, 0)");

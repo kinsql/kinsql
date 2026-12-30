@@ -45,6 +45,9 @@ public sealed class MySqlSession : IAsyncDisposable
         "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256," +
         "TLS_DHE_RSA_WITH_AES_256_GCM_SHA384,TLS_DHE_RSA_WITH_AES_128_GCM_SHA256";
 
+    /// <summary>Empty where the system chooses them.</summary>
+    internal static string Ciphers => OperatingSystem.IsLinux() ? LinuxCiphers : "";
+
     private readonly string _connectionString;
     private MySqlConnection _connection;
     private QueryRun? _running;
@@ -73,7 +76,7 @@ public sealed class MySqlSession : IAsyncDisposable
                 Encryption.Required => MySqlSslMode.Required,
                 _ => MySqlSslMode.Preferred,
             },
-            TlsCipherSuites = OperatingSystem.IsLinux() ? LinuxCiphers : "",
+            TlsCipherSuites = Ciphers,
             ApplicationName = "KinSQL",
             Pooling = false,
             ConnectionTimeout = 15,

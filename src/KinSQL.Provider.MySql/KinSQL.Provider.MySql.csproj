@@ -3,6 +3,7 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="KinSQL.ProviderTests" />
     <PackageReference Include="MySqlConnector" />
     <ProjectReference Include="../KinSQL.Core/KinSQL.Core.csproj" />
   </ItemGroup>

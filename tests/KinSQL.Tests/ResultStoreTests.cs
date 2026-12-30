@@ -116,10 +116,11 @@ public class ResultStoreTests
             var text = "Cliente secreto Cliente secreto"u8;
             var offset = file.Write(text);
             Assert.Equal(text, file.Read(offset, text.Length));
-            Assert.Throws<IOException>(() => File.ReadAllBytes(file.Path));
             Assert.DoesNotContain("secreto", file.RawText());
             path = file.Path;
-            Assert.True(File.Exists(path));
+            // Windows locks it. In the others it has no name from the start, so nobody can open it.
+            if (OperatingSystem.IsWindows()) Assert.Throws<IOException>(() => File.ReadAllBytes(path));
+            else Assert.False(File.Exists(path));
         }
         Assert.False(File.Exists(path));
     }
