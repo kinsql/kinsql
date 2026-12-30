@@ -35,3 +35,11 @@ To build one by hand: `tools/release/pack.sh win-x64`, in the same system that i
 - A certificate to sign in Windows. Without it, Windows warns when it is installed.
 - An account of Apple to sign and notarize, and somebody that uses it in a Mac.
 - Two weeks of daily work with it, starting with databases of development.
+
+## The day that the repository is public
+
+It is one step that cannot be taken back, so a person does it. GitHub does not offer the rest for a private repository in this plan:
+
+1. Rules for `main`: no force push, no deletion, and `ci` has to pass.
+2. Secret scanning with push protection, CodeQL with its default setup, and private reports of vulnerabilities.
+3. Run `package` again. From then on it also says where each file was built, and the application can find updates.
