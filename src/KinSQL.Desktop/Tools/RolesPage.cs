@@ -36,6 +36,8 @@ internal sealed class RolesPage : ToolPage
     private readonly List<Pending> _pending = [];
     private RoleList _all = new([], true, true);
     private RoleAccess _access = new(true, []);
+    // Whose permissions are the ones that are seen.
+    private (string? Role, string Schema) _shown;
     private ServerRole? _role;
     private bool _isFilling;
 
@@ -103,6 +105,7 @@ internal sealed class RolesPage : ToolPage
 
     private bool IsPostgres => Tab.Connection?.Provider.Id == "postgresql";
     private bool CanChange => Connection.CanWrite && !Tab.IsWorking;
+    private bool IsShown => _shown == (_role?.Id, Schema);
     private Pending? Current => _pending.FirstOrDefault(pending => pending.Role.Id == _role?.Id && pending.Schema == Schema);
     private int PendingCount => _pending.Sum(pending => pending.Changes.Count);
 
@@ -148,6 +151,8 @@ internal sealed class RolesPage : ToolPage
 
     private async Task ChooseAsync(ServerRole role)
     {
+        _role = role;
+        _list.IsEnabled = IsShown;
         try
         {
             var session = await Tab.SessionAsync(Connection);
@@ -170,10 +175,14 @@ internal sealed class RolesPage : ToolPage
         _isFilling = true;
         _roles.SelectedItem = role;
         _isFilling = false;
+        // Until they are read, the ones of another one are not changed as if they were of this one.
+        _list.IsEnabled = IsShown;
         var access = await Ask(() => session.ReadAccessAsync(role, schema, cancel));
         // Another one was chosen while it was read.
         if (_role != role || schema != Schema) return;
         _access = access;
+        _shown = (role.Id, schema);
+        _list.IsEnabled = true;
         if (Current is { } pending)
         {
             // What is already as it was wanted does not have to be done.
@@ -239,7 +248,7 @@ internal sealed class RolesPage : ToolPage
         var isFixed = others.Count > 0 && !isDirect;
         cell.Click += (_, _) =>
         {
-            if (!CanChange || isFixed) return;
+            if (!CanChange || !IsShown || isFixed) return;
             Toggle(new(access.Table, privilege, !isDirect));
             Show();
         };

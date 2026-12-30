@@ -335,6 +335,16 @@ public sealed class ToolTests : IDisposable
             Assert.Equal([new(AccessKind.Direct)], access.Tables.Single(table => table.Table == "pedidos").Of("UPDATE"));
             Assert.True(access.CanEnter);
 
+            // While the permissions of another one are read, the ones that are still seen are not changed.
+            var roles = Find<ListBox>(page, "Roles");
+            var other = roles.Items.OfType<ServerRole>().First(known => known.Name == group);
+            roles.SelectedItem = other;
+            Cell("pedidos/UPDATE")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(window.Model.SelectedTab!.IsDirty);
+            await Until(() => Cell("pedidos/UPDATE") is { IsEffectivelyEnabled: true, Content: TextBlock });
+            roles.SelectedItem = roles.Items.OfType<ServerRole>().First(known => known.Name == person);
+            await Until(() => Cell("pedidos/UPDATE") is { IsEffectivelyEnabled: true, Content: Icon });
+
             // And it is removed again.
             await PressAsync("pedidos/UPDATE");
             await Until(() => Find<SqlText>(page, "AccessSql").Sql.StartsWith("REVOKE UPDATE") == true);
@@ -351,7 +361,7 @@ public sealed class ToolTests : IDisposable
             // The list is made again after each reading, and nothing changes while the page is saving.
             async Task PressAsync(string name)
             {
-                await Until(() => window.Model.SelectedTab is StructureTab { IsWorking: false } && Cell(name) != null, name);
+                await Until(() => window.Model.SelectedTab is StructureTab { IsWorking: false } && Cell(name) is { IsEffectivelyEnabled: true }, name);
                 Cell(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
             }
