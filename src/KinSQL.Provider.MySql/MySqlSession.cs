@@ -36,7 +36,7 @@ internal sealed class MySqlSession : SqlSession
             Port = (uint)settings.Port,
             UserID = settings.User,
             Password = settings.Password,
-            Database = settings.Database,
+            Database = settings.Schema.Length > 0 ? settings.Schema : settings.Database,
             SslMode = settings.Encryption switch
             {
                 Encryption.Verified => MySqlSslMode.VerifyFull,

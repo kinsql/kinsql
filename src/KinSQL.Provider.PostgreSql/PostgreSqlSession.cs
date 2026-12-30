@@ -15,9 +15,11 @@ internal sealed class PostgreSqlSession : SqlSession
         "SET intervalstyle = postgres; SET extra_float_digits = 1; SET lock_timeout = '10s'";
 
     private readonly NpgsqlDataSource _source;
+    private readonly string _schema;
 
     private PostgreSqlSession(ConnectionSettings settings) : base(PostgreSqlDialect.Instance)
     {
+        _schema = settings.Schema;
         var builder = new NpgsqlSlimDataSourceBuilder(new NpgsqlConnectionStringBuilder
         {
             Host = settings.Host,
@@ -67,6 +69,8 @@ internal sealed class PostgreSqlSession : SqlSession
         var postgres = (NpgsqlConnection)connection;
         if (postgres.PostgreSqlVersion.Major < OldestVersion) throw new UnsafeServerException(isTooOld: true);
         await ExecuteAsync(connection, Setup, cancel);
+        // Extensions are usually in public.
+        if (_schema.Length > 0) await ExecuteAsync(connection, $"SET search_path = {Dialect.Quote(_schema)}, public", cancel);
         ServerVersion = $"PostgreSQL {connection.ServerVersion}";
         await using (var command = CreateCommand(connection, "SELECT current_schema(), (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid = pg_catalog.pg_backend_pid())"))
         {

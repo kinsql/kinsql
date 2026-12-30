@@ -18,6 +18,11 @@ public sealed record ConnectionSettings
     public string Password { get; init; } = "";
     /// <summary>The name of the database, or the path of its file.</summary>
     public string Database { get; init; } = "";
+    /// <summary>
+    /// Where a table is looked for if its schema is not written. If it is empty, the server decides. In
+    /// MySQL a schema is a database.
+    /// </summary>
+    public string Schema { get; init; } = "";
     public Encryption Encryption { get; init; }
 
     /// <summary>Without the password, so it can be shown.</summary>
