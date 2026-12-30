@@ -9,4 +9,5 @@ public sealed record TableColumn(string Name, string Type, bool IsNullable, stri
 /// <param name="IsPrimary">If not, it is a unique key.</param>
 public sealed record TableKey(string Name, bool IsPrimary, IReadOnlyList<string> Columns);
 
-public sealed record TableInfo(IReadOnlyList<TableColumn> Columns, IReadOnlyList<TableKey> Keys);
+/// <param name="CanUndo">If not, its engine saves each change at once, also inside a transaction.</param>
+public sealed record TableInfo(IReadOnlyList<TableColumn> Columns, IReadOnlyList<TableKey> Keys, bool CanUndo = true);

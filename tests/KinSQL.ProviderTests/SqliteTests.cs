@@ -16,6 +16,12 @@ public class SqliteTests : ProviderTests
     protected override string Schema => "main";
     protected override string HiddenChange => "WITH a AS (SELECT 1) UPDATE t SET n = 1";
 
+    protected override (string Type, string Value)[] Editable { get; } =
+    [
+        ("INTEGER", "-9223372036854775808"), ("REAL", "0.1"), ("REAL", "1E+300"), ("REAL", "2.0"), ("NUMERIC", "5"), ("TEXT", "it's\n\\ \"línea\" 😀 -- "),
+        ("TEXT", "a\0b"), ("TEXT", "007"), ("BLOB", "0x00FF27"), ("BLOB", "0x"), ("BLOB", "text"), ("", "5"), ("", "some"), ("INTEGER", "not a number"),
+    ];
+
     protected override string EndlessWrite => "INSERT INTO t " + Endless[0].Replace("SELECT COUNT(*)", "SELECT x + 1000, 1") + " WHERE x < 0 OR x > 1e12";
 
     protected override string[] Endless { get; } =

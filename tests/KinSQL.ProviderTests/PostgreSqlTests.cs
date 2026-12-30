@@ -21,6 +21,15 @@ public class PostgreSqlTests : ServerTests
     protected override string Kill(string id) => $"SELECT pg_terminate_backend({id})";
     protected override string HiddenChange => "WITH changed AS (UPDATE t SET n = 1 RETURNING n) SELECT * FROM changed";
 
+    protected override (string Type, string Value)[] Editable { get; } =
+    [
+        ("bigint", "-9223372036854775808"), ("numeric", "NaN"), ("numeric(60,30)", "123456789012345678901234567890.123456789012345678901234567891"),
+        ("timestamptz", "infinity"), ("timestamp", "2026-12-29 01:02:03.000451"), ("date", "0044-03-15 BC"), ("interval", "1 year 2 mons 3 days 04:05:06"),
+        ("text", "it's\n\\ \"línea\" 😀 \\' $$ -- "), ("bytea", "0x00FF27"), ("double precision", "0.1"), ("real", "1.1"), ("boolean", "t"),
+        ("json", "{\"b\":1,  \"a\": 12345678901234567890}"), ("jsonb", "{\"a\": 1}"), ("uuid", "6ccd780c-baba-1026-9564-5b8c656024db"),
+        ("integer[]", "{1,NULL,3}"), ("varchar(20)", "NULL"), ("inet", "10.0.0.1"), ("text", ""),
+    ];
+
     protected override string EndlessWrite => "INSERT INTO t SELECT 1000, 1 FROM pg_sleep(60)";
 
     protected override string[] Endless { get; } =

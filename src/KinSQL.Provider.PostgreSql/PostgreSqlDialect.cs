@@ -50,6 +50,15 @@ public sealed class PostgreSqlDialect : SqlDialect
     // The rows of COPY … FROM STDIN are not SQL.
     protected override bool IsNotFollowed(IReadOnlyList<string> words) => words[0] == "copy" && (words.Contains("stdin") || words.Contains("stdout"));
 
+    public override string? SharedSchema => "public";
+    public override bool ColumnsIgnoreCase => false;
+    public override string Resolve(string name, bool isQuoted) => isQuoted ? name : name.ToLowerInvariant();
+
+    // The other ones are written as texts, because a number would first turn into another type.
+    protected override bool IsNumeric(string type) => type is "integer" or "bigint" or "smallint" || type.StartsWith("numeric", StringComparison.Ordinal);
+    public override bool IsBinary(string type, string value) => type == "bytea";
+    protected override string BytesLiteral(ReadOnlySpan<char> hex) => $@"'\x{hex}'";
+
     public override string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
 
     protected override Refusal? RefuseToRead(IReadOnlyList<string> words)

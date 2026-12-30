@@ -36,6 +36,29 @@ public sealed class SqliteDialect : SqlDialect
         "LAST_INSERT_ROWID", "PRINTF", "QUOTE", "RANDOM", "STRFTIME", "TIME", "TOTAL", "TYPEOF", "UNIXEPOCH",
     ];
 
+    // The whole file is locked.
+    public override string LockRows => "";
+
+    private static bool Has(string type, ReadOnlySpan<string> words)
+    {
+        foreach (var word in words)
+        {
+            if (type.Contains(word, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    // A column without type keeps what it is given, and there a number is more likely.
+    protected override bool IsNumeric(string type) => !Has(type, ["CHAR", "CLOB", "TEXT", "BLOB"]);
+
+    // A column of bytes can also have texts.
+    public override bool IsBinary(string type, string value) => Has(type, ["BLOB"]) && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+    protected override string BytesLiteral(ReadOnlySpan<char> hex) => $"X'{hex}'";
+
+    // A text ends at a zero character.
+    protected override string TextLiteral(string text) =>
+        text.Contains('\0') ? $"CAST(X'{Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(text))}' AS TEXT)" : base.TextLiteral(text);
+
     public override string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
 
     protected override Refusal? RefuseToRead(IReadOnlyList<string> words)

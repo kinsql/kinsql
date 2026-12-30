@@ -52,6 +52,27 @@ public sealed class MySqlDialect : SqlDialect
     // The locks of LOCK TABLES end when the next transaction starts, so they would protect nothing.
     protected override bool IsNotFollowed(IReadOnlyList<string> words) => words[0] is "lock" or "unlock" or "delimiter";
 
+    public override string DefaultRow => "() VALUES ()";
+
+    private static bool StartsWithAny(string type, ReadOnlySpan<string> words)
+    {
+        foreach (var word in words)
+        {
+            if (type.StartsWith(word, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    // Compared with a text, a number of MySQL turns into a floating one, and two different keys could look the same.
+    protected override bool IsNumeric(string type) =>
+        StartsWithAny(type, ["tinyint", "smallint", "mediumint", "int", "bigint", "decimal", "numeric", "float", "double", "real", "year", "bit"]);
+
+    public override bool IsBinary(string type, string value) =>
+        StartsWithAny(type, ["binary", "varbinary", "blob", "tinyblob", "mediumblob", "longblob", "point", "linestring", "polygon", "multi", "geom", "vector"]);
+
+    protected override string BytesLiteral(ReadOnlySpan<char> hex) => $"X'{hex}'";
+    protected override string TextLiteral(string text) => $"'{text.Replace(@"\", @"\\").Replace("'", "''")}'";
+
     public override string Quote(string name) => $"`{name.Replace("`", "``")}`";
 
     /// <summary>

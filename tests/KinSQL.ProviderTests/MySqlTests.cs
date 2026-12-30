@@ -21,6 +21,14 @@ public class MySqlTests : ServerTests
     protected override string Kill(string id) => $"KILL {id}";
     protected override string HiddenChange => "SELECT change_it()";
 
+    protected override (string Type, string Value)[] Editable { get; } =
+    [
+        ("BIGINT UNSIGNED", "18446744073709551615"), ("DECIMAL(65,30)", "12345678901234567890123456789012345.123456789012345678901234567891"),
+        ("DATETIME(6) NULL", "2026-12-29 01:02:03.00045"), ("DATE", "2024-02-29"), ("TIME(3)", "-838:59:58.5"), ("YEAR", "2026"), ("BIT(9)", "257"),
+        ("LONGTEXT", "it's\n\\ \"línea\" 😀 \\' -- /* "), ("BLOB", "0x00FF27"), ("VARBINARY(5)", "0x"), ("DOUBLE", "0.1"), ("FLOAT", "1.1"),
+        ("ENUM('x','ñ')", "ñ"), ("TINYINT(1)", "2"), ("CHAR(5)", "0x41"), ("VARCHAR(20)", "NULL"), ("POINT", "0x000000000101000000000000000000F03F0000000000000040"),
+    ];
+
     protected override string EndlessWrite =>
         "INSERT INTO t SELECT 1000 + COUNT(*), 1 FROM information_schema.COLUMNS a, information_schema.COLUMNS b, information_schema.COLUMNS c";
 

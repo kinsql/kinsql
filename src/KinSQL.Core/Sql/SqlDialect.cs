@@ -38,6 +38,58 @@ public abstract class SqlDialect
 
     public abstract string Quote(string name);
 
+    // How to change rows
+
+    /// <summary>What a query needs at its end to lock the rows that it reads. It is empty if the transaction locks everything.</summary>
+    public virtual string LockRows => " FOR UPDATE";
+
+    /// <summary>What follows the name of a table to insert a row with only default values.</summary>
+    public virtual string DefaultRow => "DEFAULT VALUES";
+
+    /// <summary>Where a table is also looked for if its schema is not written.</summary>
+    public virtual string? SharedSchema => null;
+
+    public virtual bool ColumnsIgnoreCase => true;
+
+    /// <summary>The name that the server understands.</summary>
+    public virtual string Resolve(string name, bool isQuoted) => name;
+
+    /// <summary>Whether a value of this type is written as bytes, like 0x00FF.</summary>
+    public abstract bool IsBinary(string type, string value);
+
+    protected abstract bool IsNumeric(string type);
+    protected abstract string BytesLiteral(ReadOnlySpan<char> hex);
+    protected virtual string TextLiteral(string text) => $"'{text.Replace("'", "''")}'";
+
+    /// <summary>
+    /// A value as it is written in SQL, so that what is shown to the user is what runs. The server converts texts to the
+    /// type of the column, and refuses the ones that are not valid.
+    /// </summary>
+    /// <param name="text">As it is in the result. Bytes start with 0x.</param>
+    /// <exception cref="FormatException">They are not bytes in hexadecimal.</exception>
+    public string Literal(string text, bool isBinary, string type)
+    {
+        if (isBinary)
+        {
+            var hex = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? text.AsSpan(2) : throw new FormatException("Bytes are written like 0x00FF");
+            if (hex.Length % 2 != 0 || hex.ContainsAnyExcept(HexDigits)) throw new FormatException("Bytes are written like 0x00FF");
+            return BytesLiteral(hex);
+        }
+        return IsNumeric(type) && IsPlainNumber(text) ? text : TextLiteral(text);
+    }
+
+    private static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
+
+    /// <summary>Only digits, a point and a sign. A number with an exponent would lose digits, and as a text it does not.</summary>
+    private static bool IsPlainNumber(string text)
+    {
+        var digits = text.AsSpan(text.StartsWith('-') ? 1 : 0);
+        var point = digits.IndexOf('.');
+        var whole = point < 0 ? digits : digits[..point];
+        var rest = point < 0 ? default : digits[(point + 1)..];
+        return whole.Length > 0 && !whole.ContainsAnyExceptInRange('0', '9') && !rest.ContainsAnyExceptInRange('0', '9') && (point < 0 || rest.Length > 0);
+    }
+
     /// <summary>The name as it has to be written: with quotes only if it needs them.</summary>
     public string Write(string name) =>
         name.Length > 0 && (char.IsAsciiLetterLower(name[0]) || name[0] == '_') && !name.AsSpan().ContainsAnyExcept(PlainCharacters) && !IsKeyword(name)

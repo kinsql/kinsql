@@ -169,9 +169,14 @@ internal sealed class MySqlSession : SqlSession
             SELECT INDEX_NAME, COLUMN_NAME, SUB_PART FROM information_schema.STATISTICS
             WHERE TABLE_SCHEMA = @p0 AND TABLE_NAME = @p1 AND NON_UNIQUE = 0 ORDER BY INDEX_NAME, SEQ_IN_INDEX
             """, [schema, table], cancel);
+        var engine = await ListAsync("""
+            SELECT t.TABLE_TYPE NOT LIKE '%VIEW%' AND e.TRANSACTIONS <> 'YES' FROM information_schema.TABLES t
+            JOIN information_schema.ENGINES e ON e.ENGINE = t.ENGINE WHERE t.TABLE_SCHEMA = @p0 AND t.TABLE_NAME = @p1
+            """, [schema, table], cancel);
         return new TableInfo(
             columns.ConvertAll(row => new TableColumn(row[0]!, row[1]!, row[2] == "YES", row[3], row[4] == "1")),
             [.. keys.GroupBy(row => row[0]!).Where(key => key.All(row => row[1] != null && row[2] == null))
-                .Select(key => new TableKey(key.Key, key.Key == "PRIMARY", [.. key.Select(row => row[1]!)]))]);
+                .Select(key => new TableKey(key.Key, key.Key == "PRIMARY", [.. key.Select(row => row[1]!)]))],
+            engine is not [["1"]]);
     }
 }

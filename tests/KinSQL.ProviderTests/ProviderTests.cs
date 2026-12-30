@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Results;
 using Xunit;
@@ -188,6 +189,76 @@ public abstract class ProviderTests : IAsyncLifetime
         Assert.Equal(61, await Count("SELECT SUM(n) FROM t"));
         await session.CommitAsync(Timeout);
         Assert.Equal(63, await Count("SELECT SUM(n) FROM t"));
+    }
+
+    /// <summary>Types of columns and a value for each one, as the result shows it.</summary>
+    protected abstract (string Type, string Value)[] Editable { get; }
+
+    [Fact]
+    public async Task EditsValuesOfEveryTypeWithoutChangingThem()
+    {
+        var types = Editable;
+        var quote = Provider.Dialect.Quote("a")[0];
+        await Admin($"CREATE TABLE {quote}Odd name{quote} (k1 INT, k2 VARCHAR(20), {string.Join(", ", types.Select((type, i) => $"c{i} {type.Type}"))}, PRIMARY KEY (k1, k2))");
+        await Admin($"INSERT INTO {quote}Odd name{quote} (k1, k2) VALUES (1, 'it''s'), (2, 'other')");
+        await using var session = await OpenToWrite();
+        var sql = $"SELECT * FROM {quote}Odd name{quote} ORDER BY k1";
+
+        async Task<(ResultStore Store, EditableTable Table)> Read()
+        {
+            var run = session.Start(sql);
+            var store = (await run.Store)!;
+            await Ends(run, QueryOutcome.Complete);
+            var (table, reason) = await EditableTable.FindAsync(sql, session.Dialect, session.DefaultSchema, store.Columns, (schema, name) => session.DescribeAsync(schema, name, Timeout));
+            Assert.True(table != null, reason.ToString());
+            return (store, table);
+        }
+
+        static string?[] Values(ResultStore store, long at)
+        {
+            Assert.True(store.TryRead(at, out var row));
+            var cells = row.Cells();
+            var values = new string?[store.Columns.Count];
+            for (var i = 0; i < values.Length; i++)
+            {
+                cells.Next();
+                values[i] = cells.IsNull ? null : cells.Text();
+            }
+            return values;
+        }
+
+        string?[] expected = ["1", "it's", .. types.Select(type => type.Value)];
+        var (before, table) = await Read();
+        using (before)
+        {
+            before.TryRead(0, out var row);
+            await session.ApplyAsync([table.Update(row, types.Index().ToDictionary(type => type.Index + 2, type => (string?)type.Item.Value))], Timeout);
+        }
+        var (filled, _) = await Read();
+        using (filled)
+        {
+            Assert.Equal(expected, Values(filled, 0));
+            Assert.Equal(["2", "other", .. types.Select(_ => (string?)null)], Values(filled, 1));
+            // Each original value is compared again, and the key can change.
+            filled.TryRead(0, out var row);
+            await session.ApplyAsync(
+                [
+                    table.Update(row, types.Index().ToDictionary(type => type.Index + 2, _ => (string?)null).Append(new(0, "7")).ToDictionary()),
+                    table.Insert(expected.Index().ToDictionary(value => value.Index, value => value.Item)),
+                ], Timeout);
+        }
+        var (after, _) = await Read();
+        using (after)
+        {
+            Assert.Equal(3, after.RowCount);
+            Assert.Equal(expected, Values(after, 0));
+            Assert.Equal(["7", "it's", .. types.Select(_ => (string?)null)], Values(after, 2));
+            after.TryRead(0, out var full);
+            after.TryRead(2, out var empty);
+            await session.ApplyAsync([table.Delete(full), table.Delete(empty)], Timeout);
+        }
+        var (left, _) = await Read();
+        using (left) Assert.Equal("2", Values(left, 0)[0]);
     }
 
     [Fact]
