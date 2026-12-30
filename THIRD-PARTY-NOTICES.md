@@ -12,6 +12,8 @@ The application includes these components. Exact versions are in `src/KinSQL.Des
 | [Npgsql](https://github.com/npgsql/npgsql) | PostgreSQL | PostgreSQL License |
 | [Microsoft.Data.Sqlite](https://github.com/dotnet/efcore) | SQLite | MIT |
 | [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | SQLite | Apache 2.0 |
+| [SSH.NET](https://github.com/sshnet/SSH.NET) | SSH tunnels | MIT |
+| [Bouncy Castle](https://github.com/bcgit/bc-csharp) | Included by SSH.NET | MIT |
 | [SQLite](https://sqlite.org) | Included by SQLitePCLRaw | Public domain |
 | [SkiaSharp and HarfBuzzSharp](https://github.com/mono/SkiaSharp) | Drawing of the interface and text | MIT |
 | [Skia](https://skia.org) | Included by SkiaSharp | BSD 3-Clause |

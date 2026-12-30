@@ -19,6 +19,15 @@ Only what has been tested is here. "Not tested" does not mean that it fails.
 | Windows x64 | Tested by hand and with automatic tests |
 | Windows ARM64, Linux x64 and ARM64, macOS x64 and ARM64 | The tests pass and the native build works (2026-12-29). Not used by hand |
 
+## The way to the server
+
+| What | Tested |
+|---|---|
+| SSH with a key, a key with passphrase and a jump server | OpenSSH in Windows and Ubuntu |
+| SSH with a password and with the agent | OpenSSH in Ubuntu |
+| Password store | Windows, and GNOME Keyring in Ubuntu. macOS, see the last run of the `platforms` workflow |
+| Certificates of an own authority | The four databases with a server |
+
 ## Known limits
 
 - An application opened from the macOS Finder is always in English.

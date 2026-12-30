@@ -2,12 +2,14 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
+using KinSQL.Core.Connections;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Editor;
 using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Results;
 using KinSQL.Desktop.Shell;
+using KinSQL.Desktop.Ssh;
 using KinSQL.Desktop.Storage;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -71,6 +73,32 @@ public sealed class MainWindowTests : IDisposable
         var frame = window.CaptureRenderedFrame();
         if (Environment.GetEnvironmentVariable("KINSQL_SHOTS") is { Length: > 0 } folder) frame?.Save(Path.Combine(folder, $"{name}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
+
+    [Fact]
+    public Task KeepsTheTunnelAndTheCertificatesOfAConnection() => HeadlessApp.Ui.Dispatch(() =>
+    {
+        var file = Path.Combine(_folder, "key.pem");
+        File.WriteAllText(file, "");
+        var profile = _profile with
+        {
+            Provider = "postgresql",
+            Host = "db",
+            Port = 5432,
+            User = "me",
+            Encryption = Encryption.Verified,
+            Options = new() { Hops = [new() { Host = "jump", User = "me", Login = SshLogin.Agent }, new() { Host = "inside", Port = 2222, User = "me", KeyFile = file }], AuthorityFile = file },
+        };
+        var form = new ConnectionForm(profile);
+        var window = new Window { Content = new Border { Padding = new(20), Child = form }, SizeToContent = SizeToContent.WidthAndHeight };
+        window.Show();
+        Shoot(window, "connection");
+        Assert.Null(form.Problem());
+        Assert.Equivalent(profile, form.ToProfile(), strict: true);
+        File.Delete(file);
+        Assert.Contains(file, form.Problem());
+        window.Close();
+        return true;
+    }, TestContext.Current.CancellationToken);
 
     [Fact]
     public Task ExploresAThousandTables() => InWindow(async window =>

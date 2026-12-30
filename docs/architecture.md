@@ -45,6 +45,9 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
   it answered. There is a single `QueryView` for all the tabs, so an open tab costs little.
 - `SqlScanner` reads the text for the colors, the suggestions, the separation of statements and the read-only rule. Long
   texts are read in the background, and `SqlOutline` follows the changes in the meantime.
+- A `Connection` has at most one `SshTunnel`, that all its sessions share. Before opening a connection, the session asks
+  the tunnel to be ready. It keeps its local port when it connects again.
+- `SecretStore` has one version for each system. They call the system directly, without another program or library.
 - `LocalData` is a SQLite database in the folder of the user. Passwords are taken out of any text before it is saved.
 
 ## The states of a query

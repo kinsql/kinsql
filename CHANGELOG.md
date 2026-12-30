@@ -14,4 +14,9 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Explorer of schemas, tables and columns, that asks only for what is opened.
 - Editor with colors, suggestions with the real names of the server, and scripts with several results.
 - Tabs, saved queries and history, that stay in this computer. Nothing runs again when the tabs come back.
+- Passwords in the store of the system: Windows, macOS and Linux. Without one, they are asked for each time.
+- SSH tunnels with a key, a password or the agent, also through a jump server. Unknown servers have to be accepted and a
+  changed key stops the connection.
+- Certificates of an own authority and of the user.
+- Notices when the network forgot a connection, like after the computer slept.
 - Interface in English and Spanish.
