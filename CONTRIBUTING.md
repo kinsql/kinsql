@@ -46,6 +46,12 @@ dotnet test
       It is added to `Directory.Packages.props` and to `THIRD-PARTY-NOTICES.md`.
 - [ ] What you could not test is written in the pull request.
 
+### Updates of Dependabot
+
+Dependabot writes only the lock file of the project that uses the package, not the ones of the projects that depend on
+it, so `dotnet restore --locked-mode` fails with `NU1004`. That says nothing about the new version. In its branch, run
+`dotnet restore --force-evaluate`, look at what changed in the `packages.lock.json` files, and commit them.
+
 Changes that touch writes, transactions, credentials or temporary data follow [data safety](docs/data-safety.md) and
 are reviewed with more care.
 
