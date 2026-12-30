@@ -71,7 +71,7 @@ internal sealed class PageFile : IDisposable
         if (offset >= _nextCheck)
         {
             _nextCheck = offset + CheckEvery;
-            if (new DriveInfo(Path).AvailableFreeSpace < MinFreeSpace) throw new ResultTooLargeException(offset);
+            if (new DriveInfo(System.IO.Path.GetTempPath()).AvailableFreeSpace < MinFreeSpace) throw new ResultTooLargeException(offset);
         }
         var size = data.Length + TagSize;
         if (_writeBuffer.Length < size) _writeBuffer = new byte[size];
