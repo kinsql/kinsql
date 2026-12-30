@@ -498,11 +498,11 @@ public sealed partial class MainWindow : Window, IDialogs
     public async Task<WriteAnswer> ConfirmWholeTableAsync(string word, string table, string sql, Connection connection, bool canUndo, Func<Task<long?>> estimate)
     {
         var count = Ui.Line("…", "metric");
-        var facts = new Grid { ColumnDefinitions = new("*,12,*") };
+        var facts = new WrapPanel { ItemSpacing = 28, LineSpacing = 8 };
         facts.Children.AddRange([
-            Ui.Card(Ui.Column(2, Ui.Text(T.RowsInCatalog, "small muted"), count), 12).At(0),
-            Ui.Card(Ui.Column(2, Ui.Text(T.Connection, "small muted"), Ui.Line(connection.Name, "section"), Ui.Line(connection.Address, "small mono muted")), 12).At(2)]);
-        var code = new SelectableTextBlock { Text = sql.Length > 5000 ? sql[..5000] + "\n…" : sql, TextWrapping = Avalonia.Media.TextWrapping.Wrap }.With("mono");
+            Ui.Column(2, Ui.Text(T.RowsInCatalog, "small muted"), count),
+            Ui.Column(2, Ui.Text(T.Connection, "small muted"), Ui.Line(connection.Name, "bold"), Ui.Line(connection.Address, "small mono muted"))]);
+        var code = new SqlText(connection.Provider.Dialect, sql.Length > 5000 ? sql[..5000] + "\n…" : sql);
         var content = Ui.Column(14, facts, new Border { MaxHeight = 200, Child = Ui.Scroll(code) }.With("code"), Ui.Text(canUndo ? T.WholeTableInTransaction : T.WholeTableAtOnce, "ink2"));
         var answer = canUndo ? WriteAnswer.InTransaction : WriteAnswer.Yes;
         Dialog? dialog = null;

@@ -395,7 +395,7 @@ internal sealed class SpanishTexts : Texts
     public override string NoWhere(string word) => $"Este {word} no tiene WHERE";
     public override string ChangesAll(string table) => $"Cambiará todas las filas de {table}.";
     public override string DeletesAll(string table) => $"Borrará todas las filas de {table}.";
-    public override string WholeTableInTransaction => "En una transacción se puede mirar primero lo que cambió. Nada es definitivo hasta guardarla.";
+    public override string WholeTableInTransaction => "En una transacción puedes revisar el resultado y elegir después entre COMMIT y ROLLBACK. Hasta entonces, las filas quedan bloqueadas para otras sesiones.";
     public override string WholeTableAtOnce => "No se podrá deshacer desde aquí.";
     public override string RunInTransaction => "Ejecutar en transacción";
     public override string RunWithoutTransaction => "Ejecutar sin transacción";

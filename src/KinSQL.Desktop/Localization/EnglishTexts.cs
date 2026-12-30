@@ -395,7 +395,7 @@ internal sealed class EnglishTexts : Texts
     public override string NoWhere(string word) => $"This {word} has no WHERE";
     public override string ChangesAll(string table) => $"It will change every row of {table}.";
     public override string DeletesAll(string table) => $"It will delete every row of {table}.";
-    public override string WholeTableInTransaction => "In a transaction, what changed can be looked at first. Nothing is final until it is saved.";
+    public override string WholeTableInTransaction => "In a transaction the result can be checked before choosing COMMIT or ROLLBACK. Until then, the rows are locked for other sessions.";
     public override string WholeTableAtOnce => "It is not possible to undo it from here.";
     public override string RunInTransaction => "Run in a transaction";
     public override string RunWithoutTransaction => "Run without a transaction";
