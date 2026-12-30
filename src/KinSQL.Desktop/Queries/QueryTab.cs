@@ -145,6 +145,7 @@ public sealed partial class QueryTab : ViewModel
         {
             _run = null;
             _waiting = null;
+            _progress = null;
             IsRunning = IsStopping = false;
             ShowTransaction();
         }
@@ -427,6 +428,11 @@ public sealed partial class QueryTab : ViewModel
     /// <summary>Has to be called now and then while it runs.</summary>
     public void ShowProgress()
     {
+        if (_progress is { } progress)
+        {
+            Status = IsStopping ? T.StoppingFile : progress();
+            return;
+        }
         if (_run is not { } run || Results.Count == 0) return;
         var rows = Results[^1].Store?.RowCount ?? 0;
         Results[^1].Message = Status = IsStopping ? T.Canceling(rows, run.Elapsed) : T.Running(rows, run.Elapsed);

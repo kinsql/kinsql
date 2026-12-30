@@ -15,6 +15,7 @@ internal static class Errors
         if (error is TransactionLostException lost) return Texts.Current.LostTransaction(lost.State, lost.InnerException == null ? "" : lost.InnerException.Message);
         if (error is CommitFailedException failed) return Texts.Current.CommitFailed(failed.IsOpen, failed.Message);
         if (error is EditConflictException conflict) return Texts.Current.Conflict(conflict.Reason, conflict.Index + 1, conflict.Detail);
+        if (error is System.Text.DecoderFallbackException) return Texts.Current.NotUtf8;
         if (error is OperationCanceledException) return Texts.Current.Stopped;
         if (error is NotUndoneException { InnerException: { } cause }) return Describe(cause);
         if (error is StateLostException) return Texts.Current.StateLost;

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Explorer;
@@ -246,6 +247,37 @@ public sealed partial class MainModel : ViewModel, ITabHost
         var dialect = row.Connection.Provider.Dialect;
         var tab = Open(row.Connection, row.Schema, $"SELECT * FROM {dialect.Write(table.Schema)}.{dialect.Write(table.Name)} LIMIT {RowsOfATable}", table.Name);
         await tab.RunAllAsync();
+    }
+
+    /// <summary>Writes the rows of the selected result to a file. The query runs again, so there is no limit of size.</summary>
+    [RelayCommand]
+    private async Task ExportAsync()
+    {
+        if (SelectedTab is not { IsRunning: false, Selected: { } result } tab) return;
+        if (await _dialogs.AskExportAsync(tab.Title, EditableTable.NameIn(result.Sql, tab.Document.Dialect)) is { } choice) await tab.ExportAsync(result.Sql, choice);
+    }
+
+    /// <summary>Writes a whole table to a file.</summary>
+    public async Task ExportTableAsync(ExplorerRow row)
+    {
+        if (row.Object is not { } table) return;
+        var dialect = row.Connection.Provider.Dialect;
+        var name = $"{dialect.Write(table.Schema)}.{dialect.Write(table.Name)}";
+        if (await _dialogs.AskExportAsync(table.Name, name) is not { } choice) return;
+        var sql = $"SELECT * FROM {name}";
+        await Open(row.Connection, row.Schema, sql, table.Name).ExportAsync(sql, choice);
+    }
+
+    public async Task ImportCsvAsync(ExplorerRow row)
+    {
+        if (row.Object is not { } table || await _dialogs.PickFileAsync(T.ImportCsv, "*.csv", "*.tsv", "*.txt") is not { } path) return;
+        await Open(row.Connection, row.Schema, $"-- {T.ImportCsv} {Path.GetFileName(path)}", table.Name).ImportCsvAsync(path, table.Schema, table.Name);
+    }
+
+    public async Task RunFileAsync(ExplorerRow row)
+    {
+        if (await _dialogs.PickFileAsync(T.RunFile, "*.sql", "*.txt") is not { } path) return;
+        await Open(row.Connection, row.Schema, $"-- {T.RunFile} {Path.GetFileName(path)}", Path.GetFileName(path)).RunFileAsync(path);
     }
 
     [RelayCommand]

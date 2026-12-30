@@ -4,10 +4,13 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using KinSQL.Core.Connections;
+using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Storage;
+using KinSQL.Desktop.Transfer;
 
 namespace KinSQL.Desktop.Shell;
 
@@ -226,6 +229,43 @@ public sealed partial class MainWindow : Window, IDialogs
         Avalonia.Automation.AutomationProperties.SetName(text, "SQL");
         var content = new StackPanel { Spacing = 10, Children = { Dialog.Text(question), text } };
         return ShowAsync(new Dialog("KinSQL", content, action, width: 640) { IsDanger = isDanger });
+    }
+
+    public async Task<ExportChoice?> AskExportAsync(string name, string table)
+    {
+        var form = new ExportForm(table);
+        if (!await ShowAsync(new Dialog(T.Export, form, T.ChooseFile, () => Task.FromResult(form.Problem())))) return null;
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = T.Export,
+            SuggestedFileName = $"{string.Join('_', name.Split(Path.GetInvalidFileNameChars()))}.{form.Extension}",
+            DefaultExtension = form.Extension,
+            ShowOverwritePrompt = true,
+        });
+        return file?.TryGetLocalPath() is { } path ? form.ToChoice(path) : null;
+    }
+
+    public async Task<ImportPolicy?> AskPolicyAsync(string question, bool canUndo, bool isDanger)
+    {
+        var policy = new PolicyBox(isScript: true, canUndo);
+        var content = new StackPanel { Spacing = 10, Children = { Dialog.Text(question), policy } };
+        return await ShowAsync(new Dialog("KinSQL", content, T.Run, width: 520) { IsDanger = isDanger }) ? policy.Policy : null;
+    }
+
+    public async Task<CsvChoice?> AskCsvAsync(string question, string path, TableInfo table, bool isDanger)
+    {
+        var form = new CsvForm(question, path, table);
+        return await ShowAsync(new Dialog(T.ImportCsv, form, T.Import, () => Task.FromResult(form.Problem()), 640) { IsDanger = isDanger }) ? form.ToChoice() : null;
+    }
+
+    public async Task<string?> PickFileAsync(string title, params IReadOnlyList<string> extensions)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            FileTypeFilter = [new(string.Join(", ", extensions)) { Patterns = extensions }, FilePickerFileTypes.All],
+        });
+        return files is [var file] ? file.TryGetLocalPath() : null;
     }
 
     public Task<bool> ConfirmAsync(string question, string action) => ShowAsync(new Dialog("KinSQL", Dialog.Text(question), action));

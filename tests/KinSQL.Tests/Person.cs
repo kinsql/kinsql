@@ -1,6 +1,9 @@
+using KinSQL.Core.Connections;
+using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
+using KinSQL.Desktop.Transfer;
 
 namespace KinSQL.Tests;
 
@@ -40,4 +43,27 @@ internal sealed class Person : IDialogs
         if (result != null) Problems.Add(result);
         return result == null;
     }
+
+    // Files
+
+    public ExportChoice? Export { get; set; }
+    public ImportPolicy? Policy { get; set; }
+    public string? File { get; set; }
+    public Func<TableInfo, CsvChoice?>? Csv { get; set; }
+
+    public Task<ExportChoice?> AskExportAsync(string name, string table) => Task.FromResult(Export == null ? null : Export with { Table = table });
+
+    public Task<ImportPolicy?> AskPolicyAsync(string question, bool canUndo, bool isDanger)
+    {
+        Questions.Add(question);
+        return Task.FromResult(Policy);
+    }
+
+    public Task<CsvChoice?> AskCsvAsync(string question, string path, TableInfo table, bool isDanger)
+    {
+        Questions.Add(question);
+        return Task.FromResult(Csv?.Invoke(table));
+    }
+
+    public Task<string?> PickFileAsync(string title, params IReadOnlyList<string> extensions) => Task.FromResult(File);
 }

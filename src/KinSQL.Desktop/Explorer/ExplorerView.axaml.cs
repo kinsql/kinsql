@@ -80,7 +80,11 @@ public sealed partial class ExplorerView : UserControl
         }
         var connection = row.Connection;
         if (row.IsData) Add(t.ViewRows, () => _ = Model.OpenTableAsync(row));
+        if (row.IsData) Add(t.ExportTable, () => _ = Model.ExportTableAsync(row));
+        // A view is not a place for rows.
+        if (row.Object is { Kind: Core.Connections.ObjectKind.Table } && row.IsData) Add(t.ImportCsv, () => _ = Model.ImportCsvAsync(row), connection.CanWrite);
         Add(t.NewQuery, () => Model.Open(connection, row.Schema));
+        if (row.IsConnection || row.Kind == ExplorerKind.Schema) Add(t.RunFile, () => _ = Model.RunFileAsync(row), connection.CanWrite);
         if (!row.IsConnection) Add(t.CopyName, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(row.Name));
         if (connection.IsConnected) Add(t.Refresh, () => _ = Model.Explorer.RefreshAsync(row));
         if (!row.IsConnection) return;
@@ -91,9 +95,10 @@ public sealed partial class ExplorerView : UserControl
         Add(t.Edit, () => _ = Model.EditConnectionAsync(connection));
         Add(t.Delete, () => _ = Model.DeleteConnectionAsync(connection));
 
-        void Add(string text, Action run)
+        // What needs to change data is shown, and says why it cannot be used.
+        void Add(string text, Action run, bool isAllowed = true)
         {
-            var item = new MenuItem { Header = text };
+            var item = new MenuItem { Header = isAllowed ? text : $"{text}  ({t.ReadOnly})", IsEnabled = isAllowed };
             item.Click += (_, _) => run();
             Menu.Items.Add(item);
         }

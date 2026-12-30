@@ -2,6 +2,7 @@ using KinSQL.Core.Connections;
 using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
+using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Editor;
 using KinSQL.Desktop.Ssh;
 
@@ -231,4 +232,66 @@ internal sealed class SpanishTexts : Texts
         SuggestionKind.Function => "función",
         _ => "",
     };
+
+    public override string ExportResult => "Exportar…";
+    public override string Export => "Exportar";
+    public override string ExportTip => "Ejecuta la consulta de nuevo y escribe todas sus filas en un archivo";
+    public override string ExportTable => "Exportar tabla…";
+    public override string ImportCsv => "Importar CSV…";
+    public override string Import => "Importar";
+    public override string RunFile => "Ejecutar archivo SQL…";
+    public override string ChooseFile => "Elegir archivo…";
+    public override string Format => "Formato";
+    public override string Separator => "Separador";
+    public override string Comma => "Coma ,";
+    public override string Semicolon => "Punto y coma ;";
+    public override string TabCharacter => "Tabulador";
+    public override string WithHeader => "Primera fila con los nombres de las columnas";
+    public override string ForExcel => "Marcar como UTF-8, para Excel";
+    public override string TargetTable => "Tabla de las sentencias INSERT";
+    public override string TableNeeded => "Falta el nombre de la tabla.";
+    public override string Encoding => "Codificación";
+    public override string FirstRowHasNames => "La primera fila tiene los nombres de las columnas";
+    public override string EmptyIsNull => "Un valor vacío es NULL";
+    public override string WhereItGoes => "Dónde va cada valor:";
+    public override string LeftOut => "(se omite)";
+    public override string NoColumns => "No se eligió ninguna columna.";
+    public override string FileIsEmpty => "El archivo no tiene nada que ejecutar o importar.";
+    public override string NotUtf8 => "El archivo no está en UTF-8. Para un CSV se puede elegir otra codificación.";
+    public override string ColumnNumber(int number) => $"Columna {number}";
+    public override string ColumnTwice(string name) => $"La columna {name} se eligió dos veces.";
+    public override string ColumnIsGenerated(string name) => $"El servidor calcula {name}, así que no se puede escribir.";
+    public override string AllOrNothing => "Todo o nada: un error deshace todo";
+    public override string StopAtError => "Como dice el archivo: un error lo detiene, y lo hecho se queda";
+    public override string LeaveWrongRows => "Guardar las filas correctas, y dejar las erróneas en otro archivo";
+    public override string ScriptCannotUndo => "El archivo tiene sentencias que el servidor guarda al instante, como CREATE TABLE en MySQL, así que no puede ser todo o nada.";
+    public override string TableCannotUndo => "El motor de la tabla no puede deshacer cambios, así que no puede ser todo o nada.";
+    public override string StoppingFile => "Cancelando…";
+    public override string ReadingFile(long percent) => $"Leyendo el archivo, todavía no se ejecuta nada: {percent} %";
+    public override string Exporting(long rows, long bytes, TimeSpan elapsed) => $"Exportando: {Number(rows)} filas, {Size(bytes)}, {Seconds(elapsed)}";
+    public override string Exported(long rows, long bytes, TimeSpan elapsed, string path) => $"{Number(rows)} filas exportadas ({Size(bytes)}) en {Seconds(elapsed)} a {path}";
+    public override string ExportCanceled => "Cancelado. No quedó ningún archivo.";
+    public override string ExportFailed(string error) => $"No quedó ningún archivo: {error}";
+    public override string ImportQuestion(string file, string table, string connection, bool isProduction) => $"{(isProduction ? "PRODUCCIÓN. " : "")}{file} → {table} en {connection}";
+    public override string ImportNote(string file, string table) => $"-- Se importó {file} en {table}";
+    public override string RunFileNote(string file) => $"-- Se ejecutó {file}";
+    public override string RunFileQuestion(string file, string connection, string schema, bool isProduction, ScriptSummary summary) =>
+        $"{(isProduction ? "PRODUCCIÓN. " : "")}{file} tiene {Number(summary.Statements)} sentencias para {connection}{(schema.Length > 0 ? $", {schema}" : "")}."
+        + (summary.Broad > 0 ? $" {Number(summary.Broad)} de ellas borran un objeto o cambian TODAS las filas de una tabla." : "");
+
+    private string Things(bool isRows, long count) => isRows ? $"{Number(count)} filas" : $"{Number(count)} sentencias";
+
+    public override string Importing(bool isRows, long done, long rejected, long percent, TimeSpan elapsed) =>
+        $"{percent} %: {Things(isRows, done)}{(rejected > 0 ? $", {Number(rejected)} no aceptadas" : "")}, {Seconds(elapsed)}";
+
+    public override string Imported(bool isRows, ImportResult result, long rejected, string rejectedPath, TimeSpan elapsed, string error) =>
+        result.Outcome switch
+        {
+            ImportOutcome.Complete => $"{Things(isRows, result.Saved)} {(isRows ? "importadas" : "ejecutadas")} en {Seconds(elapsed)}. Guardado.",
+            ImportOutcome.Canceled => $"Cancelado. {SavedPart(isRows, result)}",
+            ImportOutcome.Unknown => $"SE PERDIÓ LA CONEXIÓN AL GUARDAR. {SavedPart(isRows, result)} No se sabe si las siguientes {Number(Math.Max(1, result.Doubtful))} quedaron guardadas. Compruébalo antes de intentarlo de nuevo.\n{error}",
+            _ => $"Se detuvo{(result.Line > 0 ? $" en la línea {Number(result.Line)}" : "")}. {SavedPart(isRows, result)}\n{error}",
+        } + (rejected > 0 ? $"\n{Number(rejected)} filas no se aceptaron. Están en {rejectedPath}, con el motivo de cada una." : "");
+
+    private string SavedPart(bool isRows, ImportResult result) => result.Saved == 0 ? "No se guardó nada." : $"{Things(isRows, result.Saved)} quedaron GUARDADAS.";
 }

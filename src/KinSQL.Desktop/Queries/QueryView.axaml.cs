@@ -89,6 +89,7 @@ public sealed partial class QueryView : UserControl
             Results.Edits = null;
             Results.Store = _result?.Store;
             Results.Place = place;
+            ShowEdits();
         }
         else if (e.PropertyName is nameof(QueryResult.Edits) or nameof(QueryResult.EditProblem)) FollowEdits();
     }
@@ -107,6 +108,7 @@ public sealed partial class QueryView : UserControl
     private void ShowEdits()
     {
         var t = Localization.Texts.Current;
+        ExportButton.IsVisible = _result?.Store != null && _tab?.Connection != null;
         // What is written while the edits are being saved would be lost.
         Results.CanEdit = _tab is { IsIdle: true };
         EditBar.IsVisible = _tab?.Connection is { CanWrite: true } && (_edits != null || _result is { EditProblem.Length: > 0 });
@@ -114,6 +116,8 @@ public sealed partial class QueryView : UserControl
         SaveEditsButton.IsEnabled = DiscardEditsButton.IsEnabled = _edits is { Count: > 0 } && _tab is { IsIdle: true };
         EditText.Text = _edits == null ? _result?.EditProblem : _edits.Count > 0 ? t.PendingEdits(_edits.Count) : "";
     }
+
+    private void OnExport(object? sender, RoutedEventArgs e) => Model?.ExportCommand.Execute(null);
 
     private void OnAddRow(object? sender, RoutedEventArgs e) => Results.AddRow();
     private void OnDeleteRow(object? sender, RoutedEventArgs e) => Results.DeleteRow();

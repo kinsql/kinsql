@@ -5,11 +5,14 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
+using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Results;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
+using KinSQL.Desktop.Transfer;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -262,6 +265,79 @@ public sealed class WritingTests : IDisposable
         Assert.Null(tab.Results[0].Edits);
         Assert.NotEmpty(tab.Results[0].EditProblem);
         await model.CloseAsync();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task MovesATableThroughFiles() => WithModel(DatabaseEnvironment.Development, async (model, person) =>
+    {
+        var connection = model.Connections[0];
+        await model.AllowWritingAsync(connection, true);
+        await model.ConnectAsync(connection);
+        var row = new ExplorerRow(ExplorerKind.Table, new ExplorerRow(ExplorerKind.Connection, null, "Shop") { Connection = connection }, "orders") { Object = new("main", "orders", ObjectKind.Table) };
+        string At(string name) => Path.Combine(_folder, name);
+
+        person.Export = new(At("orders.csv"), ExportFormat.Csv);
+        await model.ExportTableAsync(row);
+        Assert.Contains("3 ", model.SelectedTab!.Status);
+        Assert.Equal("id,customer,total\r\n1,Ana,12.5\r\n2,,3.0\r\n3,Luis,7.0\r\n", File.ReadAllText(At("orders.csv")));
+
+        // The ones that are there are not accepted, and are left in another file.
+        File.AppendAllText(At("orders.csv"), "4,\"it's, new\",8\r\n");
+        person.File = At("orders.csv");
+        person.Csv = table => new(',', false, true, true, [.. table.Columns], ImportPolicy.KeepGood);
+        await model.ImportCsvAsync(row);
+        Assert.Equal(Start + " 4:it's, new:8.0", Data());
+        Assert.Contains("orders.rejected.csv", model.SelectedTab!.Status);
+        Assert.Equal(3, File.ReadAllLines(At("orders.rejected.csv")).Length);
+        Assert.StartsWith("\"2\",,\"3.0\",\"3: ", File.ReadAllLines(At("orders.rejected.csv"))[1]);
+        person.Csv = table => new(',', false, true, true, [.. table.Columns], ImportPolicy.AllOrNothing);
+        await model.ImportCsvAsync(row);
+        Assert.Equal(Start + " 4:it's, new:8.0", Data());
+
+        person.Export = new(At("orders.sql"), ExportFormat.Sql);
+        await model.ExportTableAsync(row);
+        File.WriteAllText(At("orders.sql"), "DELETE FROM orders;\n" + File.ReadAllText(At("orders.sql")));
+        person.File = At("orders.sql");
+        // Nothing runs if the question is not answered.
+        await model.RunFileAsync(row.Parent!);
+        Assert.Contains("2", person.Questions[^1]);
+        Do("INSERT INTO orders VALUES (5, 'other', 1)");
+        person.Policy = ImportPolicy.AllOrNothing;
+        await model.RunFileAsync(row.Parent!);
+        Assert.Equal(Start + " 4:it's, new:8.0", Data());
+
+        // Neither half a file, nor a file for a query that fails.
+        person.Export = new(At("missing.json"), ExportFormat.Json);
+        await model.SelectedTab!.ExportAsync("select * from missing", person.Export);
+        Assert.Contains("missing", model.SelectedTab.Status);
+        Assert.Equal(3, Directory.GetFiles(_folder, "orders*").Length);
+        Assert.False(File.Exists(At("missing.json")));
+    });
+
+    [Fact]
+    public Task AsksHowToReadACsv() => HeadlessApp.Ui.Dispatch(async () =>
+    {
+        Save(DatabaseEnvironment.Production);
+        File.WriteAllText(Path.Combine(_folder, "a.csv"), "id;Customer;note\n7;Ana;first\n8;;\"second\nline\"\n");
+        var window = new MainWindow(Path.Combine(_folder, "data"), [], new FakeSecrets());
+        window.Show();
+        var table = new TableInfo([new("id", "INTEGER", false, null, false), new("customer", "TEXT", true, null, false), new("total", "REAL", true, null, false)], []);
+        var asking = window.AskCsvAsync("PRODUCTION. a.csv → main.orders", Path.Combine(_folder, "a.csv"), table, isDanger: true);
+        await Accept(window, "csv");
+        var choice = (await asking)!;
+        Assert.Equal((';', true, ImportPolicy.AllOrNothing), (choice.Separator, choice.HasHeader, choice.Policy));
+        Assert.Equal(["id", "customer", null], choice.Columns.Select(column => column?.Name));
+
+        var policy = window.AskPolicyAsync("dump.sql has 12 statements.", canUndo: false, isDanger: false);
+        await Accept(window, "script");
+        Assert.Equal(ImportPolicy.KeepGood, await policy);
+        _ = window.AskExportAsync("orders", "main.orders");
+        await Task.Delay(100);
+        Dispatcher.UIThread.RunJobs();
+        MainWindowTests.Shoot(window.OwnedWindows[0], "export");
+        window.OwnedWindows[0].Close();
+        await window.Model.CloseAsync();
         return true;
     }, TestContext.Current.CancellationToken);
 

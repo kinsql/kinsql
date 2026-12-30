@@ -2,6 +2,7 @@ using KinSQL.Core.Connections;
 using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
+using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Editor;
 using KinSQL.Desktop.Ssh;
 using KinSQL.Desktop.Storage;
@@ -180,6 +181,57 @@ public abstract class Texts
     /// <param name="rows">Null if it gave no result.</param>
     public abstract string WriteOutcome(QueryOutcome outcome, QueryRun run, long? rows, TransactionState transaction, string error);
     public abstract string Kind(SuggestionKind kind);
+
+    // Files
+    public abstract string ExportResult { get; }
+    public abstract string Export { get; }
+    public abstract string ExportTip { get; }
+    public abstract string ExportTable { get; }
+    public abstract string ImportCsv { get; }
+    public abstract string Import { get; }
+    public abstract string RunFile { get; }
+    public abstract string ChooseFile { get; }
+    public abstract string Format { get; }
+    public abstract string Separator { get; }
+    public abstract string Comma { get; }
+    public abstract string Semicolon { get; }
+    public abstract string TabCharacter { get; }
+    public abstract string WithHeader { get; }
+    public abstract string ForExcel { get; }
+    public abstract string TargetTable { get; }
+    public abstract string TableNeeded { get; }
+    public abstract string Encoding { get; }
+    public abstract string FirstRowHasNames { get; }
+    public abstract string EmptyIsNull { get; }
+    public abstract string WhereItGoes { get; }
+    public abstract string LeftOut { get; }
+    public abstract string NoColumns { get; }
+    public abstract string FileIsEmpty { get; }
+    public abstract string NotUtf8 { get; }
+    public abstract string ColumnNumber(int number);
+    public abstract string ColumnTwice(string name);
+    public abstract string ColumnIsGenerated(string name);
+    public abstract string AllOrNothing { get; }
+    public abstract string StopAtError { get; }
+    public abstract string LeaveWrongRows { get; }
+    public abstract string ScriptCannotUndo { get; }
+    public abstract string TableCannotUndo { get; }
+    public abstract string StoppingFile { get; }
+    public abstract string ReadingFile(long percent);
+    public abstract string Exporting(long rows, long bytes, TimeSpan elapsed);
+    public abstract string Exported(long rows, long bytes, TimeSpan elapsed, string path);
+    public abstract string ExportCanceled { get; }
+    public abstract string ExportFailed(string error);
+    public abstract string ImportQuestion(string file, string table, string connection, bool isProduction);
+    public abstract string ImportNote(string file, string table);
+    public abstract string RunFileNote(string file);
+    public abstract string RunFileQuestion(string file, string connection, string schema, bool isProduction, ScriptSummary summary);
+    public abstract string Importing(bool isRows, long done, long rejected, long percent, TimeSpan elapsed);
+    /// <param name="rejectedPath">Where the rows that were not accepted are, if there are any.</param>
+    public abstract string Imported(bool isRows, ImportResult result, long rejected, string rejectedPath, TimeSpan elapsed, string error);
+
+    protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
+        : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 
     protected string Number(long value) =>
         value.ToString("#,0", new System.Globalization.NumberFormatInfo { NumberGroupSeparator = Separators.Group });

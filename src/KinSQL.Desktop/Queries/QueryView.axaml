@@ -82,7 +82,10 @@
     </Border>
 
     <Border Grid.Row="6" Padding="10,5" Classes="bar">
-      <SelectableTextBlock x:Name="StatusText" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="90" />
+      <DockPanel>
+        <Button x:Name="ExportButton" DockPanel.Dock="Right" VerticalAlignment="Bottom" Content="{Binding T.ExportResult}" Click="OnExport" IsEnabled="{Binding IsIdle}" IsVisible="False" ToolTip.Tip="{Binding T.ExportTip}" />
+        <SelectableTextBlock x:Name="StatusText" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="90" VerticalAlignment="Center" />
+      </DockPanel>
     </Border>
   </Grid>
 </UserControl>
