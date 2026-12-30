@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using KinSQL.Core.Connections;
 using KinSQL.Desktop.Shell;
+using KinSQL.Desktop.Ssh;
 using KinSQL.Desktop.Storage;
 
 namespace KinSQL.Desktop.Connections;
@@ -10,7 +11,10 @@ public enum ConnectionState { Disconnected, Connecting, Connected }
 /// <summary>A saved connection, and what is open in it.</summary>
 public sealed partial class Connection(Profile profile) : ViewModel
 {
+    private const string Password = "password";
+
     private SqlSession? _session;
+    private SshTunnel? _tunnel;
     // Only while it is connected, to open the sessions of the tabs.
     private string _password = "";
 
@@ -31,50 +35,78 @@ public sealed partial class Connection(Profile profile) : ViewModel
     /// <summary>Only while it is connected.</summary>
     public Catalog? Catalog { get; private set; }
 
-    public bool NeedsPassword => !Provider.IsFile;
+    /// <summary>The passwords that are needed to connect.</summary>
+    public IReadOnlyList<NeededSecret> NeededSecrets()
+    {
+        var needed = new List<NeededSecret>();
+        for (var i = 0; i < Profile.Options.Hops.Count; i++)
+        {
+            var hop = Profile.Options.Hops[i];
+            if (hop.Login == SshLogin.Password) needed.Add(new($"ssh{i}", T.PasswordOf(hop.ToString())));
+            else if (hop.Login == SshLogin.Key && SshTunnel.NeedsPassphrase(hop.KeyFile)) needed.Add(new($"ssh{i}", T.PassphraseOf(Path.GetFileName(hop.KeyFile))));
+        }
+        if (!Provider.IsFile) needed.Add(new(Password, T.PasswordOf($"{Profile.User}@{Profile.Host}:{Profile.Port}")));
+        return needed;
+    }
 
-    public async Task ConnectAsync(string password, CancellationToken cancel = default)
+    public async Task ConnectAsync(IReadOnlyDictionary<string, string> secrets, HostKeys hosts, CancellationToken cancel = default)
     {
         if (State != ConnectionState.Disconnected) return;
         State = ConnectionState.Connecting;
         try
         {
-            _password = password;
+            _password = secrets.GetValueOrDefault(Password, "");
+            var hops = Profile.Options.Hops;
+            if (hops.Count > 0) _tunnel = new SshTunnel(hops, [.. hops.Select((_, i) => secrets.GetValueOrDefault($"ssh{i}", ""))], hosts, Profile.Host, Profile.Port);
             _session = await OpenSessionAsync("", cancel);
             Catalog = new Catalog(_session);
             State = ConnectionState.Connected;
         }
         catch
         {
-            _password = "";
-            State = ConnectionState.Disconnected;
+            await ForgetAsync();
             throw;
         }
     }
 
     /// <summary>A connection to the server of its own, for a tab.</summary>
-    public Task<SqlSession> OpenSessionAsync(string schema, CancellationToken cancel = default)
+    public async Task<SqlSession> OpenSessionAsync(string schema, CancellationToken cancel = default)
     {
+        var tunnel = _tunnel;
+        if (tunnel != null) await tunnel.EnsureAsync(cancel);
         var settings = new ConnectionSettings
         {
-            Host = Profile.Host,
-            Port = Profile.Port,
+            Host = tunnel?.LocalHost ?? Profile.Host,
+            Port = tunnel?.LocalPort ?? Profile.Port,
+            // The certificate has the name of the server, not the one of the tunnel.
+            ServerName = Profile.Host,
             User = Profile.User,
             Password = _password,
             Database = Profile.Database,
             Schema = schema,
             Encryption = Profile.Encryption,
+            AuthorityFile = Profile.Options.AuthorityFile,
+            CertificateFile = Profile.Options.CertificateFile,
+            KeyFile = Profile.Options.KeyFile,
+            BeforeOpen = tunnel == null ? null : tunnel.EnsureAsync,
         };
-        return Task.Run(() => Provider.OpenAsync(settings, cancel), cancel);
+        return await Task.Run(() => Provider.OpenAsync(settings, cancel), cancel);
     }
 
-    public async Task DisconnectAsync()
+    private async Task ForgetAsync()
     {
-        if (_session is not { } session) return;
-        _session = null;
         _password = "";
         Catalog = null;
+        var (session, tunnel) = (_session, _tunnel);
+        (_session, _tunnel) = (null, null);
         State = ConnectionState.Disconnected;
-        await Task.Run(async () => await session.DisposeAsync());
+        if (session != null) await Task.Run(async () => await session.DisposeAsync());
+        if (tunnel != null) await tunnel.DisposeAsync();
     }
+
+    public Task DisconnectAsync() => State == ConnectionState.Connected ? ForgetAsync() : Task.CompletedTask;
 }
+
+/// <param name="Name">What it is, inside the connection.</param>
+/// <param name="Label">How it is asked for.</param>
+public sealed record NeededSecret(string Name, string Label);

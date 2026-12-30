@@ -1,4 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
+             xmlns:s="using:KinSQL.Desktop.Ssh"
+             xmlns:c="using:KinSQL.Desktop.Connections"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="KinSQL.Desktop.App"
              Name="KinSQL"
@@ -48,6 +50,8 @@
     </FluentTheme>
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
 
+    <Style Selector="TextBlock.label"><Setter Property="FontSize" Value="12" /><Setter Property="Opacity" Value="0.75" /><Setter Property="Margin" Value="0,0,0,3" /></Style>
+    <Style Selector="s|SshHopForm ComboBox, c|ConnectionForm ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
     <Style Selector="Border.bar"><Setter Property="Background" Value="{DynamicResource BarBrush}" /></Style>
     <Style Selector="Border.badge">
       <Setter Property="Background" Value="#B4540A" />

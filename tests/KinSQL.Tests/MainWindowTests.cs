@@ -23,6 +23,7 @@ public sealed class MainWindowTests : IDisposable
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"kinsql-test-{Guid.NewGuid():N}");
     private readonly string _database;
     private readonly Profile _profile;
+    private readonly FakeSecrets _secrets = new();
 
     public MainWindowTests()
     {
@@ -45,7 +46,7 @@ public sealed class MainWindowTests : IDisposable
 
     private Task InWindow(Func<MainWindow, Task> use) => HeadlessApp.Ui.Dispatch(async () =>
     {
-        var window = new MainWindow(Path.Combine(_folder, "data"));
+        var window = new MainWindow(Path.Combine(_folder, "data"), [], _secrets);
         window.Show();
         await use(window);
         await window.Model.CloseAsync();
@@ -147,7 +148,7 @@ public sealed class MainWindowTests : IDisposable
     public Task SuggestsWhatTheServerHas() => InWindow(async window =>
     {
         var connection = window.Model.Connections[0];
-        await connection.ConnectAsync("");
+        await window.Model.ConnectAsync(connection);
         async Task<string[]> Names(string sql)
         {
             var caret = sql.IndexOf('|');
@@ -208,4 +209,13 @@ public sealed class MainWindowTests : IDisposable
 internal static class Finding
 {
     public static List<T> GetControl<T>(this Control control) where T : Control => [.. Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(control).OfType<T>()];
+}
+
+/// <summary>Remembers the secrets only while the test lasts.</summary>
+internal sealed class FakeSecrets : SecretStore
+{
+    public Dictionary<string, string> Saved { get; } = [];
+    public override string? Read(string name) => Saved.GetValueOrDefault(name);
+    public override bool Save(string name, string secret) { Saved[name] = secret; return true; }
+    public override void Delete(string name) => Saved.Remove(name);
 }

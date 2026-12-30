@@ -87,6 +87,7 @@ public sealed partial class ExplorerView : UserControl
         Menu.Items.Add(new Separator());
         if (connection.IsConnected) Add(t.Disconnect, () => _ = Model.DisconnectAsync(connection));
         else Add(t.Connect, () => _ = Model.Explorer.ExpandAsync(row));
+        if (connection.Profile.Options.Hops.Count > 0) Add(t.ForgetHosts, () => _ = Model.ForgetSshHostsAsync(connection));
         Add(t.Edit, () => _ = Model.EditConnectionAsync(connection));
         Add(t.Delete, () => _ = Model.DeleteConnectionAsync(connection));
 

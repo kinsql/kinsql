@@ -1,4 +1,5 @@
 using KinSQL.Core.Connections;
+using KinSQL.Desktop.Ssh;
 using KinSQL.Desktop.Storage;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -17,11 +18,24 @@ public sealed class LocalDataTests : IDisposable
     [Fact]
     public void RemembersEverythingAfterClosing()
     {
-        var profile = new Profile { Name = "Shop", Provider = "mysql", Host = "db", Port = 3306, User = "me", Database = "shop", Encryption = Encryption.Verified, Environment = DatabaseEnvironment.Production };
+        var profile = new Profile
+        {
+            Name = "Shop",
+            Provider = "mysql",
+            Host = "db",
+            Port = 3306,
+            User = "me",
+            Database = "shop",
+            Encryption = Encryption.Verified,
+            Environment = DatabaseEnvironment.Production,
+            Options = new() { Hops = [new() { Host = "jump", User = "me", Login = SshLogin.Agent }, new() { Host = "inside", Port = 2222, User = "me", KeyFile = "id" }], AuthorityFile = "ca.pem" }
+        };
         using (var data = new LocalData(_folder))
         {
             data.Save(profile);
             data.Save(profile with { Name = "Shop 2" });
+            data.Trust(new("jump", 22, "ssh-ed25519", "BBBB"));
+            data.Trust(new("jump", 22, "ssh-ed25519", "AAAA"));
             data.Save(new Draft("a", profile.Id, "shop", "Query 1", "select 'ñ😀'", 3));
             data.Save(new Draft("b", "", "", "Query 2", "select 2", 0));
             data.Save(new Draft("c", "", "", "Query 3", "select 3", 0));
@@ -32,7 +46,10 @@ public sealed class LocalDataTests : IDisposable
         }
         using (var data = new LocalData(_folder))
         {
-            Assert.Equal([profile with { Name = "Shop 2" }], data.Profiles());
+            Assert.Equivalent(new[] { profile with { Name = "Shop 2" } }, data.Profiles(), strict: true);
+            Assert.Equal([new HostKey("jump", 22, "ssh-ed25519", "AAAA")], data.SshHosts());
+            data.ForgetSshHost("jump", 22);
+            Assert.Empty(data.SshHosts());
             Assert.Equal(["b", "a"], data.Drafts().Select(draft => draft.Id));
             Assert.Equal("select 'ñ😀'", data.Drafts()[1].Text);
             Assert.Equal("Daily", Assert.Single(data.SavedQueries()).Name);
@@ -60,6 +77,29 @@ public sealed class LocalDataTests : IDisposable
         second.KeepDrafts([]);
         second.Save(new Draft("b", "", "", "Query 2", "select 2", 0));
         Assert.Equal("a", Assert.Single(first.Drafts()).Id);
+    }
+
+    [Fact]
+    public void OpensTheDataOfTheFirstVersion()
+    {
+        Directory.CreateDirectory(_folder);
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "kinsql.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE connections (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL,
+                    user TEXT NOT NULL, database TEXT NOT NULL, encryption TEXT NOT NULL, environment TEXT NOT NULL) STRICT;
+                INSERT INTO connections VALUES ('a', 'Old', 'mysql', 'db', 3306, 'me', '', 'What', 'Is this');
+                PRAGMA user_version = 1;
+                """;
+            command.ExecuteNonQuery();
+        }
+        using var data = new LocalData(_folder);
+        var profile = Assert.Single(data.Profiles());
+        Assert.Equal(("Old", 0), (profile.Name, profile.Options.Hops.Count));
+        // What is not understood is taken as the safest.
+        Assert.Equal((Encryption.Verified, DatabaseEnvironment.Production), (profile.Encryption, profile.Environment));
     }
 
     [Fact]

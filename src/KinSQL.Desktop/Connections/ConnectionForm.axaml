@@ -1,14 +1,11 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="using:KinSQL.Desktop.Localization"
+             xmlns:s="using:KinSQL.Desktop.Ssh"
              xmlns:c="using:KinSQL.Core.Connections"
              x:Class="KinSQL.Desktop.Connections.ConnectionForm"
              x:DataType="l:Texts">
   <StackPanel Spacing="10">
-    <StackPanel.Styles>
-      <Style Selector="TextBlock.label"><Setter Property="FontSize" Value="12" /><Setter Property="Opacity" Value="0.75" /><Setter Property="Margin" Value="0,0,0,3" /></Style>
-      <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
-    </StackPanel.Styles>
     <Grid ColumnDefinitions="*,10,*">
       <StackPanel><TextBlock Classes="label" Text="{Binding ConnectionName}" /><TextBox x:Name="NameBox" AutomationProperties.Name="{Binding ConnectionName}" /></StackPanel>
       <StackPanel Grid.Column="2">
@@ -39,7 +36,7 @@
     <StackPanel x:Name="FileFields">
       <TextBlock Classes="label" Text="{Binding DatabaseFile}" />
       <DockPanel>
-        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Browse}" Click="OnBrowse" />
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Browse}" Click="OnBrowse" Tag="{Binding #FileBox}" />
         <TextBox x:Name="FileBox" AutomationProperties.Name="{Binding DatabaseFile}" />
       </DockPanel>
     </StackPanel>
@@ -51,6 +48,40 @@
         <ComboBoxItem Content="{Binding Production}" />
       </ComboBox>
     </StackPanel>
-    <TextBlock x:Name="PasswordNote" Text="{Binding PasswordNotSaved}" TextWrapping="Wrap" Opacity="0.75" FontSize="12" />
+    <StackPanel x:Name="ServerExtras" Spacing="10">
+      <Expander x:Name="SshPart" Header="{Binding SshTunnel}" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="10">
+          <CheckBox x:Name="SshBox" Content="{Binding UseSsh}" />
+          <s:SshHopForm x:Name="SshForm" IsVisible="{Binding #SshBox.IsChecked}" />
+          <CheckBox x:Name="JumpBox" Content="{Binding UseJump}" IsVisible="{Binding #SshBox.IsChecked}" />
+          <s:SshHopForm x:Name="JumpForm" IsVisible="{Binding #JumpBox.IsChecked}" />
+        </StackPanel>
+      </Expander>
+      <Expander x:Name="CertificatesPart" Header="{Binding Certificates}" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="10">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{Binding AuthorityFile}" />
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Browse}" Click="OnBrowse" Tag="{Binding #AuthorityBox}" />
+              <TextBox x:Name="AuthorityBox" AutomationProperties.Name="{Binding AuthorityFile}" />
+            </DockPanel>
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{Binding CertificateFile}" />
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Browse}" Click="OnBrowse" Tag="{Binding #CertificateBox}" />
+              <TextBox x:Name="CertificateBox" AutomationProperties.Name="{Binding CertificateFile}" />
+            </DockPanel>
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{Binding CertificateKeyFile}" />
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Browse}" Click="OnBrowse" Tag="{Binding #CertificateKeyBox}" />
+              <TextBox x:Name="CertificateKeyBox" AutomationProperties.Name="{Binding CertificateKeyFile}" />
+            </DockPanel>
+          </StackPanel>
+        </StackPanel>
+      </Expander>
+    </StackPanel>
   </StackPanel>
 </UserControl>

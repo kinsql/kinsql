@@ -106,7 +106,10 @@ jobs:
           KINSQL_TEST_SSH_AGENT: "1"
           KINSQL_TEST_SECRETS: "1"
         run: |
+          sudo systemctl start mysql
+          mysql -uroot -proot -e "CREATE USER 'kinsql'@'127.0.0.1' IDENTIFIED BY 'kinsql-test-2'"
+          export KINSQL_TEST_MYSQL="127.0.0.1;3306;kinsql;kinsql-test-2"
           export KINSQL_TEST_SSH="127.0.0.1;55422;kinsql;$PWD/keys;kinsql-test"
           dotnet build tests/KinSQL.Tests -c Release
           eval "$(ssh-agent)" && ssh-add keys/user
-          dbus-run-session -- bash -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null && dotnet run --no-build --project tests/KinSQL.Tests -c Release -- -class KinSQL.Tests.SshTunnelTests -class KinSQL.Tests.SecretStoreTests -failSkips'
+          dbus-run-session -- bash -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null && dotnet run --no-build --project tests/KinSQL.Tests -c Release -- -class KinSQL.Tests.SshTunnelTests -class KinSQL.Tests.SecretStoreTests -class KinSQL.Tests.ConnectingTests -failSkips'

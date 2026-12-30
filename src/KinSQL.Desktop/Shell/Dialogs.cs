@@ -33,11 +33,21 @@ internal sealed class Dialog : Window
             Spacing = 14,
             Children =
             {
-                content,
+                new ScrollViewer { Content = content, MaxHeight = 560 },
                 _problem,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, _accept } },
             },
         };
+    }
+
+    /// <summary>What went wrong before it was opened.</summary>
+    public string Problem
+    {
+        init
+        {
+            _problem.Text = value;
+            _problem.IsVisible = value.Length > 0;
+        }
     }
 
     private async Task AcceptAsync()

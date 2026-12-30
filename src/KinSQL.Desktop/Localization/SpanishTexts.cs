@@ -1,6 +1,7 @@
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Editor;
+using KinSQL.Desktop.Ssh;
 
 namespace KinSQL.Desktop.Localization;
 
@@ -84,7 +85,6 @@ internal sealed class SpanishTexts : Texts
     public override string Replace => "Reemplazar";
     public override string NameNeeded => "Falta el nombre.";
     public override string DatabaseNeeded => "Falta el archivo de la base de datos.";
-    public override string PasswordNotSaved => "La contraseña no se guarda. Se pide al conectar.";
     public override string NewQuery => "Nueva consulta";
     public override string ViewRows => "Ver filas";
     public override string CopyName => "Copiar nombre";
@@ -118,6 +118,29 @@ internal sealed class SpanishTexts : Texts
     public override string ConnectTo(string name) => $"Conectar a {name}";
     public override string NoMatches => "Sin resultados";
 
+    public override string SavePassword => "Guardar en el almacén de contraseñas del sistema";
+    public override string NoStore => "Este sistema no tiene almacén de contraseñas, así que se piden cada vez.";
+    public override string Trust => "Confiar";
+    public override string ForgetHosts => "Olvidar servidores SSH";
+    public override string ForgetHostsQuestion => "Se olvidarán las claves de los servidores SSH de esta conexión. La próxima vez habrá que aceptar cada servidor de nuevo.";
+    public override string SshTunnel => "Túnel SSH";
+    public override string UseSsh => "Conectar a través de un servidor SSH";
+    public override string UseJump => "Llegar a él a través de otro servidor SSH";
+    public override string SshLoginLabel => "Iniciar sesión con";
+    public override string SshKey => "Archivo de clave";
+    public override string SshAgent => "Agente SSH";
+    public override string Certificates => "Certificados";
+    public override string AuthorityFile => "Certificado de la autoridad (PEM)";
+    public override string CertificateFile => "Certificado del usuario (PEM)";
+    public override string CertificateKeyFile => "Clave de ese certificado (PEM)";
+    public override string SshIncomplete => "El servidor SSH necesita servidor, un puerto válido, usuario y, para entrar con una clave, su archivo.";
+    public override string CertificateIncomplete => "Un certificado del usuario necesita su clave, y la clave su certificado.";
+    public override string FileMissing(string file) => $"No existe el archivo {file}";
+    public override string PasswordOf(string who) => $"Contraseña de {who}";
+    public override string PassphraseOf(string file) => $"Frase de paso de la clave {file}";
+    public override string TrustQuestion(HostKey key) => $"El servidor SSH {key.Host}:{key.Port} no es conocido.\n\n{key.Type}\n{key.Fingerprint}\n\nCompárala con la que da el administrador. Si es distinta, alguien podría estar leyendo la conexión.";
+    public override string HostNotTrusted(HostKey key) => $"No se aceptó el servidor SSH {key.Host}.";
+    public override string HostChanged(HostKey key) => $"LA CLAVE DEL SERVIDOR SSH {key.Host} HA CAMBIADO. Alguien podría estar en medio de la conexión, así que no se hizo. Clave nueva: {key.Fingerprint}. Si el administrador confirma el cambio, usa Olvidar servidores SSH, o corrige el archivo known_hosts de OpenSSH.";
     public override string Kind(SuggestionKind kind) => kind switch
     {
         SuggestionKind.Table => "tabla",

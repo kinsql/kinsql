@@ -27,14 +27,14 @@ public sealed partial class MainWindow : Window, IDialogs
     private readonly MainModel _model;
     private bool _closing;
 
-    public MainWindow() : this(LocalData.DefaultFolder) { }
+    public MainWindow() : this(LocalData.DefaultFolder, []) { }
 
     /// <param name="files">Texts to open, each one in a tab.</param>
-    public MainWindow(string folder, params IReadOnlyList<string> files)
+    public MainWindow(string folder, IReadOnlyList<string> files, SecretStore? secrets = null)
     {
         InitializeComponent();
         var (data, problem) = OpenData(folder);
-        _model = new MainModel(data, this, problem);
+        _model = new MainModel(data, secrets ?? SecretStore.ForThisSystem(), this, problem);
         Query.Model = _model;
         DataContext = _model;
         Query.IsVisible = !_model.HasNoTabs;
@@ -116,7 +116,7 @@ public sealed partial class MainWindow : Window, IDialogs
         {
             problem = error.Message;
         }
-        if (problem.Length > 0) await new Dialog(T.OpenFile, Dialog.Text(T.CannotOpenFile(problem)), "OK").ShowDialog<bool>(this);
+        if (problem.Length > 0) await ShowAsync(new Dialog(T.OpenFile, Dialog.Text(T.CannotOpenFile(problem)), "OK"));
     }
 
     private void OnSideChanged(object? sender, SelectionChangedEventArgs e)
@@ -161,35 +161,46 @@ public sealed partial class MainWindow : Window, IDialogs
     {
         var form = profile == null ? new ConnectionForm() : new ConnectionForm(profile);
         var dialog = new Dialog(profile == null ? T.NewConnection : T.EditConnection, form, T.Save, () => Task.FromResult(form.Problem()), 480);
-        return await dialog.ShowDialog<bool>(this) ? form.ToProfile() : null;
+        return await ShowAsync(dialog) ? form.ToProfile() : null;
     }
 
-    public async Task<bool> ConnectAsync(Connection connection)
+    public async Task<bool> AskSecretsAsync(string title, IReadOnlyList<NeededSecret> needed, IReadOnlyDictionary<string, string> known, bool canSave, string problem,
+        Func<IReadOnlyDictionary<string, string>, bool, CancellationToken, Task<string?>> attempt)
     {
-        if (!connection.NeedsPassword)
+        var boxes = needed.Select((secret, i) => new TextBox { Name = i == needed.Count - 1 ? "PasswordBox" : $"PasswordBox{i}", PasswordChar = '●', Text = known.GetValueOrDefault(secret.Name, "") }).ToList();
+        var save = new CheckBox { Content = T.SavePassword, IsChecked = canSave, IsVisible = canSave };
+        var content = new StackPanel { Spacing = 8 };
+        for (var i = 0; i < boxes.Count; i++)
         {
-            await connection.ConnectAsync("");
-            return true;
+            Avalonia.Automation.AutomationProperties.SetName(boxes[i], needed[i].Label);
+            content.Children.AddRange([Dialog.Text(needed[i].Label), boxes[i]]);
         }
-        var password = new TextBox { Name = "PasswordBox", PasswordChar = '●', PlaceholderText = T.Password };
-        password.AttachedToVisualTree += (_, _) => password.Focus();
-        var content = new StackPanel { Spacing = 10, Children = { Dialog.Text($"{connection.Profile.User}@{connection.Profile.Host}:{connection.Profile.Port}"), password } };
+        content.Children.Add(canSave ? save : Dialog.Text(T.NoStore));
+        boxes[0].AttachedToVisualTree += (_, _) => (boxes.FirstOrDefault(box => box.Text is null or "") ?? boxes[0]).Focus();
         using var cancel = new CancellationTokenSource();
-        var dialog = new Dialog(T.ConnectTo(connection.Name), content, T.Connect, async () =>
-        {
-            try
-            {
-                await connection.ConnectAsync(password.Text ?? "", cancel.Token);
-                return null;
-            }
-            catch (Exception error)
-            {
-                return T.CannotConnect(Errors.Describe(error));
-            }
-        });
-        var accepted = await dialog.ShowDialog<bool>(this);
+        var dialog = new Dialog(title, content, T.Connect,
+            () => attempt(needed.Zip(boxes).ToDictionary(pair => pair.First.Name, pair => pair.Second.Text ?? ""), save.IsChecked == true, cancel.Token))
+        { Problem = problem };
+        var accepted = await ShowAsync(dialog);
         if (!accepted) await cancel.CancelAsync();
         return accepted;
+    }
+
+    // A question can be asked while another window is open.
+    private readonly Stack<Window> _dialogs = [];
+
+    private async Task<bool> ShowAsync(Dialog dialog)
+    {
+        var owner = _dialogs.TryPeek(out var last) ? last : this;
+        _dialogs.Push(dialog);
+        try
+        {
+            return await dialog.ShowDialog<bool>(owner);
+        }
+        finally
+        {
+            _dialogs.Pop();
+        }
     }
 
     public async Task<string?> AskNameAsync(string title, string name)
@@ -197,10 +208,10 @@ public sealed partial class MainWindow : Window, IDialogs
         var box = new TextBox { Text = name };
         box.AttachedToVisualTree += (_, _) => { box.Focus(); box.SelectAll(); };
         var dialog = new Dialog(title, box, T.Save, () => Task.FromResult(string.IsNullOrWhiteSpace(box.Text) ? T.NameNeeded : null));
-        return await dialog.ShowDialog<bool>(this) ? box.Text!.Trim() : null;
+        return await ShowAsync(dialog) ? box.Text!.Trim() : null;
     }
 
-    public Task<bool> ConfirmAsync(string question, string action) => new Dialog("KinSQL", Dialog.Text(question), action).ShowDialog<bool>(this);
+    public Task<bool> ConfirmAsync(string question, string action) => ShowAsync(new Dialog("KinSQL", Dialog.Text(question), action));
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {

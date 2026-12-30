@@ -1,4 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using KinSQL.Core.Connections;
+using KinSQL.Desktop.Ssh;
 using Microsoft.Data.Sqlite;
 
 namespace KinSQL.Desktop.Storage;
@@ -17,7 +20,25 @@ public sealed record Profile
     public string Database { get; init; } = "";
     public Encryption Encryption { get; init; } = Encryption.Required;
     public DatabaseEnvironment Environment { get; init; }
+    public ProfileOptions Options { get; init; } = new();
 }
+
+/// <summary>
+/// What only some connections have. It is saved as JSON. With "set", what is not in the JSON keeps the value
+/// that is written here. With "init" it would be null.
+/// </summary>
+public sealed record ProfileOptions
+{
+    /// <summary>The SSH servers on the way to the database, in the order in which they are reached.</summary>
+    public IReadOnlyList<SshHop> Hops { get; set; } = [];
+    public string AuthorityFile { get; set; } = "";
+    public string CertificateFile { get; set; } = "";
+    public string KeyFile { get; set; } = "";
+}
+
+[JsonSourceGenerationOptions(UseStringEnumConverter = true)]
+[JsonSerializable(typeof(ProfileOptions))]
+internal sealed partial class ProfileJson : JsonSerializerContext;
 
 public sealed record Draft(string Id, string ConnectionId, string Schema, string Title, string Text, int Caret);
 
@@ -48,6 +69,10 @@ public sealed class LocalData : IDisposable
         CREATE TABLE history (id INTEGER PRIMARY KEY, connection_id TEXT NOT NULL, connection TEXT NOT NULL, schema TEXT NOT NULL, text TEXT NOT NULL,
             started INTEGER NOT NULL, milliseconds INTEGER NOT NULL, rows INTEGER NOT NULL, outcome TEXT NOT NULL) STRICT;
         CREATE TABLE saved_queries (id TEXT PRIMARY KEY, name TEXT NOT NULL, connection_id TEXT NOT NULL, text TEXT NOT NULL) STRICT;
+        """,
+        """
+        ALTER TABLE connections ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
+        CREATE TABLE ssh_hosts (host TEXT NOT NULL, port INTEGER NOT NULL, type TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (host, port, type)) STRICT;
         """,
     ];
 
@@ -116,7 +141,7 @@ public sealed class LocalData : IDisposable
         transaction.Commit();
     }
 
-    public IReadOnlyList<Profile> Profiles() => Read("SELECT id, name, provider, host, port, user, database, encryption, environment FROM connections ORDER BY name COLLATE NOCASE", [],
+    public IReadOnlyList<Profile> Profiles() => Read("SELECT id, name, provider, host, port, user, database, encryption, environment, options FROM connections ORDER BY name COLLATE NOCASE", [],
         r => new Profile
         {
             Id = r.GetString(0),
@@ -129,12 +154,21 @@ public sealed class LocalData : IDisposable
             // What is not known is taken as the safest one.
             Encryption = Enum.TryParse<Encryption>(r.GetString(7), out var encryption) ? encryption : Encryption.Verified,
             Environment = Enum.TryParse<DatabaseEnvironment>(r.GetString(8), out var environment) ? environment : DatabaseEnvironment.Production,
+            Options = JsonSerializer.Deserialize(r.GetString(9), ProfileJson.Default.ProfileOptions) ?? new(),
         });
 
-    public void Save(Profile profile) => Write("INSERT OR REPLACE INTO connections (id, name, provider, host, port, user, database, encryption, environment) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8)",
-        profile.Id, profile.Name, profile.Provider, profile.Host, profile.Port, profile.User, profile.Database, profile.Encryption.ToString(), profile.Environment.ToString());
+    public void Save(Profile profile) => Write("INSERT OR REPLACE INTO connections (id, name, provider, host, port, user, database, encryption, environment, options) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8, @9)",
+        profile.Id, profile.Name, profile.Provider, profile.Host, profile.Port, profile.User, profile.Database, profile.Encryption.ToString(), profile.Environment.ToString(),
+        JsonSerializer.Serialize(profile.Options, ProfileJson.Default.ProfileOptions));
 
     public void DeleteProfile(string id) => Write("DELETE FROM connections WHERE id = @0", id);
+
+    public IReadOnlyList<HostKey> SshHosts() => Read("SELECT host, port, type, key FROM ssh_hosts", [],
+        r => new HostKey(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3)));
+
+    public void Trust(HostKey key) => Write("INSERT OR REPLACE INTO ssh_hosts (host, port, type, key) VALUES (@0, @1, @2, @3)", key.Host, key.Port, key.Type, key.Key);
+
+    public void ForgetSshHost(string host, int port) => Write("DELETE FROM ssh_hosts WHERE host = @0 AND port = @1", host, port);
 
     public IReadOnlyList<Draft> Drafts() => !OwnsTabs ? [] : Read("SELECT id, connection_id, schema, title, text, caret FROM tabs ORDER BY position, rowid", [],
         r => new Draft(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5)));

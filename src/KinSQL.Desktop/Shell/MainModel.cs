@@ -6,6 +6,7 @@ using KinSQL.Core.Sql;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Queries;
+using KinSQL.Desktop.Ssh;
 using KinSQL.Desktop.Storage;
 
 namespace KinSQL.Desktop.Shell;
@@ -17,6 +18,10 @@ public sealed partial class MainModel : ViewModel, ITabHost
     private const int LongText = 1_000_000;
 
     private readonly LocalData? _data;
+    private readonly SecretStore _secrets;
+    private readonly HostKeys _hosts;
+    // Only for when there is no local data.
+    private readonly List<HostKey> _trusted = [];
     private readonly IDialogs _dialogs;
     private readonly DispatcherTimer _progress;
     private readonly DispatcherTimer _saving;
@@ -24,9 +29,10 @@ public sealed partial class MainModel : ViewModel, ITabHost
     private int _lastNumber;
 
     /// <param name="data">It is null if the local data cannot be used. Then nothing is remembered.</param>
-    public MainModel(LocalData? data, IDialogs dialogs, string problem = "")
+    public MainModel(LocalData? data, SecretStore secrets, IDialogs dialogs, string problem = "")
     {
-        (_data, _dialogs, Problem) = (data, dialogs, problem);
+        (_data, _secrets, _dialogs, Problem) = (data, secrets, dialogs, problem);
+        _hosts = new HostKeys(() => [.. _data?.SshHosts() ?? [], .. _trusted], HostKeys.OpenSshFile);
         foreach (var profile in data?.Profiles() ?? [])
         {
             // It could be of a database that this version does not have.
@@ -84,6 +90,8 @@ public sealed partial class MainModel : ViewModel, ITabHost
     {
         if (await _dialogs.EditProfileAsync(connection.Profile) is not { } profile || profile == connection.Profile) return;
         await DisconnectAsync(connection);
+        // They could be of another server.
+        await Task.Run(() => DeleteSecrets(connection));
         connection.Profile = profile;
         await WriteAsync(data => data.Save(profile));
         foreach (var tab in Tabs.Where(tab => tab.Connection == connection)) tab.Document.Dialect = connection.Provider.Dialect;
@@ -96,13 +104,84 @@ public sealed partial class MainModel : ViewModel, ITabHost
         foreach (var tab in Tabs.Where(tab => tab.Connection == connection)) tab.Connection = null;
         Connections.Remove(connection);
         await WriteAsync(data => data.DeleteProfile(connection.Profile.Id));
+        await Task.Run(() => DeleteSecrets(connection));
     }
 
-    public async Task<bool> ConnectAsync(Connection connection) => connection.IsConnected || await _dialogs.ConnectAsync(connection);
+    public async Task<bool> ConnectAsync(Connection connection)
+    {
+        if (connection.IsConnected) return true;
+        if (connection.State == ConnectionState.Connecting) return false;
+        var needed = await Task.Run(connection.NeededSecrets);
+        if (needed.Count == 0)
+        {
+            await connection.ConnectAsync(new Dictionary<string, string>(), _hosts);
+            return true;
+        }
+        var known = await Task.Run(() => needed.Select(secret => (secret.Name, Value: _secrets.Read(NameOf(connection, secret.Name))))
+            .Where(secret => secret.Value != null).ToDictionary(secret => secret.Name, secret => secret.Value!));
+        var problem = "";
+        if (known.Count == needed.Count)
+        {
+            problem = await TryAsync(known, true, CancellationToken.None);
+            if (problem == null) return true;
+        }
+        return await _dialogs.AskSecretsAsync(T.ConnectTo(connection.Name), needed, known, _secrets.IsAvailable, problem, TryAsync);
+
+        async Task<string?> TryAsync(IReadOnlyDictionary<string, string> secrets, bool save, CancellationToken cancel)
+        {
+            while (true)
+            {
+                try
+                {
+                    await connection.ConnectAsync(secrets, _hosts, cancel);
+                    break;
+                }
+                catch (UnknownHostException unknown)
+                {
+                    if (!await _dialogs.ConfirmAsync(T.TrustQuestion(unknown.Key), T.Trust)) return Errors.Describe(unknown);
+                    _trusted.Add(unknown.Key);
+                    await WriteAsync(data => data.Trust(unknown.Key));
+                }
+                catch (Exception error)
+                {
+                    return T.CannotConnect(Errors.Describe(error));
+                }
+            }
+            await Task.Run(() =>
+            {
+                foreach (var (name, value) in secrets)
+                {
+                    if (save && value.Length > 0) _secrets.Save(NameOf(connection, name), value);
+                    else _secrets.Delete(NameOf(connection, name));
+                }
+            });
+            return null;
+        }
+    }
+
+    private static string NameOf(Connection connection, string secret) => $"{connection.Profile.Id}/{secret}";
+
+    private void DeleteSecrets(Connection connection)
+    {
+        foreach (var name in (string[])["password", .. connection.Profile.Options.Hops.Select((_, i) => $"ssh{i}")]) _secrets.Delete(NameOf(connection, name));
+    }
+
+    /// <summary>After it, the user is asked again whether the SSH servers can be trusted.</summary>
+    public async Task ForgetSshHostsAsync(Connection connection)
+    {
+        if (!await _dialogs.ConfirmAsync(T.ForgetHostsQuestion, T.ForgetHosts)) return;
+        foreach (var hop in connection.Profile.Options.Hops)
+        {
+            _trusted.RemoveAll(key => key.Host == hop.Host && key.Port == hop.Port);
+            await WriteAsync(data => data.ForgetSshHost(hop.Host, hop.Port));
+        }
+    }
 
     public async Task DisconnectAsync(Connection connection)
     {
-        await Task.WhenAll([.. Tabs.Where(tab => tab.Connection == connection).Select(tab => tab.CloseSessionAsync()), connection.DisconnectAsync()]);
+        // The tunnel is the last one, because the others go through it.
+        await Task.WhenAll(Tabs.Where(tab => tab.Connection == connection).Select(tab => tab.CloseSessionAsync()));
+        await connection.DisconnectAsync();
     }
 
     // Tabs
@@ -244,6 +323,12 @@ public sealed partial class MainModel : ViewModel, ITabHost
         await ReadHistoryAsync();
     }
 
+    private async Task CloseConnectionsAsync()
+    {
+        await Task.WhenAll(Tabs.Select(tab => tab.CloseAsync()));
+        await Task.WhenAll(Connections.Select(connection => connection.DisconnectAsync()));
+    }
+
     /// <summary>Saves what is written and tells the servers to stop.</summary>
     public async Task CloseAsync()
     {
@@ -251,7 +336,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         _progress.Stop();
         await SaveDraftsAsync(all: true);
         await Task.WhenAny(
-            Task.WhenAll([.. Tabs.Select(tab => tab.CloseAsync()), .. Connections.Select(connection => connection.DisconnectAsync())]),
+            CloseConnectionsAsync(),
             Task.Delay(TimeSpan.FromSeconds(5)));
         await _writing.WaitAsync(TimeSpan.FromSeconds(2));
         _data?.Dispose();

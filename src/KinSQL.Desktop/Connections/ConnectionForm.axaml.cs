@@ -29,6 +29,13 @@ public sealed partial class ConnectionForm : UserControl
         EnvironmentBox.SelectedIndex = (int)profile.Environment;
         ProviderBox.SelectedItem = Providers.Find(profile.Provider);
         if (profile.Port > 0) PortBox.Text = profile.Port.ToString();
+        var options = profile.Options;
+        if (options.Hops.Count > 0) SshForm.Show(options.Hops[^1]);
+        if (options.Hops.Count > 1) JumpForm.Show(options.Hops[0]);
+        SshBox.IsChecked = SshPart.IsExpanded = options.Hops.Count > 0;
+        JumpBox.IsChecked = options.Hops.Count > 1;
+        (AuthorityBox.Text, CertificateBox.Text, CertificateKeyBox.Text) = (options.AuthorityFile, options.CertificateFile, options.KeyFile);
+        CertificatesPart.IsExpanded = options.AuthorityFile.Length + options.CertificateFile.Length + options.KeyFile.Length > 0;
         AttachedToVisualTree += (_, _) => NameBox.Focus();
     }
 
@@ -40,8 +47,25 @@ public sealed partial class ConnectionForm : UserControl
         if (string.IsNullOrWhiteSpace(NameBox.Text)) return Texts.Current.NameNeeded;
         if (Provider.IsFile) return string.IsNullOrWhiteSpace(FileBox.Text) ? Texts.Current.DatabaseNeeded : null;
         if (string.IsNullOrWhiteSpace(HostBox.Text)) return Texts.Current.HostNeeded;
-        return int.TryParse(PortBox.Text, out var port) && port is > 0 and <= 65535 ? null : Texts.Current.InvalidPort;
+        if (!(int.TryParse(PortBox.Text, out var port) && port is > 0 and <= 65535)) return Texts.Current.InvalidPort;
+        if (UsesSsh && SshForm.Problem() is { } ssh) return ssh;
+        if (UsesSsh && JumpBox.IsChecked == true && JumpForm.Problem() is { } jump) return jump;
+        if (Written(CertificateBox).Length > 0 != Written(CertificateKeyBox).Length > 0) return Texts.Current.CertificateIncomplete;
+        return new[] { AuthorityBox, CertificateBox, CertificateKeyBox }.Select(Written).FirstOrDefault(file => file.Length > 0 && !File.Exists(file)) is { } missing
+            ? Texts.Current.FileMissing(missing) : null;
     }
+
+    private bool UsesSsh => SshBox.IsChecked == true;
+
+    private static string Written(TextBox box) => box.Text?.Trim() ?? "";
+
+    private ProfileOptions Options() => Provider.IsFile ? new() : new()
+    {
+        Hops = !UsesSsh ? [] : JumpBox.IsChecked == true ? [JumpForm.ToHop(), SshForm.ToHop()] : [SshForm.ToHop()],
+        AuthorityFile = Written(AuthorityBox),
+        CertificateFile = Written(CertificateBox),
+        KeyFile = Written(CertificateKeyBox),
+    };
 
     public Profile ToProfile() => _profile with
     {
@@ -53,11 +77,12 @@ public sealed partial class ConnectionForm : UserControl
         Database = (Provider.IsFile ? FileBox : DatabaseBox).Text?.Trim() ?? "",
         Encryption = (Encryption)EncryptionBox.SelectedIndex,
         Environment = (DatabaseEnvironment)EnvironmentBox.SelectedIndex,
+        Options = Options(),
     };
 
     private void OnProviderChanged(object? sender, SelectionChangedEventArgs e)
     {
-        ServerFields.IsVisible = PasswordNote.IsVisible = !Provider.IsFile;
+        ServerFields.IsVisible = ServerExtras.IsVisible = !Provider.IsFile;
         FileFields.IsVisible = Provider.IsFile;
         // A port that was written is kept.
         if (PortBox.Text is null or "" || PortBox.Text == _defaultPort) PortBox.Text = Provider.DefaultPort.ToString();
@@ -66,8 +91,13 @@ public sealed partial class ConnectionForm : UserControl
 
     private async void OnBrowse(object? sender, RoutedEventArgs e)
     {
-        if (TopLevel.GetTopLevel(this) is not { } top) return;
-        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = Texts.Current.DatabaseFile });
-        if (files is [var file] && file.TryGetLocalPath() is { } path) FileBox.Text = path;
+        if (sender is Button { Tag: TextBox box }) await BrowseAsync(this, box, Avalonia.Automation.AutomationProperties.GetName(box) ?? "");
+    }
+
+    internal static async Task BrowseAsync(Control control, TextBox box, string title)
+    {
+        if (TopLevel.GetTopLevel(control) is not { } top) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title });
+        if (files is [var file] && file.TryGetLocalPath() is { } path) box.Text = path;
     }
 }

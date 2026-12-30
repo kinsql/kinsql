@@ -1,6 +1,7 @@
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Editor;
+using KinSQL.Desktop.Ssh;
 using KinSQL.Desktop.Storage;
 
 namespace KinSQL.Desktop.Localization;
@@ -71,7 +72,6 @@ public abstract class Texts
     public abstract string Replace { get; }
     public abstract string NameNeeded { get; }
     public abstract string DatabaseNeeded { get; }
-    public abstract string PasswordNotSaved { get; }
     public abstract string NewQuery { get; }
     public abstract string ViewRows { get; }
     public abstract string CopyName { get; }
@@ -104,6 +104,29 @@ public abstract class Texts
     public abstract string ReplaceQuery(string name);
     public abstract string ConnectTo(string name);
     public abstract string NoMatches { get; }
+    public abstract string SavePassword { get; }
+    public abstract string NoStore { get; }
+    public abstract string Trust { get; }
+    public abstract string ForgetHosts { get; }
+    public abstract string ForgetHostsQuestion { get; }
+    public abstract string SshTunnel { get; }
+    public abstract string UseSsh { get; }
+    public abstract string UseJump { get; }
+    public abstract string SshLoginLabel { get; }
+    public abstract string SshKey { get; }
+    public abstract string SshAgent { get; }
+    public abstract string Certificates { get; }
+    public abstract string AuthorityFile { get; }
+    public abstract string CertificateFile { get; }
+    public abstract string CertificateKeyFile { get; }
+    public abstract string SshIncomplete { get; }
+    public abstract string CertificateIncomplete { get; }
+    public abstract string FileMissing(string file);
+    public abstract string PasswordOf(string who);
+    public abstract string PassphraseOf(string file);
+    public abstract string TrustQuestion(HostKey key);
+    public abstract string HostNotTrusted(HostKey key);
+    public abstract string HostChanged(HostKey key);
     public abstract string Kind(SuggestionKind kind);
 
     protected string Number(long value) =>
