@@ -17,8 +17,6 @@ public abstract partial class ProviderTests
         await Admin("INSERT INTO sales VALUES (1, 1, 10), (2, 1, 20), (3, 2, 30), (4, 3, 5), (5, 3, 40)");
     }
 
-    protected virtual bool Measures => true;
-
     [Fact]
     public async Task ExplainsAQuery()
     {
@@ -40,13 +38,14 @@ public abstract partial class ProviderTests
         await Assert.ThrowsAnyAsync<Exception>(() => session.PlanAsync(HiddenChange, true, Timeout));
         Assert.Equal(5, await Count("SELECT COUNT(*) FROM sales"));
 
-        if (Measures)
+        Assert.Equal(!Provider.IsFile && !session.ServerVersion.StartsWith("MySQL 5"), session.CanMeasurePlans);
+        if (session.CanMeasurePlans)
         {
             plan = await session.PlanAsync(sql, true, Timeout);
             Assert.True(plan.IsMeasured);
             Assert.True(plan.Execution >= 0, plan.Text);
             nodes = [.. plan.Roots.SelectMany(root => root.All())];
-            Assert.True(nodes.Any(node => node.Table.EndsWith('s') && node.Rows is 4 && node.Loops is 1), plan.Text);
+            Assert.True(nodes.Any(node => node.Rows is 4 && node.Loops is 1), plan.Text);
             Assert.Contains(nodes, node => node.EstimatedRows > 0);
         }
         await StillWorks(session);

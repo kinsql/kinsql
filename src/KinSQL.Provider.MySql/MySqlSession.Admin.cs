@@ -70,9 +70,11 @@ internal sealed partial class MySqlSession
         {
             var rest = text[(on + 4)..];
             var table = rest.Split(' ')[0].TrimEnd(',');
+            // The tables that the server makes for itself are in angles.
+            var isOwn = table.StartsWith('<');
             var index = rest.IndexOf(" using ", StringComparison.Ordinal) is >= 0 and var use ? rest[(use + 7)..].Split(' ')[0].TrimEnd(',') : "";
             var match = rest.IndexOf('(', StringComparison.Ordinal) is >= 0 and var open && rest.LastIndexOf(')') is var close && close > open ? rest[(open + 1)..close] : "";
-            return new(kind, text[..on], index.Length > 0 ? $"{table} · {index}" : table) { Table = table, Index = index, Match = match };
+            return new(kind, text[..on], index.Length > 0 ? $"{table} · {index}" : table) { Table = isOwn ? "" : table, Index = index, Match = match };
         }
         var detail = colon > 0 ? text[(colon + 2)..] : "";
         return new(kind, colon > 0 ? text[..colon] : text, detail) { Filter = kind == PlanKind.Filter ? detail : "" };

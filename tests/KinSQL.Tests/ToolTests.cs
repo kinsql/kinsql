@@ -235,8 +235,8 @@ public sealed class ToolTests : IDisposable
     {
         var tab = await AnalyzeAsync(window, Report);
         Assert.Equal("", tab.PlanProblem);
-        Assert.True(tab.Plan!.IsMeasured);
-        Assert.Contains(tab.Plan.Roots.SelectMany(root => root.All()), node => node.Table.Length > 0 && Math.Abs((node.Rows * node.Loops ?? 0) - 200) < 1);
+        Assert.Equal(session.CanMeasurePlans, tab.Plan!.IsMeasured);
+        if (session.CanMeasurePlans) Assert.Contains(tab.Plan.Roots.SelectMany(root => root.All()), node => Math.Abs((node.Rows * node.Loops ?? 0) - 200) < 1);
         Shoot(window, $"f-plan-{engine}");
         Assert.Equal(PageKind.Plan, (window.Explorer.GetControl<ListBox>().Single(list => list.Name == "Tools").SelectedItem as Desktop.Explorer.ExplorerView.Tool)?.Kind);
 
@@ -284,6 +284,7 @@ public sealed class ToolTests : IDisposable
     [InlineData("mysql")]
     public Task GivesAndRemovesPermissions(string engine) => InServer(engine, async (window, connection, session) =>
     {
+        Assert.SkipUnless(session.HasGroups, "This server has no groups");
         var mark = Guid.NewGuid().ToString("N")[..6];
         string person = $"kinsql_test_ana{mark}", group = $"kinsql_test_lectura{mark}";
         var schema = engine == "mysql" ? connection.Profile.Database : "public";
@@ -458,7 +459,13 @@ public sealed class ToolTests : IDisposable
         Click(window.Asking!, "AcceptButton");
         await Until(() => window.Asking == null && Find<Button>(page, "CreateCopyButton").IsVisible && Has(page, "ToolNote") && Texts(page).Any(text => text.Contains("se restauró")), string.Join(" | ", Texts(page)));
         await using (var session = await connection.OpenSessionAsync("", Timeout)) Assert.Equal(300, await session.EstimateRowsAsync("main", "pedidos", Timeout));
-        Assert.StartsWith("-- Restaurada", (await window.Model.ReadHistoryAsync())[0].Text);
+        IReadOnlyList<HistoryEntry> history = [];
+        for (var i = 0; i < 100 && history.Count == 0; i++)
+        {
+            await Task.Delay(50, Timeout);
+            history = await window.Model.ReadHistoryAsync();
+        }
+        Assert.StartsWith("-- Restaurada", history[0].Text);
 
         // A file that is not there any more is not said to be.
         File.Delete(Directory.GetFiles(_folder, "comercio-*.db").Single());
