@@ -60,7 +60,7 @@ public class ResultGridTests
         grid.Store = store;
         Draw(window);
         grid.View.Focus();
-        window.KeyPress(Key.End, RawInputModifiers.Control, PhysicalKey.End, null);
+        window.KeyPress(Key.End, HeadlessApp.MainKey, PhysicalKey.End, null);
         window.KeyPress(Key.End, RawInputModifiers.None, PhysicalKey.End, null);
         Draw(window);
         Assert.Equal("text 99999 19\nsecond line", grid.View.SelectedText());
@@ -69,7 +69,7 @@ public class ResultGridTests
         window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
         window.KeyPress(Key.Home, RawInputModifiers.None, PhysicalKey.Home, null);
         Assert.Equal("99998", grid.View.SelectedText());
-        window.KeyPress(Key.Home, RawInputModifiers.Control, PhysicalKey.Home, null);
+        window.KeyPress(Key.Home, HeadlessApp.MainKey, PhysicalKey.Home, null);
         Assert.Equal("0", grid.View.SelectedText());
         Assert.Equal((0, 0), (grid.View.Top, grid.View.Left));
     });

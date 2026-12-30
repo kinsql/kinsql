@@ -104,7 +104,7 @@ public sealed class InterfaceTests : IDisposable
         await Until(() => grid.Range.All == 3);
         // The rows are the ones of the result, also to copy and to edit them.
         grid.View.Focus();
-        window.KeyPress(Key.Home, RawInputModifiers.Control, PhysicalKey.Home, null);
+        window.KeyPress(Key.Home, HeadlessApp.MainKey, PhysicalKey.Home, null);
         window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
         Assert.Equal("1045", grid.View.SelectedText());
         Assert.Equal(3, grid.SelectedRow);
@@ -148,7 +148,7 @@ public sealed class InterfaceTests : IDisposable
         await Until(() => tab.IsQuerying && window.Query.Message.Content != null && window.Query.Moving.IsVisible);
         await Task.Delay(300);
         Shoot(window, "s-running");
-        window.KeyPress(Key.OemPeriod, RawInputModifiers.Control, PhysicalKey.Period, null);
+        window.KeyPress(Key.OemPeriod, HeadlessApp.MainKey, PhysicalKey.Period, null);
         await running;
         Assert.Equal(QueryOutcome.Canceled, tab.Results[0].Outcome);
         Dispatcher.UIThread.RunJobs();
@@ -221,7 +221,7 @@ public sealed class InterfaceTests : IDisposable
         await model.Explorer.ExpandAsync(model.Explorer.Rows[0]);
         model.Open(model.Connections[0], "", Recent, "Pedidos recientes");
         Dispatcher.UIThread.RunJobs();
-        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+        window.KeyPress(Key.K, HeadlessApp.MainKey, PhysicalKey.K, null);
         await Until(() => window.Overlay.IsVisible);
         Dispatcher.UIThread.RunJobs();
         window.KeyTextInput("ped");
@@ -242,7 +242,7 @@ public sealed class InterfaceTests : IDisposable
         await tab.RunAsync(0, "select * from pedido");
         await tab.RunAsync(0, "select count(*) from clientes");
         for (var i = 0; i < 100 && (await model.ReadHistoryAsync()).Count < 3; i++) await Task.Delay(20);
-        window.KeyPress(Key.H, RawInputModifiers.Control, PhysicalKey.H, null);
+        window.KeyPress(Key.H, HeadlessApp.MainKey, PhysicalKey.H, null);
         await Until(() => window.Page.GetControl<ListBoxItem>().Count > 3);
         Shoot(window, "s-history");
         // It is the same page, not another one.
@@ -273,10 +273,10 @@ public sealed class InterfaceTests : IDisposable
             var change = window.Page.GetControl<Button>().First(button => button.Classes.Contains("small"));
             Click(change);
             Dispatcher.UIThread.RunJobs();
-            window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+            window.KeyPress(Key.K, HeadlessApp.MainKey, PhysicalKey.K, null);
             Assert.Empty(settings.Shortcuts);
             Assert.False(window.Overlay.IsVisible);
-            window.KeyPress(Key.R, RawInputModifiers.Control, PhysicalKey.R, null);
+            window.KeyPress(Key.R, HeadlessApp.MainKey, PhysicalKey.R, null);
             Assert.Equal("Ctrl+R", settings.Shortcuts["run"]);
             Assert.False(window.IsListening);
             await Task.CompletedTask;

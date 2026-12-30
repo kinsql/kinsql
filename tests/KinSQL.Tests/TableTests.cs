@@ -185,7 +185,7 @@ public sealed class TableTests : IDisposable
         // The new row has no customer, so it goes away again.
         edits.Delete(TableTab.PageRows);
         Assert.NotNull(tab.UnsavedWork());
-        window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, null);
+        window.KeyPress(Key.S, HeadlessApp.MainKey, PhysicalKey.S, null);
         await Until(() => window.Asking != null);
         Shoot(window, "t-review");
         Click(window.Asking!, "AcceptButton");
