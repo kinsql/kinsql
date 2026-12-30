@@ -1,6 +1,6 @@
 # 0006. Libraries tried as native code
 
-**Date:** 2026-12-29 · **State:** accepted
+Date: 2026-12-29. State: accepted.
 
 ## Context
 

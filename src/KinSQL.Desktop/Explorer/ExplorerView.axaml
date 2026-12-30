@@ -6,7 +6,7 @@
              x:DataType="s:MainModel">
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="8">
-      <Button DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" Command="{Binding NewConnectionCommand}"
+      <Button x:Name="NewConnectionButton" DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" Command="{Binding NewConnectionCommand}"
               ToolTip.Tip="{Binding T.NewConnection}" AutomationProperties.Name="{Binding T.NewConnection}">
         <PathIcon Data="{StaticResource PlusIcon}" />
       </Button>

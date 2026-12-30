@@ -15,6 +15,13 @@ People use this with databases of production. These rules come before any featur
 
 Rules 2 and 3 are for features that do not exist yet: today KinSQL cannot write.
 
+## What is written in this computer
+
+- Connections, open tabs, saved queries and the last 5,000 queries of the history. Only the user can read that folder.
+- The strings that follow words like `PASSWORD` or `IDENTIFIED` are changed for `***` before saving a text. A password
+  in another place, like the values of an `INSERT`, cannot be recognized.
+- If the local data is damaged or was made by a later version, it is not changed or deleted, and nothing is saved.
+
 ## Read-only mode
 
 **In all the databases:** each query runs in a transaction that cannot change anything. When connecting, KinSQL checks that

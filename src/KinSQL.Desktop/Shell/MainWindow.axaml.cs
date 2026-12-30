@@ -21,12 +21,16 @@ public sealed partial class MainWindow : Window, IDialogs
     public static readonly FuncValueConverter<HistoryEntry?, string> When = new(entry =>
         entry == null ? "" : $"{entry.Started.LocalDateTime:yyyy-MM-dd HH:mm}  ·  {entry.Connection}  ·  {T.Rows(entry.Rows, entry.Elapsed)}");
 
+    // The editor needs many times the size of the text.
+    private const long MaxFile = 100_000_000;
+
     private readonly MainModel _model;
     private bool _closing;
 
     public MainWindow() : this(LocalData.DefaultFolder) { }
 
-    public MainWindow(string folder)
+    /// <param name="files">Texts to open, each one in a tab.</param>
+    public MainWindow(string folder, params IReadOnlyList<string> files)
     {
         InitializeComponent();
         var (data, problem) = OpenData(folder);
@@ -42,6 +46,7 @@ public sealed partial class MainWindow : Window, IDialogs
         };
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Closing += OnClosing;
+        if (files.Count > 0) Opened += async (_, _) => { foreach (var file in files) await OpenFileAsync(file); };
     }
 
     internal MainModel Model => _model;
@@ -96,18 +101,22 @@ public sealed partial class MainWindow : Window, IDialogs
             Title = T.OpenFile,
             FileTypeFilter = [new("SQL") { Patterns = ["*.sql", "*.txt"] }, FilePickerFileTypes.All],
         });
-        if (files is not [var file]) return;
+        if (files is [var file] && file.TryGetLocalPath() is { } path) await OpenFileAsync(path);
+    }
+
+    private async Task OpenFileAsync(string path)
+    {
+        var problem = "";
         try
         {
-            await using var stream = await file.OpenReadAsync();
-            using var reader = new StreamReader(stream);
-            var text = await reader.ReadToEndAsync();
-            _model.Open(_model.SelectedTab?.Connection, _model.SelectedTab?.Schema ?? "", text, file.Name);
+            if (new FileInfo(path).Length > MaxFile) problem = T.FileTooLarge;
+            else _model.OpenText(await File.ReadAllTextAsync(path), Path.GetFileName(path));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            await new Dialog(T.OpenFile, Dialog.Text(T.CannotOpenFile(error.Message)), "OK").ShowDialog<bool>(this);
+            problem = error.Message;
         }
+        if (problem.Length > 0) await new Dialog(T.OpenFile, Dialog.Text(T.CannotOpenFile(problem)), "OK").ShowDialog<bool>(this);
     }
 
     private void OnSideChanged(object? sender, SelectionChangedEventArgs e)
@@ -162,7 +171,7 @@ public sealed partial class MainWindow : Window, IDialogs
             await connection.ConnectAsync("");
             return true;
         }
-        var password = new TextBox { PasswordChar = '●', PlaceholderText = T.Password };
+        var password = new TextBox { Name = "PasswordBox", PasswordChar = '●', PlaceholderText = T.Password };
         password.AttachedToVisualTree += (_, _) => password.Focus();
         var content = new StackPanel { Spacing = 10, Children = { Dialog.Text($"{connection.Profile.User}@{connection.Profile.Host}:{connection.Profile.Port}"), password } };
         using var cancel = new CancellationTokenSource();

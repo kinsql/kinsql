@@ -12,7 +12,6 @@ namespace KinSQL.Desktop.Queries;
 /// <summary>Shows the selected tab. There is only one, whatever the number of tabs, so they cost little.</summary>
 public sealed partial class QueryView : UserControl
 {
-    private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(60) };
     private QueryTab? _tab;
     private QueryResult? _result;
     private bool _changing;
@@ -20,7 +19,6 @@ public sealed partial class QueryView : UserControl
     public QueryView()
     {
         InitializeComponent();
-        _refresh.Tick += (_, _) => Results.Refresh();
         Editor.Catalog = () => _tab?.Connection?.Catalog;
         FindBox.KeyDown += OnFindKey;
         FindBox.TextChanged += (_, _) => Find(forward: true, fromStart: true);
@@ -52,21 +50,14 @@ public sealed partial class QueryView : UserControl
         }
         ShowConnection();
         ShowResult();
-        ShowRunning();
     }
 
     private void OnTabChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(QueryTab.Selected)) ShowResult();
-        else if (e.PropertyName == nameof(QueryTab.IsRunning)) ShowRunning();
+        // While it runs, the text changes with the rows. Both are drawn together.
+        else if (e.PropertyName is nameof(QueryTab.Status) or nameof(QueryTab.IsRunning)) Results.Refresh();
         else if (e.PropertyName is nameof(QueryTab.Connection) or nameof(QueryTab.Schema)) ShowConnection();
-    }
-
-    private void ShowRunning()
-    {
-        if (_tab is { IsRunning: true }) _refresh.Start();
-        else _refresh.Stop();
-        Results.Refresh();
     }
 
     private void ShowResult()

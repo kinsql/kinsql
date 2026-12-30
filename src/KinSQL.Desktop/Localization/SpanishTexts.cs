@@ -110,6 +110,7 @@ internal sealed class SpanishTexts : Texts
     public override string CannotUseData(string reason) => $"Los datos locales no se pueden usar, así que no se guarda nada: {reason}";
     public override string CannotSave(string reason) => $"No se pudieron guardar los datos locales: {reason}";
     public override string CannotOpenFile(string reason) => $"No se pudo abrir el archivo: {reason}";
+    public override string FileTooLarge => "es demasiado grande para editarlo.";
     public override string QueryTitle(int number) => $"Consulta {number}";
     public override string DeleteConnection(string name) => $"La conexión {name} se eliminará de KinSQL. La base de datos no cambia.";
     public override string DeleteQuery(string name) => $"La consulta guardada {name} se eliminará.";

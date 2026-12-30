@@ -19,6 +19,10 @@ param(
     [int]$CancelAfterMs = 0,
     # Closes the window after this time, in the middle of the query.
     [int]$CloseAfterMs = 0,
+    # Opens this number of tabs, and runs a query of 100,000 rows in each one.
+    [int]$Tabs = 0,
+    # Also opens this file.
+    [string]$File = '',
     # Saves images of the window with this path and start of name.
     [string]$Images = ''
 )
@@ -41,14 +45,21 @@ $Scope = [Windows.Automation.TreeScope]
 function Find($Id) {
     $condition = [Windows.Automation.PropertyCondition]::new($Element::AutomationIdProperty, $Id)
     for ($i = 0; $i -lt 60; $i++) {
-        if ($found = $window.FindFirst($Scope::Descendants, $condition)) { return $found }
+        # A dialog can be another window.
+        foreach ($root in $Element::RootElement.FindAll($Scope::Children, $mine)) {
+            if ($found = $root.FindFirst($Scope::Descendants, $condition)) { return $found }
+        }
         Start-Sleep -Milliseconds 50
     }
     throw "There is no $Id"
 }
 function Set-Box($Id, $Value) { (Find $Id).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Value) }
 function Push-Button($Id) { (Find $Id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
-function Get-Status { $status.Current.Name }
+# It is found once, because looking for it takes time from what is measured.
+function Get-Status {
+    if (-not $script:status) { $script:status = Find 'StatusText' }
+    $status.Current.Name
+}
 function Show-Memory($When) {
     $app.Refresh()
     '{0,-20} private {1,4:N0} MB   working set {2,4:N0} MB' -f $When, ($app.PrivateMemorySize64 / 1MB), ($app.WorkingSet64 / 1MB)
@@ -68,39 +79,75 @@ function Save-Image($Name) {
     $bitmap.Dispose()
 }
 
-$language = $env:KINSQL_LANGUAGE
-$env:KINSQL_LANGUAGE = 'en'
-$clock = [Diagnostics.Stopwatch]::StartNew()
-$app = Start-Process (Resolve-Path $Exe) -PassThru
-$env:KINSQL_LANGUAGE = $language
-try {
-    $window = $null
-    $mine = [Windows.Automation.PropertyCondition]::new($Element::ProcessIdProperty, $app.Id)
-    while (-not $window) {
+function Start-App($Files) {
+    $language = $env:KINSQL_LANGUAGE
+    $env:KINSQL_LANGUAGE = 'en'
+    $env:KINSQL_DATA = $data
+    $clock.Restart()
+    $script:app = if ($Files) { Start-Process (Resolve-Path $Exe) $Files -PassThru } else { Start-Process (Resolve-Path $Exe) -PassThru }
+    $env:KINSQL_LANGUAGE = $language
+    $env:KINSQL_DATA = $null
+    $script:status = $null
+    $script:mine = [Windows.Automation.PropertyCondition]::new($Element::ProcessIdProperty, $app.Id)
+    while (-not ($script:window = $Element::RootElement.FindFirst($Scope::Children, $mine))) {
         if ($app.HasExited -or $clock.Elapsed.TotalSeconds -gt 30) { throw 'The window did not open' }
-        $window = $Element::RootElement.FindFirst($Scope::Children, $mine)
         Start-Sleep -Milliseconds 20
     }
-    "window               $($clock.ElapsedMilliseconds) ms"
-    $status = Find 'StatusText'
-    Start-Sleep -Milliseconds 800
-    Show-Memory 'started'
+}
+function Close-App {
+    if ($app.HasExited) { return }
+    [void]$app.CloseMainWindow()
+    if ($app.WaitForExit(8000)) { "closed               exit code $($app.ExitCode)" }
+    else { $app.Kill(); 'closed               IT HAD TO BE KILLED' }
+}
+function Wait-Query {
+    $clock.Restart()
+    while ((Get-Status) -match '^(Running|Canceling|Connecting|$)') {
+        if ($clock.Elapsed.TotalSeconds -gt 120) { throw "It did not end: $(Get-Status)" }
+        Start-Sleep -Milliseconds 40
+    }
+}
 
+$data = Join-Path ([IO.Path]::GetTempPath()) "kinsql-bench-$([guid]::NewGuid().ToString('N'))"
+[void](New-Item -ItemType Directory $data)
+$clock = [Diagnostics.Stopwatch]::new()
+try {
+    # The first time, the connection is created. The second one it has to be there.
+    Start-App
+    Push-Button 'NewConnectionButton'
+    Set-Box 'NameBox' 'Bench'
     Set-Box 'HostBox' '127.0.0.1'
     Set-Box 'PortBox' "$Port"
     Set-Box 'UserBox' $User
-    Set-Box 'PasswordBox' $Password
     Set-Box 'DatabaseBox' $Database
-    Push-Button 'ConnectButton'
-    $clock.Restart()
-    while ((Get-Status) -ne 'Connected') {
-        if ($clock.Elapsed.TotalSeconds -gt 20) { throw "Not connected: $(Get-Status)" }
-        Start-Sleep -Milliseconds 30
-    }
-    "server               $((Find 'ServerText').Current.Name)"
-    Show-Memory 'connected'
+    Push-Button 'AcceptButton'
+    [void](Find 'PasswordBox')
+    Push-Button 'GoBackButton'
+    Start-Sleep -Milliseconds 300
+    Close-App
 
-    Set-Box 'SqlBox' $Sql
+    Set-Content "$data/first.sql" $Sql
+    $files = @("$data/first.sql")
+    for ($i = 1; $i -lt $Tabs; $i++) { Set-Content "$data/tab$i.sql" "SELECT * FROM orders LIMIT 100000 OFFSET $i"; $files += "$data/tab$i.sql" }
+    if ($File) { $files += (Resolve-Path $File).Path }
+    Start-App $files
+    "window               $($clock.ElapsedMilliseconds) ms"
+    Start-Sleep -Milliseconds 800
+    Show-Memory 'started'
+    $isItem = [Windows.Automation.PropertyCondition]::new($Element::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem)
+    function Select-Tab($Index) {
+        $items = (Find 'TabList').FindAll($Scope::Children, $isItem)
+        $items[$Index].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Start-Sleep -Milliseconds 100
+    }
+    if ($File) { Save-Image 'file' }
+    Select-Tab 0
+    Push-Button 'RunButton'
+    Set-Box 'PasswordBox' $Password
+    Push-Button 'AcceptButton'
+    Wait-Query
+    "connected and run    $(Get-Status)"
+
     $clock.Restart()
     Push-Button 'RunButton'
     $first = $false
@@ -118,7 +165,7 @@ try {
             Push-Button 'CancelButton'
         }
         if ($CloseAfterMs -and $clock.ElapsedMilliseconds -gt $CloseAfterMs) { "closing while        $text"; return }
-        if ($text -notmatch '^(Running|Canceling|Connected)') { break }
+        if ($text -notmatch '^(Running|Canceling|Connecting)') { break }
         if ($clock.Elapsed.TotalSeconds -gt 120) { throw "It did not end: $text" }
         $app.Refresh()
         $highest = [Math]::Max($highest, $app.PrivateMemorySize64)
@@ -143,12 +190,15 @@ try {
         Save-Image 'end'
     }
     Show-Memory 'after the jumps'
+    for ($i = 1; $i -lt $Tabs; $i++) {
+        Select-Tab $i
+        Push-Button 'RunButton'
+        Wait-Query
+    }
+    if ($Tabs) { Start-Sleep -Seconds 1; Show-Memory "$Tabs tabs"; Save-Image 'tabs' }
 }
 finally {
-    if (-not $app.HasExited) {
-        [void]$app.CloseMainWindow()
-        if ($app.WaitForExit(8000)) { "closed               exit code $($app.ExitCode)" }
-        else { $app.Kill(); 'closed               IT HAD TO BE KILLED' }
-    }
+    Close-App
+    Remove-Item -Recurse -Force $data
     "temporary files      $(@(Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'kinsql-*.rows').Count) left"
 }

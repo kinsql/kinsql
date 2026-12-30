@@ -97,6 +97,7 @@ public abstract class Texts
     public abstract string CannotUseData(string reason);
     public abstract string CannotSave(string reason);
     public abstract string CannotOpenFile(string reason);
+    public abstract string FileTooLarge { get; }
     public abstract string QueryTitle(int number);
     public abstract string DeleteConnection(string name);
     public abstract string DeleteQuery(string name);

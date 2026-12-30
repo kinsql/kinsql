@@ -6,6 +6,8 @@ The application includes these components. Exact versions are in `src/KinSQL.Des
 |---|---|---|
 | [.NET](https://github.com/dotnet/runtime) and its extensions | Runtime and libraries | MIT |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia), MicroCom | Interface | MIT |
+| [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) | Editor | MIT |
+| [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet) | Models of the screens | MIT |
 | [MySqlConnector](https://github.com/mysql-net/MySqlConnector) | MySQL and MariaDB | MIT |
 | [Npgsql](https://github.com/npgsql/npgsql) | PostgreSQL | PostgreSQL License |
 | [Microsoft.Data.Sqlite](https://github.com/dotnet/efcore) | SQLite | MIT |

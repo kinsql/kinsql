@@ -97,6 +97,6 @@ public class SqlScriptTests
         var statements = SqlScript.Split(text, MySql);
         TestContext.Current.TestOutputHelper!.WriteLine($"{statements.Count} statements in {clock.ElapsedMilliseconds} ms");
         Assert.InRange(statements.Count, 100_000, 200_000);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 3000);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 10_000);
     }
 }

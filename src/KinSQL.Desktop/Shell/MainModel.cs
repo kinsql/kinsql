@@ -50,7 +50,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         Tabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoTabs));
         SelectedTab = Tabs.FirstOrDefault();
         ReadSaved();
-        _progress = new(TimeSpan.FromMilliseconds(60), DispatcherPriority.Background, (_, _) => { foreach (var tab in Tabs) tab.ShowProgress(); });
+        _progress = new(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { foreach (var tab in Tabs) tab.ShowProgress(); });
         _saving = new(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => _ = SaveDraftsAsync(all: false));
         _progress.Start();
         _saving.Start();
@@ -108,7 +108,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
     // Tabs
 
     [RelayCommand]
-    private void NewTab() => Open(SelectedTab?.Connection ?? Explorer.Selected?.Connection ?? (Connections.Count == 1 ? Connections[0] : null), SelectedTab?.Schema ?? "");
+    private void NewTab() => OpenText("", null);
+
+    /// <summary>Opens a tab with the connection that is being used.</summary>
+    public void OpenText(string text, string? title) =>
+        Open(SelectedTab?.Connection ?? Explorer.Selected?.Connection ?? (Connections.Count == 1 ? Connections[0] : null), SelectedTab?.Schema ?? "", text, title);
 
     public QueryTab Open(Connection? connection, string schema = "", string text = "", string? title = null)
     {

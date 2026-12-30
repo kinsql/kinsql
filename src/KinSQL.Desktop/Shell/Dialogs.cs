@@ -23,8 +23,8 @@ internal sealed class Dialog : Window
         SizeToContent = SizeToContent.Height;
         CanResize = CanMinimize = CanMaximize = ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        _accept = new Button { Content = accept, IsDefault = true, Classes = { "accent" } };
-        var cancel = new Button { Content = Texts.Current.GoBack, IsCancel = true };
+        _accept = new Button { Name = "AcceptButton", Content = accept, IsDefault = true, Classes = { "accent" } };
+        var cancel = new Button { Name = "GoBackButton", Content = Texts.Current.GoBack, IsCancel = true };
         _accept.Click += async (_, _) => await AcceptAsync();
         cancel.Click += (_, _) => Close(false);
         Content = new StackPanel

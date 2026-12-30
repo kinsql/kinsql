@@ -48,7 +48,7 @@
           <PathIcon Data="{StaticResource PlusIcon}" />
         </Button>
         <ListBox x:Name="TabList" Classes="strip" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" PointerReleased="OnTabReleased">
-          <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+          <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="q:QueryTab">
               <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Connection.Name}">

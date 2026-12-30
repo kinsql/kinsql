@@ -37,6 +37,16 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
   them.
 - One thread adds rows and the interface reads them at the same time, so the first ones are visible at once.
 
+## The window
+
+- `MainModel` has the connections and the tabs. The screens only show models, and what is asked to the user goes through
+  `IDialogs`, so the tests can use everything without a person.
+- Each `QueryTab` has its own session. The explorer and the suggestions share another one, and `Catalog` remembers what
+  it answered. There is a single `QueryView` for all the tabs, so an open tab costs little.
+- `SqlScanner` reads the text for the colors, the suggestions, the separation of statements and the read-only rule. Long
+  texts are read in the background, and `SqlOutline` follows the changes in the meantime.
+- `LocalData` is a SQLite database in the folder of the user. Passwords are taken out of any text before it is saved.
+
 ## The states of a query
 
 | State | Meaning |
