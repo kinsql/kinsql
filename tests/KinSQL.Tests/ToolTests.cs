@@ -348,10 +348,10 @@ public sealed class ToolTests : IDisposable
 
             Button? Cell(string name) => page.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => Equals(button.Tag, name));
 
-            // The list is made again after each reading.
+            // The list is made again after each reading, and nothing changes while the page is saving.
             async Task PressAsync(string name)
             {
-                await Until(() => Cell(name) != null, name);
+                await Until(() => window.Model.SelectedTab is StructureTab { IsWorking: false } && Cell(name) != null, name);
                 Cell(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
             }
