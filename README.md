@@ -5,7 +5,7 @@ A fast, reliable, free and open-source SQL client for the desktop.
 **Better tools belong to everyone.** Every feature is free, for any use. There is no paid edition.
 
 > **Status: early development.** There is no release yet. Today KinSQL connects to MySQL, MariaDB,
-> PostgreSQL and SQLite, edits rows, and exports and imports files. It has not been used for long by anybody yet, so do not
+> PostgreSQL and SQLite, edits rows and tables, exports and imports files, and makes copies. It has not been used for long by anybody yet, so do not
 > trust it with data you cannot lose.
 
 ## What makes it different

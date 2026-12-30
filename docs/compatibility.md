@@ -12,6 +12,9 @@ Only what has been tested is here. "Not tested" does not mean that it fails.
 | SQLite | 3 | The one included with KinSQL | Tested reading and writing |
 | SQL Server | | | After 0.1. Its driver is not fully compatible with Native AOT |
 
+Copies use the programs of each database. Tested with `pg_dump` 18.1 and `mariadb-dump` 11.8.10 in Windows. For the ones of the
+other versions, see the last run of the `servers` workflow. Not tested: copies through an SSH tunnel.
+
 ## Systems
 
 | System | State |
@@ -30,5 +33,5 @@ Only what has been tested is here. "Not tested" does not mean that it fails.
 
 ## Known limits
 
-- An application opened from the macOS Finder is always in English.
+- An application opened from the macOS Finder starts in English. The language can be chosen in the preferences.
 - Screen readers get the size of the result and the selected cell, not the whole table. Avalonia cannot describe one.

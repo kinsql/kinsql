@@ -31,7 +31,20 @@ Numbers without the way to repeat them are worth nothing, so here are both.
 2026-12-30, with the parts to change data and to move files: 78 MB when started, 104 MB the highest with the result, and 7.8 s
 for the whole result.
 
-Closing the window in the middle of the query left no query in the server and no temporary file.
+2026-12-30, with the new window, on battery (see below) and measured once or twice. The version before it was measured in the same
+conditions, to compare.
+
+| What | Before | Now |
+|---|---|---|
+| Private memory when started | 78 MB | 85 MB |
+| Highest private memory with the result | 101 MB | 110 MB |
+| Whole result | 20.9 s | 17.0 to 21.4 s |
+| 200 jumps to random rows | 4.0 s | 2.7 to 3.0 s |
+| Cancel | | 0.3 s |
+| Private memory with ten tabs | | 120 MB |
+| Private memory with a script of 10 MB open | | 200 MB |
+
+Closing the window in the middle of the query, after answering its question, left no query in the server and no temporary file.
 
 On battery, Windows limited the processor of this computer to 75 % and the whole result took 18 to 19 s. The `mariadb`
 client took 23 s to write the same number of similar rows to a file in those conditions.

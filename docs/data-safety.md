@@ -46,6 +46,27 @@ People use this with databases of production. These rules come before any featur
 - **What cannot be undone.** Tables of engines without transactions, like MyISAM, cannot be edited in the grid. If a statement
   changes one and it is rolled back, it is said.
 
+- **Structure.** The SQL of a form is shown while it is written, and it is the one that runs. To delete a table or a column that has
+  data, its name has to be written. MySQL and MariaDB save each of these changes at once, so they cannot be undone together.
+
+## Sessions and roles
+
+- Another session can be stopped also in read-only mode, after a question: it is the way to help a server that is blocked. What
+  that session had not saved is undone by the server.
+- Permissions only change when the connection allows changes. What a role has because of another role, or because it owns the table,
+  is shown and not changed there.
+- **Passwords of roles.** PostgreSQL gets only the SCRAM verifier, never the password. MySQL and MariaDB need the password itself:
+  if the connection is not encrypted, it is said before. It is never shown or saved in the history.
+
+## Copies
+
+- A copy is written with another name and gets its own at the end, after checking it. If it fails, what was there stays.
+- **A copy is not encrypted**, and it has everything. It stays where the user chose, and KinSQL only remembers where.
+- Restoring needs a connection that allows changes, and the name of the database has to be written.
+- A `.dump` file of PostgreSQL is restored whole or not at all. A file of SQL cannot promise that in MySQL and MariaDB: if it stops,
+  a part stays, and it is said. In SQLite the whole file is replaced.
+- The files of SQL are run by KinSQL and not by `psql` or `mysql`, because those can also run programs of the computer.
+
 ## Exporting and importing
 
 - **Exporting** runs the query again, so the file has the data of that moment and not the one of the screen. It is written with
@@ -64,14 +85,15 @@ People use this with databases of production. These rules come before any featur
 
 ## Updates
 
-- Nobody looks for a version without the user asking for it. Then the application connects to GitHub, and nothing else.
+- Nobody looks for a version without the user asking for it, with the button or with a preference that starts turned off. Then the application connects to GitHub, and nothing else.
 - What is downloaded comes from GitHub with TLS, and its checksum is compared with the one that GitHub gives. The files are not
   signed yet, so this does not protect if somebody takes the account of the project.
-- It is installed only when the user asks for the restart, after closing what is open with its usual questions.
+- It is downloaded alone only if the user chose it, and installed only when the user asks for the restart, after closing what is open with its usual questions.
 
 ## What is written in this computer
 
-- Connections, open tabs, saved queries and the last 5,000 queries of the history. Only the user can read that folder.
+- Connections, open tabs, saved queries and the history: the last 5,000 queries, for 90 days if the user does not
+  choose another time. Only the user can read that folder.
 - Passwords and passphrases only go to the store of the system: Credential Manager in Windows, the keychain in macOS and
   the Secret Service in Linux. They are saved after they worked, if the user leaves the box checked. If there is no store,
   they are asked for each time.

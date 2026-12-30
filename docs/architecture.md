@@ -47,6 +47,10 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
   texts are read in the background, and `SqlOutline` follows the changes in the meantime.
 - A `Connection` has at most one `SshTunnel`, that all its sessions share. Before opening a connection, the session asks
   the tunnel to be ready. It keeps its local port when it connects again.
+- `Design` has the colors, the icons and the small controls that all the screens use (`Ui`, `DataList`). A screen does not
+  choose colors or sizes by itself.
+- `Pages` makes the page of each tab that is not a query. `TablePage` and the ones in `Tools` have a session of their own, that
+  is closed with the tab.
 - `SecretStore` has one version for each system. They call the system directly, without another program or library.
 - `LocalData` is a SQLite database in the folder of the user. Passwords are taken out of any text before it is saved.
 
@@ -57,9 +61,19 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
 - `EditableTable` finds the table and the key of a result from the text of the query, and writes the SQL of each edit.
   `RowEdits` keeps what the user changed and has not saved.
 
+## Tables and tools
+
+- `SqlSession` reads what a table has (`TableDetails`), and `TableWriter` writes the SQL that changes it. The forms show that
+  SQL, and it runs as any other statement: with the mode, the questions and the history.
+- What only some databases have is said by the provider, and the window does not show the rest. SQLite has no sessions and no
+  roles.
+- `DiagramLayout` places the tables in columns, following their foreign keys, and `DiagramCanvas` only draws the visible ones.
+- `BackupMaker` runs the program of the database, that has to be in the computer. The password goes in a variable of that process,
+  because other users can see the arguments.
+
 ## Files
 
-- `SqlSession.Transfer.cs` sends rows from the server to a `RowFile` (CSV, JSON or SQL) with the same decoders of the window, and
+- `SqlSession.Transfer.cs` sends rows from the server to a `RowFile` (CSV, JSON, SQL or Excel) with the same decoders of the window, and
   without a `ResultStore`: there is one row in memory.
 - `CsvReader` and `ScriptReader` read a file by parts. `RowInserter` makes the `INSERT` statements of a CSV.
 - Each transfer uses the session of its own tab, so the others can be used in the meantime.
