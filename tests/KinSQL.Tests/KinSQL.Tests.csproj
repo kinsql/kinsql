@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="xunit.v3" />
+    <ProjectReference Include="../../src/KinSQL.Core/KinSQL.Core.csproj" />
+    <ProjectReference Include="../../src/KinSQL.Desktop/KinSQL.Desktop.csproj" />
+  </ItemGroup>
+</Project>

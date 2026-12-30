@@ -1,0 +1,21 @@
+bin/
+obj/
+artifacts/
+.vs/
+.idea/
+*.user
+.DS_Store
+
+# Personal settings of AI tools
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Never commit secrets
+.env
+.env.*
+*.pfx
+*.p12
+*.snk
+*.key
+*.pem
+secrets/

@@ -1,0 +1,45 @@
+name: Problem
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not write passwords, addresses of servers or real data. Vulnerabilities are reported as SECURITY.md says.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should happen
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      description: With an invented table if possible.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of KinSQL
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and processor
+      placeholder: Windows 11, x64
+    validations:
+      required: true
+  - type: input
+    id: database
+    attributes:
+      label: Database and version
+      placeholder: MariaDB 11.8
+  - type: checkboxes
+    id: data
+    attributes:
+      label: Data
+      options:
+        - label: Data was lost or changed without asking for it

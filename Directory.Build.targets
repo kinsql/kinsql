@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <!-- Security fixes of the runtime do not wait for a new SDK. -->
+    <RuntimeFrameworkVersion Condition="'$(PublishAot)' == 'true'">10.0.16</RuntimeFrameworkVersion>
+  </PropertyGroup>
+  <Target Name="UseFixedCompiler" BeforeTargets="ProcessFrameworkReferences" Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="$(RuntimeFrameworkVersion)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,18 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="KinSQL.Desktop.App"
+             Name="KinSQL"
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <FontFamily x:Key="CodeFont">avares://KinSQL/Assets/Fonts#DM Mono</FontFamily>
+  </Application.Resources>
+  <Application.Styles>
+    <!-- The colors of the brand: Iris on light backgrounds, Periwinkle on dark ones. -->
+    <FluentTheme DensityStyle="Compact">
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#5157D6" RegionColor="#FFFFFF" />
+        <ColorPaletteResources x:Key="Dark" Accent="#5157D6" RegionColor="#15182C" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+  </Application.Styles>
+</Application>

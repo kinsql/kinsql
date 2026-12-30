@@ -1,0 +1,20 @@
+# Third-party components
+
+The application includes these components. Exact versions are in `src/KinSQL.Desktop/packages.lock.json`.
+
+| Component | Use | License |
+|---|---|---|
+| [.NET](https://github.com/dotnet/runtime) and its extensions | Runtime and libraries | MIT |
+| [Avalonia](https://github.com/AvaloniaUI/Avalonia), MicroCom | Interface | MIT |
+| [MySqlConnector](https://github.com/mysql-net/MySqlConnector) | MySQL and MariaDB | MIT |
+| [SkiaSharp and HarfBuzzSharp](https://github.com/mono/SkiaSharp) | Drawing of the interface and text | MIT |
+| [Skia](https://skia.org) | Included by SkiaSharp | BSD 3-Clause |
+| [HarfBuzz](https://github.com/harfbuzz/harfbuzz) | Included by HarfBuzzSharp | MIT (old style) |
+| [ANGLE](https://chromium.googlesource.com/angle/angle) | Graphics in Windows | BSD 3-Clause |
+| [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | Desktop in Linux | MIT |
+| [Inter](https://github.com/rsms/inter) | Font of the interface | OFL 1.1 |
+| [DM Mono](https://github.com/googlefonts/dm-mono) | Font of the editor | OFL 1.1, in `src/KinSQL.Desktop/Assets/Fonts/DMMono-OFL.txt` |
+
+Only for tests: [xUnit.net](https://github.com/xunit/xunit), Apache 2.0.
+
+Before the first release, the full texts of these licenses have to be included with the application.

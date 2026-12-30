@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- `dotnet publish -p:Aot=true -r <rid>` makes the same tests a native executable. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot Condition="'$(Aot)' == 'true'">true</PublishAot>
+    <BaseIntermediateOutputPath Condition="'$(Aot)' == 'true'">obj/aot/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Condition="'$(Aot)' != 'true'" />
+    <PackageReference Include="xunit.v3.aot" Condition="'$(Aot)' == 'true'" />
+    <ProjectReference Include="../../src/KinSQL.Provider.MySql/KinSQL.Provider.MySql.csproj" />
+  </ItemGroup>
+</Project>

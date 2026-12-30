@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/KinSQL.Core/KinSQL.Core.csproj" />
+  <Project Path="src/KinSQL.Provider.MySql/KinSQL.Provider.MySql.csproj" />
+  <Project Path="src/KinSQL.Desktop/KinSQL.Desktop.csproj" />
+  <Project Path="tests/KinSQL.Tests/KinSQL.Tests.csproj" />
+  <Project Path="tests/KinSQL.ProviderTests/KinSQL.ProviderTests.csproj" />
+</Solution>

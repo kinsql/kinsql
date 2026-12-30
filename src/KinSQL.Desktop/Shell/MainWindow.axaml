@@ -1,0 +1,47 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:KinSQL.Desktop.Localization"
+        xmlns:r="using:KinSQL.Desktop.Results"
+        x:Class="KinSQL.Desktop.Shell.MainWindow"
+        x:DataType="l:Texts"
+        Title="KinSQL" Icon="/Assets/kinsql.ico" Width="1200" Height="760" MinWidth="720" MinHeight="420">
+  <Grid RowDefinitions="Auto,180,4,*,Auto">
+    <Border Padding="10,8">
+      <Panel>
+        <WrapPanel x:Name="ConnectForm" ItemSpacing="8" LineSpacing="8">
+          <TextBox x:Name="HostBox" Width="190" PlaceholderText="{Binding Host}" Text="127.0.0.1" />
+          <TextBox x:Name="PortBox" Width="64" PlaceholderText="{Binding Port}" Text="3306" />
+          <TextBox x:Name="UserBox" Width="130" PlaceholderText="{Binding User}" />
+          <TextBox x:Name="PasswordBox" Width="130" PlaceholderText="{Binding Password}" PasswordChar="●" />
+          <TextBox x:Name="DatabaseBox" Width="150" PlaceholderText="{Binding Database}" />
+          <ComboBox x:Name="EncryptionBox" Width="230" SelectedIndex="1">
+            <ComboBoxItem Content="{Binding EncryptionVerified}" />
+            <ComboBoxItem Content="{Binding EncryptionRequired}" />
+            <ComboBoxItem Content="{Binding EncryptionPreferred}" />
+          </ComboBox>
+          <Button x:Name="ConnectButton" Classes="accent" Content="{Binding Connect}" Click="OnConnect" />
+        </WrapPanel>
+        <DockPanel x:Name="ConnectedBar" IsVisible="False">
+          <Button x:Name="DisconnectButton" DockPanel.Dock="Right" Content="{Binding Disconnect}" Click="OnDisconnect" />
+          <TextBlock x:Name="ServerText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+      </Panel>
+    </Border>
+
+    <DockPanel Grid.Row="1" Margin="10,0">
+      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8">
+        <Button x:Name="RunButton" Classes="accent" Content="{Binding Run}" Click="OnRun" IsEnabled="False" ToolTip.Tip="Ctrl+Enter" />
+        <Button x:Name="CancelButton" Content="{Binding Cancel}" Click="OnCancel" IsEnabled="False" ToolTip.Tip="Esc" />
+      </StackPanel>
+      <TextBox x:Name="SqlBox" AcceptsReturn="True" AcceptsTab="True" FontFamily="{StaticResource CodeFont}"
+               PlaceholderText="SELECT …" VerticalContentAlignment="Top" />
+    </DockPanel>
+
+    <GridSplitter Grid.Row="2" ResizeDirection="Rows" />
+    <r:ResultGrid x:Name="Results" Grid.Row="3" />
+
+    <Border Grid.Row="4" Padding="10,5">
+      <SelectableTextBlock x:Name="StatusText" Text="{Binding NotConnected}" TextWrapping="Wrap" MaxHeight="90" />
+    </Border>
+  </Grid>
+</Window>
