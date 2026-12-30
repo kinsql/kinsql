@@ -1,3 +1,4 @@
+using KinSQL.Core.Backups;
 using KinSQL.Core.Sql;
 using KinSQL.Core.Structure;
 
@@ -15,6 +16,9 @@ public abstract class DatabaseProvider
 
     /// <summary>Writes the SQL that changes tables.</summary>
     public abstract TableWriter Tables { get; }
+
+    /// <summary>Makes copies of a whole database.</summary>
+    public abstract BackupMaker Backups { get; }
 
     public bool IsFile => DefaultPort == 0;
 

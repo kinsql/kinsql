@@ -1,3 +1,4 @@
+using KinSQL.Core.Backups;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Sql;
 using KinSQL.Core.Structure;
@@ -11,6 +12,7 @@ public sealed class SqliteProvider : DatabaseProvider
     public override int DefaultPort => 0;
     public override SqlDialect Dialect => SqliteDialect.Instance;
     public override TableWriter Tables { get; } = new SqliteTableWriter();
+    public override BackupMaker Backups { get; } = new SqliteBackups();
 
     public override Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default) =>
         SqliteSession.OpenAsync(settings, cancel);

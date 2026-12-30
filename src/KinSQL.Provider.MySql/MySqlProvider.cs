@@ -1,3 +1,4 @@
+using KinSQL.Core.Backups;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Sql;
 using KinSQL.Core.Structure;
@@ -11,6 +12,7 @@ public sealed class MySqlProvider : DatabaseProvider
     public override int DefaultPort => 3306;
     public override SqlDialect Dialect => MySqlDialect.Instance;
     public override TableWriter Tables { get; } = new MySqlTableWriter();
+    public override BackupMaker Backups { get; } = new MySqlBackups();
 
     public override Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default) =>
         MySqlSession.OpenAsync(settings, cancel);
