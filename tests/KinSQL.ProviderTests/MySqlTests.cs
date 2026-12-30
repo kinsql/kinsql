@@ -41,6 +41,9 @@ public class MySqlTests : ServerTests
         $"SELECT a.TABLE_NAME AS {Mark}, b.COLUMN_NAME FROM information_schema.COLUMNS a, information_schema.COLUMNS b, information_schema.COLUMNS c",
     ];
 
+    // SLEEP ends as if nothing had happened.
+    protected override string Stoppable => $"SELECT COUNT(*) AS {Mark} FROM information_schema.COLUMNS a, information_schema.COLUMNS b, information_schema.COLUMNS c";
+
     public override async ValueTask InitializeAsync()
     {
         Assert.SkipWhen(TheServer == null, "KINSQL_TEST_MYSQL is not set");

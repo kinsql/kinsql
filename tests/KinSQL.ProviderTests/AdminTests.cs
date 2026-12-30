@@ -33,7 +33,7 @@ public abstract partial class ProviderTests
         Assert.All(nodes, node => Assert.Null(node.Time));
 
         // A change is explained, and it is not made.
-        if (!session.ServerVersion.StartsWith("MariaDB")) Assert.NotEmpty((await session.PlanAsync("DELETE FROM sales WHERE total > 5", false, Timeout)).Text);
+        if (Provider.Id != "mysql") Assert.NotEmpty((await session.PlanAsync("DELETE FROM sales WHERE total > 5", false, Timeout)).Text);
         await Assert.ThrowsAsync<ArgumentException>(() => session.PlanAsync("SELECT 1; DELETE FROM sales", false, Timeout));
         await Assert.ThrowsAsync<QueryRefusedException>(() => session.PlanAsync("DELETE FROM sales", true, Timeout));
         await Assert.ThrowsAnyAsync<Exception>(() => session.PlanAsync("ANALYZE DELETE FROM sales", false, Timeout));
@@ -90,6 +90,9 @@ public abstract partial class ProviderTests
 
 public abstract partial class ServerTests
 {
+    /// <summary>A long query that ends with an error when another session stops it.</summary>
+    protected virtual string Stoppable => Endless[0];
+
     private static async Task<ServerProcess> Find(SqlSession session, Func<ServerProcess, bool> which)
     {
         for (var i = 0; ; i++)
@@ -113,7 +116,10 @@ public abstract partial class ServerTests
         var idle = await Find(session, process => process.Id == other.ProcessId);
         Assert.Equal(ProcessState.Idle, idle.State);
 
-        var run = other.Start(Endless[0]);
+        var run = other.Start(Stoppable);
+        // It has just started, and the server still notes down when.
+        await Find(session, process => process.Sql.Contains(Mark, StringComparison.Ordinal) && !process.IsOwn);
+        await Task.Delay(500, Timeout);
         var busy = await Find(session, process => process.Sql.Contains(Mark, StringComparison.Ordinal) && !process.IsOwn);
         Assert.Equal(other.ProcessId, busy.Id);
         Assert.Equal(ProcessState.Active, busy.State);
