@@ -17,6 +17,7 @@ internal static class Pages
         PageTab { Kind: PageKind.Connections } page => new Connections.ConnectionsPage(page, window),
         PageTab { Kind: PageKind.History } page => new Queries.HistoryPage(page, window),
         PageTab { Kind: PageKind.Preferences } page => new PreferencesPage(page, window),
+        PageTab { Kind: PageKind.Diagram } page => new Tools.DiagramPage(page, window),
         PageTab { Kind: PageKind.Processes } page => new Tools.ProcessesPage(page, window),
         PageTab { Kind: PageKind.Statistics } page => new Tools.StatisticsPage(page, window),
         Tables.TableTab table => new Tables.TablePage(table, window),

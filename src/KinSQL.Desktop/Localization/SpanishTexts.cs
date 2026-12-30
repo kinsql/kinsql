@@ -954,4 +954,33 @@ internal sealed class SpanishTexts : Texts
     public override string ExpandStep => "Mostrar u ocultar lo que contiene";
 
     public override string Name(Core.Admin.PlanKind kind) => kind switch { Core.Admin.PlanKind.Limit => "Límite de filas", Core.Admin.PlanKind.Join => "Unión", Core.Admin.PlanKind.Sort => "Orden", Core.Admin.PlanKind.Group => "Agrupación", Core.Admin.PlanKind.Filter => "Filtro", Core.Admin.PlanKind.Scan => "Tabla completa", Core.Admin.PlanKind.IndexScan => "Índice", _ => "" };
+
+    public override string DiagramCrumb => "Diagrama de esquema";
+    public override string SearchTables => "Buscar tablas…";
+    public override string ZoomIn => "Acercar";
+    public override string ZoomOut => "Alejar";
+    public override string ZoomReset => "Tamaño real";
+    public override string FitAll => "Ajustar";
+    public override string Inspector => "Inspector";
+    public override string SelectedRelation => "Relación seleccionada";
+    public override string SelectedTable => "Tabla seleccionada";
+    public override string NothingSelected => "No hay nada seleccionado";
+    public override string PrimaryKeyWord => "Clave primaria";
+    public override string ForeignKeyWord => "Clave foránea";
+    public override string DependentTable => "Tabla dependiente";
+    public override string Cardinality => "Cardinalidad";
+    public override string OneToMany => "Uno a muchos";
+    public override string OneToOne => "Uno a uno";
+    public override string RelationsOfSchema => "Relaciones del esquema";
+    public override string RelationTotal(int count) => count == 1 ? "1 relación" : $"{Number(count)} relaciones";
+    public override string MoreColumns(int count) => count == 1 ? "1 columna más" : $"{Number(count)} columnas más";
+    public override string ColumnsWord => "Columnas";
+    public override string ReferencesOut => "Referencia a";
+    public override string ReferencesIn => "La referencian";
+    public override string OpenTableAction => "Abrir tabla";
+    public override string NoTablesHere => "El esquema no tiene tablas";
+    public override string NoRelations => "Ninguna clave foránea une estas tablas.";
+    public override string DiagramHelp => "Diagrama: las flechas lo mueven, + y − cambian su tamaño, Entrar abre la tabla seleccionada";
+
+    public override string ReferencedTableLong => "Tabla referenciada";
 }

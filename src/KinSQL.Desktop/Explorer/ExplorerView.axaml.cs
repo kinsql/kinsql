@@ -17,7 +17,7 @@ public sealed partial class ExplorerView : UserControl
     private const double SmallestTree = 124;
 
     /// <summary>The tools, in the order in which they are shown.</summary>
-    private static readonly PageKind[] ToolKinds = [PageKind.Statistics, PageKind.Processes, PageKind.Plan, PageKind.History];
+    private static readonly PageKind[] ToolKinds = [PageKind.Diagram, PageKind.Statistics, PageKind.Processes, PageKind.Plan, PageKind.History];
 
     private bool _showing;
 

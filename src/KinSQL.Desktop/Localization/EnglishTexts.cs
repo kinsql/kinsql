@@ -954,4 +954,33 @@ internal sealed class EnglishTexts : Texts
     public override string ExpandStep => "Show or hide what is inside";
 
     public override string Name(Core.Admin.PlanKind kind) => kind switch { Core.Admin.PlanKind.Limit => "Limit of rows", Core.Admin.PlanKind.Join => "Join", Core.Admin.PlanKind.Sort => "Order", Core.Admin.PlanKind.Group => "Grouping", Core.Admin.PlanKind.Filter => "Filter", Core.Admin.PlanKind.Scan => "Whole table", Core.Admin.PlanKind.IndexScan => "Index", _ => "" };
+
+    public override string DiagramCrumb => "Diagram of the schema";
+    public override string SearchTables => "Search tables…";
+    public override string ZoomIn => "Bigger";
+    public override string ZoomOut => "Smaller";
+    public override string ZoomReset => "Real size";
+    public override string FitAll => "Fit";
+    public override string Inspector => "Inspector";
+    public override string SelectedRelation => "Selected relation";
+    public override string SelectedTable => "Selected table";
+    public override string NothingSelected => "Nothing is selected";
+    public override string PrimaryKeyWord => "Primary key";
+    public override string ForeignKeyWord => "Foreign key";
+    public override string DependentTable => "Dependent table";
+    public override string Cardinality => "Cardinality";
+    public override string OneToMany => "One to many";
+    public override string OneToOne => "One to one";
+    public override string RelationsOfSchema => "Relations of the schema";
+    public override string RelationTotal(int count) => count == 1 ? "1 relation" : $"{Number(count)} relations";
+    public override string MoreColumns(int count) => count == 1 ? "1 more column" : $"{Number(count)} more columns";
+    public override string ColumnsWord => "Columns";
+    public override string ReferencesOut => "References";
+    public override string ReferencesIn => "Referenced by";
+    public override string OpenTableAction => "Open table";
+    public override string NoTablesHere => "The schema has no tables";
+    public override string NoRelations => "No foreign keys join these tables.";
+    public override string DiagramHelp => "Diagram: arrows move it, + and − change its size, Enter opens the selected table";
+
+    public override string ReferencedTableLong => "Referenced table";
 }

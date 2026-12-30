@@ -884,6 +884,35 @@ public abstract class Texts
 
     public abstract string Name(Core.Admin.PlanKind kind);
 
+    public abstract string DiagramCrumb { get; }
+    public abstract string SearchTables { get; }
+    public abstract string ZoomIn { get; }
+    public abstract string ZoomOut { get; }
+    public abstract string ZoomReset { get; }
+    public abstract string FitAll { get; }
+    public abstract string Inspector { get; }
+    public abstract string SelectedRelation { get; }
+    public abstract string SelectedTable { get; }
+    public abstract string NothingSelected { get; }
+    public abstract string PrimaryKeyWord { get; }
+    public abstract string ForeignKeyWord { get; }
+    public abstract string DependentTable { get; }
+    public abstract string Cardinality { get; }
+    public abstract string OneToMany { get; }
+    public abstract string OneToOne { get; }
+    public abstract string RelationsOfSchema { get; }
+    public abstract string RelationTotal(int count);
+    public abstract string MoreColumns(int count);
+    public abstract string ColumnsWord { get; }
+    public abstract string ReferencesOut { get; }
+    public abstract string ReferencesIn { get; }
+    public abstract string OpenTableAction { get; }
+    public abstract string NoTablesHere { get; }
+    public abstract string NoRelations { get; }
+    public abstract string DiagramHelp { get; }
+
+    public abstract string ReferencedTableLong { get; }
+
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 

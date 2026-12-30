@@ -1,6 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using KinSQL.Core.Admin;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
@@ -10,6 +13,7 @@ using KinSQL.Desktop.Editor;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
+using KinSQL.Desktop.Tools;
 using KinSQL.ProviderTests;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -273,4 +277,75 @@ public sealed class ToolTests : IDisposable
         Click(window.Query, "ClosePlanButton");
         Assert.False(tab.IsPlan);
     });
+
+    [Fact]
+    public Task DrawsHowTheTablesAreJoined() => InFile(async (window, _) =>
+    {
+        var page = await OpenAsync(window, PageKind.Diagram);
+        var canvas = Find<DiagramCanvas>(page, "Diagram");
+        Assert.Equal("clientes", canvas.Link?.Target.Table);
+        Assert.Equal("pedidos", canvas.Link?.Table);
+        Assert.Contains("CASCADE", Texts(page));
+        Shoot(window, "f-diagram");
+
+        Find<TextBox>(page, "TableSearch").Text = "inv";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("inventario", canvas.Table?.Name);
+        Shoot(window, "f-diagram-table");
+        // A table is moved with the mouse, and the paper too.
+        var before = canvas.Places["inventario"];
+        var center = canvas.TranslatePoint(new(canvas.Bounds.Width / 2, canvas.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(center, Avalonia.Input.MouseButton.Left);
+        window.MouseMove(center + new Avalonia.Point(80, 40));
+        window.MouseUp(center + new Avalonia.Point(80, 40), Avalonia.Input.MouseButton.Left);
+        Assert.Equal(before + new Avalonia.Point(80 / canvas.Zoom, 40 / canvas.Zoom), canvas.Places["inventario"]);
+        Click(page, "OpenTableButton");
+        await Until(() => window.Model.SelectedTab is Desktop.Tables.TableTab { Title: "inventario" });
+    });
+
+    [Fact]
+    public Task DrawsHundredsOfTables() => InFile(async (window, _) =>
+    {
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "comercio.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "BEGIN;" + string.Concat(Enumerable.Range(0, 790).Select(i => $"CREATE TABLE tabla_{i} (id INTEGER PRIMARY KEY, nombre TEXT, {string.Join(", ", Enumerable.Range(0, i % 25).Select(c => $"dato_{c} TEXT"))}{(i % 25 > 0 ? ", " : "")}otra_id INTEGER{(i % 3 == 0 ? "" : $" REFERENCES tabla_{i / 7}")});")) + "COMMIT";
+            command.ExecuteNonQuery();
+        }
+        var page = await OpenAsync(window, PageKind.Diagram);
+        var canvas = Find<DiagramCanvas>(page, "Diagram");
+        Assert.Equal(794, canvas.Places.Count);
+        Shoot(window, "f-diagram-many");
+        Click(page, "FitButton");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Shoot(window, "f-diagram-all");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{clock.ElapsedMilliseconds} ms for two images");
+    });
+
+    [Fact]
+    public void PlacesManyTablesWithoutPuttingOneOverAnother()
+    {
+        // A table that all of them use, a chain, a circle, one that uses itself and some that are alone.
+        var names = Enumerable.Range(0, 800).Select(i => $"t{i}").ToList();
+        var links = new List<ModelLink>();
+        void Join(int from, int to) => links.Add(new($"fk_{from}_{to}", names[from], ["other_id"], new("s", names[to], ["id"], "NO ACTION", "NO ACTION"), false));
+        for (var i = 1; i < 500; i++) Join(i, 0);
+        for (var i = 500; i < 600; i++) Join(i + 1, i);
+        Join(500, 600);
+        Join(650, 650);
+        var model = new SchemaModel([.. names.Select((name, i) => new ModelTable(name, [.. Enumerable.Range(0, 1 + i % 40).Select(c => new ModelColumn($"c{c}", "int", c == 0, false))]))], links);
+        var places = DiagramLayout.Arrange(model);
+        Assert.Equal(800, places.Count);
+        var boxes = model.Tables.Select(table => new Avalonia.Rect(places[table.Name], new Avalonia.Size(DiagramLayout.Width, DiagramLayout.HeightOf(table)))).ToList();
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            for (var j = i + 1; j < boxes.Count; j++) Assert.False(boxes[i].Intersects(boxes[j]), $"{names[i]} and {names[j]}");
+        }
+        // It is not a line of a thousand tables.
+        var (width, height) = (boxes.Max(box => box.Right), boxes.Max(box => box.Bottom));
+        Assert.InRange(width / height, 0.3, 5);
+        // What depends on another one is on its right, except where a circle has to be cut.
+        Assert.True(links.Count(link => link.Table != link.Target.Table && places[link.Table].X <= places[link.Target.Table].X) <= 1);
+    }
 }

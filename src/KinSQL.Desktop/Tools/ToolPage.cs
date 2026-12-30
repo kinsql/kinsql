@@ -19,23 +19,28 @@ internal abstract class ToolPage : UserControl, IPage
     private readonly ContentControl _problem = new();
     private readonly ContentControl _body = new();
     private readonly ComboBox _schemas = new ComboBox { Name = "ToolSchema", MinWidth = 130, IsVisible = false }.Named(T.Schema);
+    private readonly string _kind;
     private bool _isReading;
     private bool _hasRead;
     private bool _isFilling;
 
-    protected ToolPage(PageTab tab, MainWindow window, string title)
+    protected ToolPage(PageTab tab, MainWindow window, string title, string kind = "")
     {
         (Tab, Window) = (tab, window);
         _when = Ui.Row(7, Ui.Icon(IconKind.Clock, "ink2"), _stamp);
         _when.Margin = new(0, 0, 4, 0);
-        _refresh = Ui.Button(T.Refresh, () => _ = RefreshAsync(), IconKind.RefreshCw, name: "RefreshToolButton");
+        // A page that is a document has a smaller head, and says what kind it is.
+        var isDocument = kind.Length > 0;
+        _kind = kind;
+        _refresh = Ui.Button(T.Refresh, () => _ = RefreshAsync(), IconKind.RefreshCw, isDocument ? "sq" : "", "RefreshToolButton");
         Actions = Ui.Row(8);
-        var crumb = Ui.Row(8, Ui.Icon(IconKind.Database, "ink2"), _place);
+        var crumb = isDocument ? _place : (Control)Ui.Row(8, Ui.Icon(IconKind.Database, "ink2"), _place);
+        if (isDocument) (_when.IsVisible, _place.FontSize) = (false, 10.5);
         Content = new DockPanel
         {
             Children =
             {
-                new Border { Child = Ui.Spread(Ui.Column(1, Ui.Line(title, "page"), crumb), _when, _schemas, Actions, _refresh) }.With("head big").Docked(Dock.Top),
+                new Border { Child = Ui.Spread(Ui.Column(1, Ui.Line(title, isDocument ? "doc" : "page"), crumb), _when, _schemas, Actions, _refresh) }.With(isDocument ? "head" : "head big").Docked(Dock.Top),
                 _problem.Docked(Dock.Top),
                 _body,
             },
@@ -71,7 +76,7 @@ internal abstract class ToolPage : UserControl, IPage
         if (!_hasRead) _ = RefreshAsync();
     }
 
-    private void ShowPlace() => _place.Text = Tab.Connection is not { } connection ? "" : string.Join("  /  ", new[] { connection.DatabaseName, connection.ServerVersion.Length > 0 ? connection.ServerVersion : connection.Provider.Name });
+    private void ShowPlace() => _place.Text = Tab.Connection is not { } connection ? "" : string.Join("  /  ", new[] { connection.DatabaseName, _kind.Length > 0 ? _kind : connection.ServerVersion.Length > 0 ? connection.ServerVersion : connection.Provider.Name });
 
     public async Task RefreshAsync()
     {
