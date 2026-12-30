@@ -3,9 +3,9 @@ name: servers
 on:
   push:
     branches: [main]
-    paths: ["src/KinSQL.Core/**", "src/KinSQL.Provider.*/**", "tests/KinSQL.ProviderTests/**", "Directory.*", ".github/workflows/servers.yml"]
+    paths: ["src/KinSQL.Core/**", "src/KinSQL.Provider.*/**", "tests/KinSQL.ProviderTests/**", "src/KinSQL.Desktop/Tables/**", "src/KinSQL.Desktop/Tools/**", "tests/KinSQL.Tests/ToolTests.cs", "Directory.*", ".github/workflows/servers.yml"]
   pull_request:
-    paths: ["src/KinSQL.Core/**", "src/KinSQL.Provider.*/**", "tests/KinSQL.ProviderTests/**", "Directory.*", ".github/workflows/servers.yml"]
+    paths: ["src/KinSQL.Core/**", "src/KinSQL.Provider.*/**", "tests/KinSQL.ProviderTests/**", "src/KinSQL.Desktop/Tables/**", "src/KinSQL.Desktop/Tools/**", "tests/KinSQL.Tests/ToolTests.cs", "Directory.*", ".github/workflows/servers.yml"]
   workflow_dispatch:
 
 permissions:
@@ -75,8 +75,20 @@ jobs:
           fi
           docker restart "$SERVER" && wait_for_it
           echo "KINSQL_TEST_CA=$PWD/server.crt" >> "$GITHUB_ENV"
+      - name: Use the programs of the same version to make copies
+        run: |
+          mkdir clients
+          for name in pg_dump pg_restore mysqldump mariadb-dump; do
+            docker run --rm --entrypoint sh "${{ matrix.image }}" -c "command -v $name" >/dev/null || continue
+            printf '#!/bin/sh\nexec docker run --rm --network host --user %s -v /tmp:/tmp -v %s:%s -e PGPASSWORD -e PGSSLMODE -e PGSSLROOTCERT -e PGCONNECT_TIMEOUT -e PGCLIENTENCODING -e MYSQL_PWD --entrypoint %s %s "$@"\n' \
+              "$(id -u):$(id -g)" "$PWD" "$PWD" "$name" "${{ matrix.image }}" > "clients/$name"
+            chmod +x "clients/$name" && "clients/$name" --version
+          done
+          echo "KINSQL_TEST_CLIENTS=$PWD/clients" >> "$GITHUB_ENV"
       - name: Tests
         run: dotnet run --project tests/KinSQL.ProviderTests -c Release -- $SKIP -failSkips
+      - name: The pages of the window with this server
+        run: dotnet run --project tests/KinSQL.Tests -c Release -- -class KinSQL.Tests.ToolTests
       - name: The same tests as a native executable
         run: |
           dotnet publish tests/KinSQL.ProviderTests -p:Aot=true -c Release -r linux-x64 -o artifacts/provider-tests

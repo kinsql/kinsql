@@ -396,7 +396,7 @@ public sealed class ToolTests : IDisposable
     public Task CopiesADatabaseOfAServer(string engine) => InServer(engine, async (window, connection, session) =>
     {
         window.Model.Settings.BackupFolder = _folder;
-        window.Model.Settings.ProgramFolder = (Environment.GetEnvironmentVariable("KINSQL_TEST_CLIENTS") ?? ";").Split(';')[engine == "mysql" ? 1 : 0];
+        window.Model.Settings.ProgramFolder = (Environment.GetEnvironmentVariable("KINSQL_TEST_CLIENTS") ?? "").Split(';') is var folders && engine == "mysql" ? folders[^1] : folders[0];
         var page = await OpenAsync(window, PageKind.Backups);
         await Until(() => Find<Button>(page, "CreateCopyButton").IsEnabled || Has(page, "ChooseProgramButton"), string.Join(" | ", Texts(page)));
         if (Has(page, "ChooseProgramButton"))
