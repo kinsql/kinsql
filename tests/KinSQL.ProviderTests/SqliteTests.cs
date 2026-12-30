@@ -13,6 +13,8 @@ public class SqliteTests : ProviderTests
 
     protected override DatabaseProvider Provider { get; } = new SqliteProvider();
     protected override ConnectionSettings Settings => new() { Database = _file };
+    protected override string NumberedTable => "CREATE TABLE numbered (id INTEGER PRIMARY KEY, name TEXT)";
+    protected override bool HasComments => false;
     protected override string Schema => "main";
     protected override string HiddenChange => "WITH a AS (SELECT 1) UPDATE t SET n = 1";
 

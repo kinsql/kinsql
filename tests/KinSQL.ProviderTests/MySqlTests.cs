@@ -17,6 +17,7 @@ public class MySqlTests : ServerTests
     protected override DatabaseProvider Provider { get; } = new MySqlProvider();
     protected override TestServer Server => TheServer!;
     protected override ConnectionSettings Settings => Server.Settings with { Database = _database };
+    protected override string NumberedTable => "CREATE TABLE numbered (id INT AUTO_INCREMENT PRIMARY KEY, name TEXT COMMENT 'What it is')";
     protected override string Schema => _database;
     protected override string SessionId => "SELECT CONNECTION_ID()";
     protected override string Kill(string id) => $"KILL {id}";

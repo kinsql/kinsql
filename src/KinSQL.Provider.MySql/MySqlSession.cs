@@ -212,7 +212,7 @@ internal sealed class MySqlSession : SqlSession
     public override async Task<TableInfo> DescribeAsync(string schema, string table, CancellationToken cancel = default)
     {
         var columns = await ListAsync("""
-            SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA LIKE '%GENERATED%' AND EXTRA NOT LIKE '%DEFAULT_GENERATED%'
+            SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA LIKE '%GENERATED%' AND EXTRA NOT LIKE '%DEFAULT_GENERATED%', EXTRA LIKE '%auto_increment%', COLUMN_COMMENT
             FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = @p0 AND TABLE_NAME = @p1 ORDER BY ORDINAL_POSITION
             """, [schema, table], cancel);
         // A key over part of a column, or over an expression, does not say which row it is.
@@ -225,7 +225,7 @@ internal sealed class MySqlSession : SqlSession
             JOIN information_schema.ENGINES e ON e.ENGINE = t.ENGINE WHERE t.TABLE_SCHEMA = @p0 AND t.TABLE_NAME = @p1
             """, [schema, table], cancel);
         return new TableInfo(
-            columns.ConvertAll(row => new TableColumn(row[0]!, row[1]!, row[2] == "YES", row[3], row[4] == "1")),
+            columns.ConvertAll(row => new TableColumn(row[0]!, row[1]!, row[2] == "YES", row[3], row[4] == "1", row[5] == "1", row[6] ?? "")),
             [.. keys.GroupBy(row => row[0]!).Where(key => key.All(row => row[1] != null && row[2] == null))
                 .Select(key => new TableKey(key.Key, key.Key == "PRIMARY", [.. key.Select(row => row[1]!)]))],
             engine is not [["1"]]);

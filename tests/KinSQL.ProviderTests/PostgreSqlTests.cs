@@ -17,6 +17,7 @@ public class PostgreSqlTests : ServerTests
     protected override DatabaseProvider Provider { get; } = new PostgreSqlProvider();
     protected override TestServer Server => TheServer!;
     protected override ConnectionSettings Settings => Server.Settings with { Database = _database };
+    protected override string NumberedTable => "CREATE TABLE numbered (id SERIAL PRIMARY KEY, name TEXT); COMMENT ON COLUMN numbered.name IS 'What it is'";
     protected override string Schema => "public";
     protected override string SessionId => "SELECT pg_backend_pid()";
     protected override string Kill(string id) => $"SELECT pg_terminate_backend({id})";

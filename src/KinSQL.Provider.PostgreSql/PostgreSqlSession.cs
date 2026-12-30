@@ -210,7 +210,8 @@ internal sealed class PostgreSqlSession : SqlSession
             JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
             """;
         var columns = await ListAsync($"""
-            SELECT a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_catalog.pg_get_expr(d.adbin, d.adrelid), a.attgenerated <> ''
+            SELECT a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_catalog.pg_get_expr(d.adbin, d.adrelid), a.attgenerated <> '',
+              a.attidentity <> '' OR COALESCE(pg_catalog.pg_get_expr(d.adbin, d.adrelid), '') LIKE 'nextval(%', pg_catalog.col_description(c.oid, a.attnum)
             {from} LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
             WHERE n.nspname = @p0 AND c.relname = @p1 ORDER BY a.attnum
             """, [schema, table], cancel);
@@ -224,7 +225,7 @@ internal sealed class PostgreSqlSession : SqlSession
             ORDER BY i.relname, pg_catalog.array_position(x.indkey::int2[], a.attnum)
             """, [schema, table], cancel);
         return new TableInfo(
-            columns.ConvertAll(row => new TableColumn(row[0]!, row[1]!, row[2] == "f", row[3], row[4] == "t")),
+            columns.ConvertAll(row => new TableColumn(row[0]!, row[1]!, row[2] == "f", row[3], row[4] == "t", row[5] == "t", row[6] ?? "")),
             [.. keys.GroupBy(row => row[0]!).Select(key => new TableKey(key.Key, key.First()[1] == "t", [.. key.Select(row => row[2]!)]))]);
     }
 }

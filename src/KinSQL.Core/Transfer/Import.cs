@@ -106,7 +106,8 @@ internal readonly record struct ScriptStep(ScriptStepKind Kind, StatementInfo In
 /// <summary>Writes the INSERT statements for the rows of a file.</summary>
 /// <param name="columns">For each value of a row, where it goes, or null if it is left out.</param>
 /// <param name="emptyIsNull">A value without anything, not even quotes, is NULL. If not, it is an empty text.</param>
-public sealed class RowInserter(SqlDialect dialect, string schema, string table, IReadOnlyList<TableColumn?> columns, bool canUndo, bool emptyIsNull = true)
+/// <param name="style">How the file writes dates and numbers. Without it, the values are sent as they are.</param>
+public sealed class RowInserter(SqlDialect dialect, string schema, string table, IReadOnlyList<TableColumn?> columns, bool canUndo, bool emptyIsNull = true, ValueStyle? style = null)
 {
     private readonly string _start =
         $"INSERT INTO {dialect.Write(schema)}.{dialect.Write(table)} ({string.Join(", ", columns.OfType<TableColumn>().Select(column => dialect.Write(column.Name)))}) VALUES ";
@@ -126,9 +127,31 @@ public sealed class RowInserter(SqlDialect dialect, string schema, string table,
             if (columns[i] is not { } column) continue;
             if (text.Length > 1) text.Append(", ");
             var value = values[i] ?? (emptyIsNull ? null : "");
+            if (style != null && CsvValues.Read(value, column, style, emptyIsNull) is var read)
+            {
+                if (read.Problem != CsvProblem.None) throw new FormatException($"{column.Name} ({column.Type}) does not admit \"{value}\"");
+                value = read.Value;
+            }
             text.Append(value == null ? "NULL" : dialect.Literal(value, dialect.IsBinary(column.Type, value), column.Type));
         }
         return text.Append(')').ToString();
+    }
+
+    /// <summary>What is going to run, for a few rows. The ones that do not fit are left out.</summary>
+    public string Preview(IEnumerable<IReadOnlyList<string?>> rows)
+    {
+        var texts = new List<string>();
+        foreach (var row in rows)
+        {
+            try
+            {
+                texts.Add(Row(row));
+            }
+            catch (FormatException)
+            {
+            }
+        }
+        return Statement(texts);
     }
 
     internal string Statement(IEnumerable<string> rows) => _start + string.Join(",\n", rows);

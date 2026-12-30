@@ -132,7 +132,7 @@ internal sealed class SqliteSession : SqlSession
             .Select(key => new TableKey(key.Key, false, [.. key.Select(row => row[1]!)])).ToList();
         if (primary.Length > 0) keys.Insert(0, new TableKey("PRIMARY", true, [.. primary.Select(row => row[0]!)]));
         return new TableInfo(
-            columns.ConvertAll(row => new TableColumn(row[0]!, row[1]!, row[2] == "0" && row[0] != rowNumber, row[3], row[4] is "2" or "3")), keys);
+            columns.ConvertAll(row => new TableColumn(row[0]!, row[1]!, row[2] == "0" && row[0] != rowNumber, row[3], row[4] is "2" or "3", row[0] == rowNumber)), keys);
     }
 
     /// <summary>

@@ -14,16 +14,22 @@ public abstract class RowFile : IDisposable
 {
     private const int FlushAt = 256 * 1024;
 
-    private readonly string _path;
-    private readonly string _partial;
-    private readonly FileStream _file;
+    private readonly string _path = "";
+    private readonly string _partial = "";
+    private readonly Stream _file;
     private ArrayBufferWriter<byte> _buffer = new(FlushAt + 64 * 1024);
     private long _rows;
     private long _bytes;
     private bool _finished;
 
-    protected RowFile(string path)
+    /// <param name="path">If it is null, it is written in memory, for a few rows.</param>
+    protected RowFile(string? path)
     {
+        if (path == null)
+        {
+            _file = new MemoryStream();
+            return;
+        }
         _path = Path.GetFullPath(path);
         _partial = $"{_path}.{Guid.NewGuid().ToString("N")[..8]}.part";
         _file = new FileStream(_partial, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.Read, BufferSize = 0 });
@@ -33,6 +39,9 @@ public abstract class RowFile : IDisposable
     public long Bytes => Volatile.Read(ref _bytes);
 
     protected IBufferWriter<byte> Output => _buffer;
+    /// <summary>Where the bytes go. It can be a part of the file.</summary>
+    protected virtual Stream Body => _file;
+    protected Stream Whole => _file;
     protected IReadOnlyList<ResultColumn> Columns { get; private set; } = [];
 
     public void Start(IReadOnlyList<ResultColumn> columns)
@@ -41,9 +50,12 @@ public abstract class RowFile : IDisposable
         WriteStart();
     }
 
-    public void Add(ReadOnlySpan<byte> row)
+    public void Add(ReadOnlySpan<byte> row) => Add(new CellReader(row));
+    public void Add(RowView row) => Add(row.Cells());
+
+    private void Add(CellReader cells)
     {
-        WriteRow(new CellReader(row), _rows);
+        WriteRow(cells, _rows);
         Volatile.Write(ref _rows, _rows + 1);
         if (_buffer.WrittenCount >= FlushAt) Flush();
     }
@@ -52,21 +64,30 @@ public abstract class RowFile : IDisposable
     protected abstract void WriteRow(CellReader cells, long row);
     protected virtual void WriteEnd() { }
 
+    /// <summary>What was written in memory.</summary>
+    public string Text()
+    {
+        WriteEnd();
+        Flush();
+        var bytes = ((MemoryStream)_file).ToArray();
+        return Encoding.UTF8.GetString(bytes.AsSpan().StartsWith("\uFEFF"u8) ? bytes.AsSpan(3) : bytes);
+    }
+
     /// <summary>Gives the file its name. An existing one is replaced only now.</summary>
     public void Finish()
     {
         WriteEnd();
         Flush();
-        _file.Flush(flushToDisk: true);
+        if (_file is FileStream file) file.Flush(flushToDisk: true);
         _file.Dispose();
         File.Move(_partial, _path, overwrite: true);
         _finished = true;
     }
 
-    private void Flush()
+    protected void Flush()
     {
-        _file.Write(_buffer.WrittenSpan);
-        Volatile.Write(ref _bytes, _bytes + _buffer.WrittenCount);
+        Body.Write(_buffer.WrittenSpan);
+        Volatile.Write(ref _bytes, _file.Position);
         // One huge row does not keep its memory.
         if (_buffer.Capacity > 16 * FlushAt) _buffer = new(FlushAt + 64 * 1024);
         else _buffer.ResetWrittenCount();
@@ -91,7 +112,7 @@ public abstract class RowFile : IDisposable
     public void Dispose()
     {
         _file.Dispose();
-        if (!_finished) File.Delete(_partial);
+        if (!_finished && _partial.Length > 0) File.Delete(_partial);
         GC.SuppressFinalize(this);
     }
 }
@@ -100,8 +121,11 @@ public abstract class RowFile : IDisposable
 /// Values with commas, like RFC 4180. NULL is empty, and an empty text is between quotes, so they can be told apart.
 /// </summary>
 /// <param name="mark">Starts with the mark that Excel needs to know that it is UTF-8.</param>
-public sealed class CsvFile(string path, char separator = ',', bool header = true, bool mark = false) : RowFile(path)
+/// <param name="point">What separates the decimals of the numbers.</param>
+/// <param name="nothing">What is written for NULL.</param>
+public sealed class CsvFile(string? path, char separator = ',', bool header = true, bool mark = false, char point = '.', string nothing = "") : RowFile(path)
 {
+    private readonly byte[] _nothing = Encoding.UTF8.GetBytes(nothing);
     private readonly SearchValues<byte> _special = SearchValues.Create([(byte)separator, (byte)'"', (byte)'\r', (byte)'\n']);
 
     protected override void WriteStart()
@@ -122,12 +146,24 @@ public sealed class CsvFile(string path, char separator = ',', bool header = tru
         {
             cells.Next();
             if (i > 0) Separate();
-            if (cells.IsNull) continue;
+            if (cells.IsNull)
+            {
+                Output.Write(_nothing);
+                continue;
+            }
             if (cells.IsBinary)
             {
                 Output.Write("0x"u8);
                 WriteHex(cells.Value);
             }
+            else if (point != '.' && Columns[i].IsNumber && cells.Value.IndexOf((byte)'.') is >= 0 and var at)
+            {
+                var number = cells.Value.ToArray();
+                number[at] = (byte)point;
+                WriteText(number);
+            }
+            // A text that is like the mark of NULL is told apart by its quotes.
+            else if (_nothing.Length > 0 && cells.Value.SequenceEqual(_nothing)) WriteQuoted(cells.Value);
             else WriteText(cells.Value);
         }
         Output.Write("\r\n"u8);
@@ -142,6 +178,11 @@ public sealed class CsvFile(string path, char separator = ',', bool header = tru
             Output.Write(value);
             return;
         }
+        WriteQuoted(value);
+    }
+
+    private void WriteQuoted(ReadOnlySpan<byte> value)
+    {
         Output.Write("\""u8);
         while (value.IndexOf((byte)'"') is >= 0 and var quote)
         {
@@ -157,7 +198,7 @@ public sealed class CsvFile(string path, char separator = ',', bool header = tru
 /// <summary>
 /// A list with an object for each row. Numbers are written with all their digits. What JSON has no number for, like NaN, is a text.
 /// </summary>
-public sealed class JsonFile(string path) : RowFile(path)
+public sealed class JsonFile(string? path) : RowFile(path)
 {
     private byte[][] _names = [];
 
@@ -258,7 +299,7 @@ public sealed class JsonFile(string path) : RowFile(path)
 
 /// <summary>INSERT statements with several rows each, that the same database can run.</summary>
 /// <param name="table">As it is written in SQL.</param>
-public sealed class SqlFile(string path, SqlDialect dialect, string table) : RowFile(path)
+public sealed class SqlFile(string? path, SqlDialect dialect, string table) : RowFile(path)
 {
     private const int MaxRows = 500;
     // Servers refuse a statement that is too long. The smallest limit by default is 4 MB.

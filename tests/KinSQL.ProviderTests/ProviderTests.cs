@@ -371,11 +371,20 @@ public abstract partial class ProviderTests : IAsyncLifetime
         Assert.Equal(["a", "b", "c", "d"], table.Columns.Select(c => c.Name));
         Assert.Equal([false, true, false, true], table.Columns.Select(c => c.IsNullable));
         Assert.Contains("20", table.Columns[1].Type);
+        Assert.DoesNotContain(table.Columns, column => column.IsAuto);
+        await Admin(NumberedTable);
+        var numbered = await session.DescribeAsync(Schema, "numbered", Timeout);
+        Assert.Equal([true, false], numbered.Columns.Select(column => column.IsAuto));
+        Assert.Equal(HasComments ? "What it is" : "", numbered.Columns[1].Comment);
         Assert.Contains("x", table.Columns[1].Default);
         Assert.Equal(["c", "a"], Assert.Single(table.Keys, k => k.IsPrimary).Columns);
         Assert.Equal(["d"], Assert.Single(table.Keys, k => !k.IsPrimary).Columns);
         await StillWorks(session);
     }
+
+    /// <summary>A table called numbered, that gives its own numbers and has a comment if they exist.</summary>
+    protected abstract string NumberedTable { get; }
+    protected virtual bool HasComments => true;
 
     /// <summary>Where the tables of the test are.</summary>
     protected abstract string Schema { get; }
