@@ -67,6 +67,8 @@ public class MySqlTests : ServerTests
         GC.SuppressFinalize(this);
     }
 
+    protected override Task Forget(string role, bool isPerson) => Admin($"DROP {(isPerson ? "USER" : "ROLE")} IF EXISTS {role}");
+
     protected override async Task Admin(string sql)
     {
         await using var command = new MySqlCommand(sql, _admin);

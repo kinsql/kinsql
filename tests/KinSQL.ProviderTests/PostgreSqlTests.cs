@@ -79,6 +79,9 @@ public class PostgreSqlTests : ServerTests
         await command.ExecuteNonQueryAsync(CancellationToken.None);
     }
 
+    protected override Task Forget(string role, bool isPerson) =>
+        Admin($"DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = '{role}') THEN DROP OWNED BY {role}; DROP ROLE {role}; END IF; END $$");
+
     protected override async Task Admin(string sql)
     {
         await using var command = new NpgsqlCommand(sql, _admin);
