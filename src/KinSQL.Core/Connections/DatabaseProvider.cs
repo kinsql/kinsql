@@ -16,6 +16,9 @@ public abstract class DatabaseProvider
 
     /// <exception cref="UnsafeServerException">The server cannot refuse changes.</exception>
     public abstract Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default);
+
+    /// <summary>What an error is about, or null if the server did not send it.</summary>
+    public abstract ServerError? Explain(Exception error);
 }
 
 /// <summary>The server cannot refuse changes, so no connection was made.</summary>

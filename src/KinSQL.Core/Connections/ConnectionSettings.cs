@@ -4,6 +4,8 @@ public enum Encryption
 {
     /// <summary>Encrypts and checks that the certificate belongs to the server.</summary>
     Verified,
+    /// <summary>Encrypts and checks who gave the certificate, but not that it belongs to this server.</summary>
+    Authority,
     /// <summary>Encrypts, without checking who answers.</summary>
     Required,
     /// <summary>Encrypts if the server can.</summary>

@@ -12,4 +12,6 @@ public sealed class PostgreSqlProvider : DatabaseProvider
 
     public override Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default) =>
         PostgreSqlSession.OpenAsync(settings, cancel);
+
+    public override ServerError? Explain(Exception error) => PostgreSqlSession.Read(error);
 }

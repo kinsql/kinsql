@@ -12,4 +12,6 @@ public sealed class SqliteProvider : DatabaseProvider
 
     public override Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default) =>
         SqliteSession.OpenAsync(settings, cancel);
+
+    public override ServerError? Explain(Exception error) => SqliteSession.Read(error);
 }

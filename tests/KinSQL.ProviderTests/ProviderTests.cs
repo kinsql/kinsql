@@ -327,6 +327,35 @@ public abstract partial class ProviderTests : IAsyncLifetime
         await StillWorks(session);
     }
 
+    [Theory]
+    [InlineData("SELECT id, numbr FROM t", ErrorKind.MissingColumn, "numbr")]
+    [InlineData("SELECT x.numbr FROM t x", ErrorKind.MissingColumn, "numbr")]
+    [InlineData("SELECT * FROM tt", ErrorKind.MissingTable, "tt")]
+    [InlineData("SELECT id\nFROM t\nWHERE id = * 1", ErrorKind.Syntax, "*")]
+    [InlineData("SELECT *\nFRM t", ErrorKind.Syntax, null)]
+    public async Task SaysWhatAnErrorIsAbout(string sql, ErrorKind kind, string? marked)
+    {
+        await using var session = await Open();
+        var run = session.Start(sql);
+        await run.Completion;
+        (await run.Store)?.Dispose();
+        var error = session.Explain(run.Error!)!;
+        Assert.Equal(kind, error.Kind);
+        Assert.NotEqual("", error.Code);
+        var place = error.Find(sql, Provider.Dialect.Syntax);
+        Assert.NotNull(place);
+        if (marked != null) Assert.StartsWith(marked, sql[place.Value.Start..]);
+    }
+
+    [Fact]
+    public async Task EstimatesTheRowsOfATable()
+    {
+        await using var session = await Open();
+        // The catalog may still not know, but it does not fail and it is never negative.
+        Assert.True(await session.EstimateRowsAsync(Schema, "t", Timeout) is null or >= 0);
+        Assert.Null(await session.EstimateRowsAsync(Schema, "missing", Timeout));
+    }
+
     [Fact]
     public async Task DescribesTables()
     {

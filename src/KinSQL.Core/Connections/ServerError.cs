@@ -1,6 +1,6 @@
 namespace KinSQL.Core.Connections;
 
-public enum ErrorKind { Other, MissingColumn, MissingTable, Syntax, Denied, Duplicate }
+public enum ErrorKind { Other, MissingColumn, MissingTable, Syntax, Denied, Duplicate, WrongLogin, MissingDatabase }
 
 /// <summary>An error as the server said it.</summary>
 /// <param name="Message">With its own words.</param>
@@ -15,6 +15,8 @@ public sealed record ServerError(string Message, ErrorKind Kind, string Name = "
     public int Position { get; init; }
     /// <summary>Which line of the statement it is about, from 1. Zero if the server does not say it.</summary>
     public int Line { get; init; }
+    /// <summary>The text of the statement from where it is wrong, if the server says it like this.</summary>
+    public string Near { get; init; } = "";
 
     /// <summary>What is between quotes in a message.</summary>
     public static string Quoted(string message, char open, char close)
@@ -49,13 +51,18 @@ public sealed record ServerError(string Message, ErrorKind Kind, string Name = "
                 return (start, length);
             }
         }
+        if (Near.Length > 0 && sql.IndexOf(Near, StringComparison.Ordinal) is >= 0 and var near && sql.IndexOf(Near, near + 1, StringComparison.Ordinal) < 0)
+        {
+            var scanner = new Sql.SqlScanner(sql, syntax);
+            while (scanner.Next()) if (scanner.End > near) return (scanner.Start, scanner.End - scanner.Start);
+        }
         if (name.Length == 0) return null;
         (int, int)? found = null;
         var line = 1;
         var all = new Sql.SqlScanner(sql, syntax);
         while (all.Next())
         {
-            var isIt = all.Kind is Sql.TokenKind.Word or Sql.TokenKind.QuotedName && all.Text.Trim("\"`[]").Equals(name, StringComparison.OrdinalIgnoreCase);
+            var isIt = (all.Kind is Sql.TokenKind.Word or Sql.TokenKind.QuotedName || (Kind == ErrorKind.Syntax && all.Kind == Sql.TokenKind.Symbol)) && all.Text.Trim("\"`[]").Equals(name, StringComparison.OrdinalIgnoreCase);
             if (isIt && (Line == 0 || line == Line))
             {
                 if (found != null) return Kind is ErrorKind.MissingColumn or ErrorKind.MissingTable ? found : null;

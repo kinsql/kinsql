@@ -12,14 +12,14 @@ public static class CertificateCheck
 {
     private const string ServerAuthentication = "1.3.6.1.5.5.7.3.1";
 
-    /// <param name="name">The server that the user wrote.</param>
+    /// <param name="name">The server that the user wrote. If it is null, the certificate can be of another one.</param>
     /// <param name="authorityFile">Who is trusted, in a PEM file. If it is empty, who the system trusts.</param>
-    public static bool IsTrusted(X509Certificate? certificate, X509Chain? received, SslPolicyErrors errors, string name, string authorityFile)
+    public static bool IsTrusted(X509Certificate? certificate, X509Chain? received, SslPolicyErrors errors, string? name, string authorityFile)
     {
         if (certificate == null || errors.HasFlag(SslPolicyErrors.RemoteCertificateNotAvailable)) return false;
         using var copy = certificate is X509Certificate2 ? null : X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
         var server = copy ?? (X509Certificate2)certificate;
-        if (!server.MatchesHostname(name)) return false;
+        if (name != null && !server.MatchesHostname(name)) return false;
 
         using var chain = new X509Chain();
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;

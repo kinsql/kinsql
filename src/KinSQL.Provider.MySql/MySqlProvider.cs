@@ -12,4 +12,6 @@ public sealed class MySqlProvider : DatabaseProvider
 
     public override Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default) =>
         MySqlSession.OpenAsync(settings, cancel);
+
+    public override ServerError? Explain(Exception error) => MySqlSession.Read(error);
 }

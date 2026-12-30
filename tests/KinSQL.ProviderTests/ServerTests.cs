@@ -271,6 +271,29 @@ public abstract class ServerTests : ProviderTests
         await Assert.ThrowsAnyAsync<Exception>(() => Provider.OpenAsync(verified with { ServerName = "" }, Timeout));
         await Assert.ThrowsAnyAsync<Exception>(() => Provider.OpenAsync(verified with { ServerName = "kinsql-test.example.com" }, Timeout));
         await Assert.ThrowsAnyAsync<Exception>(() => Provider.OpenAsync(verified with { AuthorityFile = "" }, Timeout));
+        // The authority is the right one, but the certificate is of another server.
+        await using (var session = await Provider.OpenAsync(verified with { Encryption = Encryption.Authority, ServerName = "another" }, Timeout)) Assert.True(session.IsEncrypted);
+        await Assert.ThrowsAnyAsync<Exception>(() => Provider.OpenAsync(verified with { Encryption = Encryption.Authority, AuthorityFile = "" }, Timeout));
+    }
+
+    [Fact]
+    public async Task SaysWhyItDoesNotConnect()
+    {
+        var wrong = await Assert.ThrowsAnyAsync<Exception>(() => Provider.OpenAsync(Settings with { Password = "wr0ng" }, Timeout));
+        Assert.Equal(ErrorKind.WrongLogin, Said(wrong).Kind);
+        Assert.DoesNotContain("wr0ng", wrong.ToString());
+        var missing = await Assert.ThrowsAnyAsync<Exception>(() => Provider.OpenAsync(Settings with { Database = "kinsql_missing" }, Timeout));
+        Assert.Equal(ErrorKind.MissingDatabase, Said(missing).Kind);
+
+        ServerError Said(Exception? error)
+        {
+            var first = error;
+            for (; error != null; error = error.InnerException)
+            {
+                if (Provider.Explain(error) is { } said) return said;
+            }
+            throw new Xunit.Sdk.XunitException("It was not the server: " + first);
+        }
     }
 
     [Fact]

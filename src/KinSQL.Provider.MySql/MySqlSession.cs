@@ -49,8 +49,8 @@ internal sealed class MySqlSession : SqlSession
 
     private MySqlSession(ConnectionSettings settings) : base(MySqlDialect.Instance, settings)
     {
-        if (settings.Encryption == Encryption.Verified)
-            _checkCertificate = (_, certificate, chain, errors) => CertificateCheck.IsTrusted(certificate, chain, errors, settings.ExpectedName, settings.AuthorityFile);
+        if (settings.Encryption is Encryption.Verified or Encryption.Authority)
+            _checkCertificate = (_, certificate, chain, errors) => CertificateCheck.IsTrusted(certificate, chain, errors, settings.Encryption == Encryption.Verified ? settings.ExpectedName : null, settings.AuthorityFile);
         _connectionString = new MySqlConnectionStringBuilder
         {
             Server = settings.Host,
@@ -61,7 +61,7 @@ internal sealed class MySqlSession : SqlSession
             SslMode = settings.Encryption switch
             {
                 // When it is verified, the callback decides.
-                Encryption.Verified or Encryption.Required => MySqlSslMode.Required,
+                Encryption.Verified or Encryption.Authority or Encryption.Required => MySqlSslMode.Required,
                 _ => MySqlSslMode.Preferred,
             },
             TlsCipherSuites = Ciphers,
@@ -181,13 +181,20 @@ internal sealed class MySqlSession : SqlSession
         return rows is [[{ } count]] ? long.Parse(count, System.Globalization.CultureInfo.InvariantCulture) : null;
     }
 
-    public override ServerError? Explain(Exception error)
+    public override ServerError? Explain(Exception error) => Read(error);
+
+    internal static ServerError? Read(Exception error)
     {
-        if (error is not MySqlException { SqlState: not null } e) return null;
+        // MariaDB on Windows offers the account of Windows after it refuses the password, and the driver only tells the second part.
+        if (error is MySqlException { SqlState: null } offered && offered.Message.Contains("'auth_gssapi_client'", StringComparison.Ordinal)) return new(offered.Message, ErrorKind.WrongLogin, "");
+        // The driver does not always say the state when the server refuses the user.
+        if (error is not MySqlException e || (e.SqlState == null && e.ErrorCode is not (MySqlErrorCode.AccessDenied or MySqlErrorCode.UnknownDatabase))) return null;
         var kind = e.ErrorCode switch
         {
             MySqlErrorCode.BadFieldError => ErrorKind.MissingColumn,
             MySqlErrorCode.NoSuchTable or MySqlErrorCode.UnknownTable => ErrorKind.MissingTable,
+            MySqlErrorCode.AccessDenied => ErrorKind.WrongLogin,
+            MySqlErrorCode.UnknownDatabase => ErrorKind.MissingDatabase,
             MySqlErrorCode.ParseError => ErrorKind.Syntax,
             MySqlErrorCode.TableAccessDenied or MySqlErrorCode.ColumnAccessDenied or MySqlErrorCode.DatabaseAccessDenied => ErrorKind.Denied,
             MySqlErrorCode.DuplicateKeyEntry => ErrorKind.Duplicate,
@@ -196,9 +203,10 @@ internal sealed class MySqlSession : SqlSession
         var name = ServerError.Quoted(e.Message, '\'', '\'');
         var line = 0;
         if (kind == ErrorKind.Syntax && e.Message.LastIndexOf("at line ", StringComparison.Ordinal) is > 0 and var at) _ = int.TryParse(e.Message.AsSpan(at + 8), out line);
+        var near = kind == ErrorKind.Syntax ? name : "";
         // It gives the text that follows, that can be long, and its first word is what it did not expect.
         if (kind == ErrorKind.Syntax) name = name.TrimStart().Split([' ', '\n', '\r', '(', ')', ',', ';'], 2)[0];
-        return new(e.Message, kind, name) { Code = $"{(int)e.ErrorCode} ({e.SqlState})", Line = line };
+        return new(e.Message, kind, name) { Code = $"{(int)e.ErrorCode} ({e.SqlState})", Line = line, Near = near };
     }
 
     public override async Task<TableInfo> DescribeAsync(string schema, string table, CancellationToken cancel = default)

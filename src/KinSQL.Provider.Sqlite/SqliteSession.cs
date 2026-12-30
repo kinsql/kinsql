@@ -102,7 +102,9 @@ internal sealed class SqliteSession : SqlSession
         return rows is [[{ } count]] ? long.Parse(count, System.Globalization.CultureInfo.InvariantCulture) : null;
     }
 
-    public override ServerError? Explain(Exception error)
+    public override ServerError? Explain(Exception error) => Read(error);
+
+    internal static ServerError? Read(Exception error)
     {
         if (error is not SqliteException e) return null;
         var start = e.Message.IndexOf('\'');

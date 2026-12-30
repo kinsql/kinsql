@@ -49,7 +49,7 @@ internal sealed class PostgreSqlSession : SqlSession
             SslMode = settings.Encryption switch
             {
                 // When it is verified, the callback decides.
-                Encryption.Verified or Encryption.Required => SslMode.Require,
+                Encryption.Verified or Encryption.Authority or Encryption.Required => SslMode.Require,
                 _ => SslMode.Prefer,
             },
             SslCertificate = Path(settings.CertificateFile),
@@ -64,9 +64,9 @@ internal sealed class PostgreSqlSession : SqlSession
             IncludeErrorDetail = false,
         }.ConnectionString);
         builder.EnableTransportSecurity();
-        if (settings.Encryption == Encryption.Verified)
+        if (settings.Encryption is Encryption.Verified or Encryption.Authority)
             builder.UseSslClientAuthenticationOptionsCallback(options => options.RemoteCertificateValidationCallback =
-                (_, certificate, chain, errors) => CertificateCheck.IsTrusted(certificate, chain, errors, settings.ExpectedName, settings.AuthorityFile));
+                (_, certificate, chain, errors) => CertificateCheck.IsTrusted(certificate, chain, errors, settings.Encryption == Encryption.Verified ? settings.ExpectedName : null, settings.AuthorityFile));
         _source = builder.Build();
     }
 
@@ -181,13 +181,17 @@ internal sealed class PostgreSqlSession : SqlSession
         return rows is [[{ } count]] ? long.Parse(count, System.Globalization.CultureInfo.InvariantCulture) : null;
     }
 
-    public override ServerError? Explain(Exception error)
+    public override ServerError? Explain(Exception error) => Read(error);
+
+    internal static ServerError? Read(Exception error)
     {
         if (error is not PostgresException e) return null;
         var kind = e.SqlState switch
         {
             PostgresErrorCodes.UndefinedColumn => ErrorKind.MissingColumn,
             PostgresErrorCodes.UndefinedTable => ErrorKind.MissingTable,
+            PostgresErrorCodes.InvalidPassword or PostgresErrorCodes.InvalidAuthorizationSpecification => ErrorKind.WrongLogin,
+            PostgresErrorCodes.InvalidCatalogName => ErrorKind.MissingDatabase,
             PostgresErrorCodes.SyntaxError => ErrorKind.Syntax,
             PostgresErrorCodes.InsufficientPrivilege => ErrorKind.Denied,
             PostgresErrorCodes.UniqueViolation => ErrorKind.Duplicate,
