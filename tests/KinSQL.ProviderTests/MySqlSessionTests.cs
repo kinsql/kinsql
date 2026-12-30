@@ -28,7 +28,7 @@ public class MySqlSessionTests : IAsyncLifetime
             TlsCipherSuites = MySqlSession.Ciphers,
         }.ConnectionString);
         await _admin.OpenAsync(Timeout);
-        await Admin($"CREATE DATABASE {_database}; USE {_database}; CREATE TABLE t (id INT PRIMARY KEY, n INT); INSERT INTO t VALUES (1, 0)");
+        await Admin($"CREATE DATABASE {_database} CHARACTER SET utf8mb4; USE {_database}; CREATE TABLE t (id INT PRIMARY KEY, n INT); INSERT INTO t VALUES (1, 0)");
     }
 
     public async ValueTask DisposeAsync()

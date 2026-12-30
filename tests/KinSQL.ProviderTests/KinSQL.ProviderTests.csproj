@@ -3,7 +3,6 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <PublishAot Condition="'$(Aot)' == 'true'">true</PublishAot>
-    <BaseIntermediateOutputPath Condition="'$(Aot)' == 'true'">obj/aot/</BaseIntermediateOutputPath>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" Condition="'$(Aot)' != 'true'" />
