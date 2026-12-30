@@ -1,4 +1,6 @@
 using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
+using KinSQL.Core.Queries;
 using KinSQL.Core.Structure;
 using Xunit;
 
@@ -59,6 +61,46 @@ public abstract partial class ProviderTests
         Assert.Equal([Table("orders")], view.DependsOn);
         Assert.Equal(["id", "state"], view.Columns.Select(column => column.Name));
         await StillWorks(session);
+    }
+
+    [Fact]
+    public async Task FiltersTheRowsOfATable()
+    {
+        await Admin($"CREATE TABLE things (id INT PRIMARY KEY, name VARCHAR(40), price DECIMAL(10,2), made {(Provider.Id == "postgresql" ? "timestamp" : "datetime")})");
+        await Admin("INSERT INTO things VALUES (1, '100% cotton', 9.5, '2026-01-01 10:00:00'), (2, '100 grams', 20, '2026-02-01 10:00:00'), (3, 'a_b', 30.25, '2026-03-01 10:00:00'), (4, 'AXB', NULL, NULL), (5, 'it''s \"new\"', -1, '2026-03-01 10:00:00')");
+        await using var session = await Open();
+        var table = await session.InspectAsync(Table("things"), Timeout);
+
+        await Finds("1", new RowFilter("id", FilterKind.Equal, "1"));
+        await Finds("2,3,4,5", new RowFilter("id", FilterKind.NotEqual, "1"));
+        await Finds("2,3", new RowFilter("price", FilterKind.Greater, "9.5"));
+        await Finds("1,2,3", new RowFilter("price", FilterKind.GreaterOrEqual, "9.5"));
+        await Finds("1,5", new RowFilter("price", FilterKind.Less, "20"));
+        await Finds("1,2,5", new RowFilter("price", FilterKind.LessOrEqual, "20"));
+        // What means something in LIKE is only text here, and capitals are the same.
+        await Finds("1", new RowFilter("name", FilterKind.Contains, "100%"));
+        await Finds("3", new RowFilter("name", FilterKind.StartsWith, "A_B"));
+        await Finds("1,2", new RowFilter("name", FilterKind.StartsWith, "100"));
+        await Finds("2", new RowFilter("id", FilterKind.StartsWith, "2"));
+        await Finds("1,3", new RowFilter("id", FilterKind.OneOf, "1, 3, 9"));
+        await Finds("4", new RowFilter("price", FilterKind.IsNull));
+        await Finds("1,2,3,5", new RowFilter("price", FilterKind.IsNotNull));
+        await Finds("5", new RowFilter("name", FilterKind.Equal, "it's \"new\""));
+        await Finds("3,5", new RowFilter("made", FilterKind.Equal, "2026-03-01 10:00:00"));
+        await Finds("3", new RowFilter("made", FilterKind.Greater, "2026-01-15"), new RowFilter("price", FilterKind.Greater, "25"));
+        await Finds("", new RowFilter("name", FilterKind.Equal, "x' OR '1'='1"));
+
+        var sorted = await Run(session, TableRows.Select(Provider.Dialect, Tables.NameOf(Schema, "things"), table.Columns, [new("made", FilterKind.IsNotNull)], new("made", true), ["id"], 2));
+        Assert.Equal(["3", "5"], sorted.Rows.Select(row => row[0]));
+        var second = await Run(session, TableRows.Select(Provider.Dialect, Tables.NameOf(Schema, "things"), table.Columns, [], null, ["id"], 2, 2));
+        Assert.Equal(["3", "4"], second.Rows.Select(row => row[0]));
+
+        async Task Finds(string ids, params RowFilter[] filters)
+        {
+            var (outcome, rows, _) = await Run(session, TableRows.Select(Provider.Dialect, Tables.NameOf(Schema, "things"), table.Columns, filters, null, ["id"], 100));
+            Assert.Equal(QueryOutcome.Complete, outcome);
+            Assert.Equal(ids, string.Join(',', rows.Select(row => row[0])));
+        }
     }
 
     [Fact]

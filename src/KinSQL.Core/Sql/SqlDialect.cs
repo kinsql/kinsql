@@ -46,6 +46,9 @@ public abstract class SqlDialect
     /// <summary>What follows the name of a table to insert a row with only default values.</summary>
     public virtual string DefaultRow => "DEFAULT VALUES";
 
+    /// <summary>Compares the text of a column without looking at the case. In the pattern, a backslash goes before a % or a _ that is only a letter.</summary>
+    public virtual string Like(string column, string pattern) => $"{column} LIKE {TextLiteral(pattern)}";
+
     public virtual bool ColumnsIgnoreCase => true;
 
     /// <summary>The name that the server understands.</summary>

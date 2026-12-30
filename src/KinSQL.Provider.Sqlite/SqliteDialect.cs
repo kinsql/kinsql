@@ -43,6 +43,8 @@ public sealed class SqliteDialect : SqlDialect
         "LAST_INSERT_ROWID", "PRINTF", "QUOTE", "RANDOM", "STRFTIME", "TIME", "TOTAL", "TYPEOF", "UNIXEPOCH",
     ];
 
+    public override string Like(string column, string pattern) => $@"{base.Like(column, pattern)} ESCAPE '\'";
+
     // The whole file is locked.
     public override string LockRows => "";
 

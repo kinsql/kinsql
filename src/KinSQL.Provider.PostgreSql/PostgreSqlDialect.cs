@@ -70,6 +70,9 @@ public sealed class PostgreSqlDialect : SqlDialect
         return words is ["copy", ..] && words.IndexOf("stdin") is > 0 and var at && words[at - 1] == "from" && !words.Contains("binary");
     }
 
+    // It only accepts texts.
+    public override string Like(string column, string pattern) => $"{column}::text ILIKE {TextLiteral(pattern)}";
+
     public override bool ColumnsIgnoreCase => false;
     public override string Resolve(string name, bool isQuoted) => isQuoted ? name : name.ToLowerInvariant();
 
