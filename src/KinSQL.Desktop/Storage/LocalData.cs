@@ -1,0 +1,227 @@
+using KinSQL.Core.Connections;
+using Microsoft.Data.Sqlite;
+
+namespace KinSQL.Desktop.Storage;
+
+public enum DatabaseEnvironment { Development, Staging, Production }
+
+/// <summary>A saved connection. The password is never here.</summary>
+public sealed record Profile
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+    public string Name { get; init; } = "";
+    public string Provider { get; init; } = "";
+    public string Host { get; init; } = "";
+    public int Port { get; init; }
+    public string User { get; init; } = "";
+    public string Database { get; init; } = "";
+    public Encryption Encryption { get; init; } = Encryption.Required;
+    public DatabaseEnvironment Environment { get; init; }
+}
+
+public sealed record Draft(string Id, string ConnectionId, string Schema, string Title, string Text, int Caret);
+
+public sealed record HistoryEntry(string ConnectionId, string Connection, string Schema, string Text, DateTimeOffset Started, TimeSpan Elapsed, long Rows, string Outcome);
+
+public sealed record SavedQuery(string Id, string Name, string ConnectionId, string Text);
+
+/// <summary>The local data was made by a later version, so it is not touched.</summary>
+public sealed class NewerDataException() : Exception("The local data was made by a later version of KinSQL.");
+
+/// <summary>
+/// What KinSQL remembers in this computer: connections, open tabs, saved queries and history. Its
+/// methods can be called from any thread.
+/// </summary>
+public sealed class LocalData : IDisposable
+{
+    private const int MaxHistory = 5000;
+    private const int MaxHistoryText = 100_000;
+
+    // Each one takes the data from its position to the next version. They are never changed.
+    private static readonly string[] Migrations =
+    [
+        """
+        CREATE TABLE connections (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL,
+            user TEXT NOT NULL, database TEXT NOT NULL, encryption TEXT NOT NULL, environment TEXT NOT NULL) STRICT;
+        CREATE TABLE tabs (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, schema TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL,
+            caret INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0) STRICT;
+        CREATE TABLE history (id INTEGER PRIMARY KEY, connection_id TEXT NOT NULL, connection TEXT NOT NULL, schema TEXT NOT NULL, text TEXT NOT NULL,
+            started INTEGER NOT NULL, milliseconds INTEGER NOT NULL, rows INTEGER NOT NULL, outcome TEXT NOT NULL) STRICT;
+        CREATE TABLE saved_queries (id TEXT PRIMARY KEY, name TEXT NOT NULL, connection_id TEXT NOT NULL, text TEXT NOT NULL) STRICT;
+        """,
+    ];
+
+    private readonly SqliteConnection _connection;
+    private readonly Lock _lock = new();
+    private readonly FileStream? _tabsLock;
+
+    /// <param name="folder">Only the user should be able to read it.</param>
+    public LocalData(string folder)
+    {
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(folder);
+        else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        _connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(folder, "kinsql.db"),
+            Pooling = false,
+            DefaultTimeout = 5,
+        }.ConnectionString);
+        try
+        {
+            _connection.Open();
+            Execute("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON; PRAGMA trusted_schema = OFF");
+            Migrate();
+            _tabsLock = TryLock(Path.Combine(folder, "tabs.lock"));
+        }
+        catch
+        {
+            _connection.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Another KinSQL that is open has the tabs, so this one does not restore nor save them.</summary>
+    public bool OwnsTabs => _tabsLock != null;
+
+    public static string DefaultFolder
+    {
+        get
+        {
+            if (Environment.GetEnvironmentVariable("KINSQL_DATA") is { Length: > 0 } chosen) return chosen;
+            // In Windows the installer uses the local folder, and deletes it when it is uninstalled.
+            var folder = OperatingSystem.IsWindows() ? Environment.SpecialFolder.ApplicationData : Environment.SpecialFolder.LocalApplicationData;
+            return Path.Combine(Environment.GetFolderPath(folder, Environment.SpecialFolderOption.Create), "KinSQL");
+        }
+    }
+
+    private static FileStream? TryLock(string path)
+    {
+        try
+        {
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private void Migrate()
+    {
+        using var transaction = _connection.BeginTransaction();
+        var version = (int)(long)Command("PRAGMA user_version").ExecuteScalar()!;
+        if (version > Migrations.Length) throw new NewerDataException();
+        for (; version < Migrations.Length; version++) Execute(Migrations[version]);
+        Execute($"PRAGMA user_version = {version}");
+        transaction.Commit();
+    }
+
+    public IReadOnlyList<Profile> Profiles() => Read("SELECT id, name, provider, host, port, user, database, encryption, environment FROM connections ORDER BY name COLLATE NOCASE", [],
+        r => new Profile
+        {
+            Id = r.GetString(0),
+            Name = r.GetString(1),
+            Provider = r.GetString(2),
+            Host = r.GetString(3),
+            Port = r.GetInt32(4),
+            User = r.GetString(5),
+            Database = r.GetString(6),
+            // What is not known is taken as the safest one.
+            Encryption = Enum.TryParse<Encryption>(r.GetString(7), out var encryption) ? encryption : Encryption.Verified,
+            Environment = Enum.TryParse<DatabaseEnvironment>(r.GetString(8), out var environment) ? environment : DatabaseEnvironment.Production,
+        });
+
+    public void Save(Profile profile) => Write("INSERT OR REPLACE INTO connections (id, name, provider, host, port, user, database, encryption, environment) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8)",
+        profile.Id, profile.Name, profile.Provider, profile.Host, profile.Port, profile.User, profile.Database, profile.Encryption.ToString(), profile.Environment.ToString());
+
+    public void DeleteProfile(string id) => Write("DELETE FROM connections WHERE id = @0", id);
+
+    public IReadOnlyList<Draft> Drafts() => !OwnsTabs ? [] : Read("SELECT id, connection_id, schema, title, text, caret FROM tabs ORDER BY position, rowid", [],
+        r => new Draft(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5)));
+
+    public void Save(Draft draft)
+    {
+        if (!OwnsTabs) return;
+        Write("""
+            INSERT INTO tabs (id, connection_id, schema, title, text, caret) VALUES (@0, @1, @2, @3, @4, @5)
+            ON CONFLICT (id) DO UPDATE SET connection_id = @1, schema = @2, title = @3, text = @4, caret = @5
+            """, draft.Id, draft.ConnectionId, draft.Schema, draft.Title, draft.Text, draft.Caret);
+    }
+
+    /// <summary>Keeps only these tabs, in this order.</summary>
+    public void KeepDrafts(IReadOnlyList<string> ids)
+    {
+        if (!OwnsTabs) return;
+        lock (_lock)
+        {
+            using var transaction = _connection.BeginTransaction();
+            Execute("UPDATE tabs SET position = -1");
+            for (var i = 0; i < ids.Count; i++) Command("UPDATE tabs SET position = @0 WHERE id = @1", i, ids[i]).ExecuteNonQuery();
+            Execute("DELETE FROM tabs WHERE position = -1");
+            transaction.Commit();
+        }
+    }
+
+    public void Add(HistoryEntry entry)
+    {
+        var text = entry.Text.Length > MaxHistoryText ? entry.Text[..MaxHistoryText] : entry.Text;
+        lock (_lock)
+        {
+            Command("INSERT INTO history (connection_id, connection, schema, text, started, milliseconds, rows, outcome) VALUES (@0, @1, @2, @3, @4, @5, @6, @7)",
+                entry.ConnectionId, entry.Connection, entry.Schema, text, entry.Started.ToUnixTimeMilliseconds(), (long)entry.Elapsed.TotalMilliseconds, entry.Rows, entry.Outcome).ExecuteNonQuery();
+            Command("DELETE FROM history WHERE id <= (SELECT max(id) FROM history) - @0", MaxHistory).ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>The latest first.</summary>
+    public IReadOnlyList<HistoryEntry> History(string search = "", int limit = 200) => Read(
+        "SELECT connection_id, connection, schema, text, started, milliseconds, rows, outcome FROM history WHERE instr(lower(text), lower(@0)) > 0 OR @0 = '' ORDER BY id DESC LIMIT @1", [search, limit],
+        r => new HistoryEntry(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(4)),
+            TimeSpan.FromMilliseconds(r.GetInt64(5)), r.GetInt64(6), r.GetString(7)));
+
+    public void ClearHistory() => Write("DELETE FROM history");
+
+    public IReadOnlyList<SavedQuery> SavedQueries() => Read("SELECT id, name, connection_id, text FROM saved_queries ORDER BY name COLLATE NOCASE", [],
+        r => new SavedQuery(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3)));
+
+    public void Save(SavedQuery query) => Write("INSERT OR REPLACE INTO saved_queries (id, name, connection_id, text) VALUES (@0, @1, @2, @3)", query.Id, query.Name, query.ConnectionId, query.Text);
+
+    public void DeleteSavedQuery(string id) => Write("DELETE FROM saved_queries WHERE id = @0", id);
+
+    private List<T> Read<T>(string sql, object[] parameters, Func<SqliteDataReader, T> read)
+    {
+        lock (_lock)
+        {
+            using var command = Command(sql, parameters);
+            using var reader = command.ExecuteReader();
+            var rows = new List<T>();
+            while (reader.Read()) rows.Add(read(reader));
+            return rows;
+        }
+    }
+
+    private void Write(string sql, params object[] parameters)
+    {
+        lock (_lock)
+        {
+            using var command = Command(sql, parameters);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private void Execute(string sql) => Command(sql).ExecuteNonQuery();
+
+    private SqliteCommand Command(string sql, params object[] parameters)
+    {
+        var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        for (var i = 0; i < parameters.Length; i++) command.Parameters.AddWithValue($"@{i}", parameters[i]);
+        return command;
+    }
+
+    public void Dispose()
+    {
+        lock (_lock) _connection.Dispose();
+        _tabsLock?.Dispose();
+    }
+}

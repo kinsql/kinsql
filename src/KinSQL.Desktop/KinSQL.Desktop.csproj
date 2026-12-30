@@ -12,9 +12,12 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <ProjectReference Include="../KinSQL.Core/KinSQL.Core.csproj" />
     <ProjectReference Include="../KinSQL.Provider.MySql/KinSQL.Provider.MySql.csproj" />
     <ProjectReference Include="../KinSQL.Provider.PostgreSql/KinSQL.Provider.PostgreSql.csproj" />
