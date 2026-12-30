@@ -23,6 +23,20 @@ public sealed class MySqlDialect : SqlDialect
         "select", "show", "describe", "desc", "explain", "with", "table", "values",
     };
 
+    public override IReadOnlyList<string> OwnKeywords { get; } =
+    [
+        "AUTO_INCREMENT", "BINARY", "CALL", "CHANGE", "CHARACTER", "CONVERT", "DATABASES", "DELAYED", "DIV", "DUPLICATE", "ENGINE", "FORCE",
+        "FULLTEXT", "IGNORE", "INTERVAL", "KEYS", "KILL", "LOCK", "MATCH", "MOD", "MODIFY", "OPTIMIZE", "OUTFILE", "PROCESSLIST", "RANK", "READ",
+        "REGEXP", "RLIKE", "SEPARATOR", "SPATIAL", "STATUS", "STRAIGHT_JOIN", "TABLES", "UNLOCK", "UNSIGNED", "USE", "VARIABLES", "WRITE", "XOR", "ZEROFILL",
+    ];
+
+    public override IReadOnlyList<string> OwnFunctions { get; } =
+    [
+        "CONCAT_WS", "CURDATE", "DATE", "DATEDIFF", "DATE_ADD", "DATE_FORMAT", "DATE_SUB", "FIND_IN_SET", "FROM_UNIXTIME", "GREATEST",
+        "GROUP_CONCAT", "HEX", "IFNULL", "INSTR", "JSON_EXTRACT", "JSON_UNQUOTE", "LAST_INSERT_ID", "LEAST", "LOCATE", "LPAD", "MD5", "NOW",
+        "RAND", "SHA2", "STR_TO_DATE", "SUBSTRING_INDEX", "TIMESTAMPDIFF", "UNHEX", "UNIX_TIMESTAMP", "UUID", "YEAR",
+    ];
+
     public override string Quote(string name) => $"`{name.Replace("`", "``")}`";
 
     /// <summary>

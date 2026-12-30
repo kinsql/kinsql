@@ -27,6 +27,15 @@ public sealed class SqliteDialect : SqlDialect
         "select", "with", "values", "explain", "pragma",
     };
 
+    public override IReadOnlyList<string> OwnKeywords { get; } =
+        ["ATTACH", "AUTOINCREMENT", "CONFLICT", "DETACH", "GLOB", "INDEXED", "ISNULL", "MATCH", "NOTNULL", "PLAN", "PRAGMA", "QUERY", "REGEXP", "REINDEX", "STRICT", "VACUUM", "VIRTUAL", "WITHOUT"];
+
+    public override IReadOnlyList<string> OwnFunctions { get; } =
+    [
+        "CHANGES", "DATE", "DATETIME", "GROUP_CONCAT", "HEX", "IFNULL", "IIF", "INSTR", "JSON", "JSON_EACH", "JSON_EXTRACT", "JULIANDAY",
+        "LAST_INSERT_ROWID", "PRINTF", "QUOTE", "RANDOM", "STRFTIME", "TIME", "TOTAL", "TYPEOF", "UNIXEPOCH",
+    ];
+
     public override string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
 
     protected override Refusal? RefuseToRead(IReadOnlyList<string> words)

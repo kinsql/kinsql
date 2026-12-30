@@ -68,10 +68,12 @@ internal sealed class PostgreSqlSession : SqlSession
         if (postgres.PostgreSqlVersion.Major < OldestVersion) throw new UnsafeServerException(isTooOld: true);
         await ExecuteAsync(connection, Setup, cancel);
         ServerVersion = $"PostgreSQL {connection.ServerVersion}";
-        await using (var command = CreateCommand(connection, "SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid = pg_catalog.pg_backend_pid()"))
+        await using (var command = CreateCommand(connection, "SELECT current_schema(), (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid = pg_catalog.pg_backend_pid())"))
         {
             await using var reader = await command.ExecuteReaderAsync(cancel);
-            IsEncrypted = await reader.ReadAsync(cancel) && reader.GetString(0) == "t";
+            await reader.ReadAsync(cancel);
+            DefaultSchema = await reader.IsDBNullAsync(0, cancel) ? "" : reader.GetString(0);
+            IsEncrypted = !await reader.IsDBNullAsync(1, cancel) && reader.GetString(1) == "t";
         }
         await ExecuteAsync(connection, BeginReadOnly, cancel);
         try

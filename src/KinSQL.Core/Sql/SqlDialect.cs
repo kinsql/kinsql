@@ -25,7 +25,27 @@ public abstract class SqlDialect
     /// <summary>Words that start a statement that only reads.</summary>
     protected abstract IReadOnlySet<string> Reads { get; }
 
+    /// <summary>Words and functions that only this database has.</summary>
+    public virtual IReadOnlyList<string> OwnKeywords => [];
+    public virtual IReadOnlyList<string> OwnFunctions => [];
+
     public abstract string Quote(string name);
+
+    /// <summary>The name as it has to be written: with quotes only if it needs them.</summary>
+    public string Write(string name) =>
+        name.Length > 0 && (char.IsAsciiLetterLower(name[0]) || name[0] == '_') && !name.AsSpan().ContainsAnyExcept(PlainCharacters) && !IsKeyword(name)
+            ? name : Quote(name);
+
+    // Upper case letters are not here because PostgreSQL would change them.
+    private static readonly System.Buffers.SearchValues<char> PlainCharacters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789_");
+
+    private HashSet<string>? _keywords;
+
+    public bool IsKeyword(ReadOnlySpan<char> word)
+    {
+        _keywords ??= new HashSet<string>([.. SqlWords.Keywords, .. OwnKeywords], StringComparer.OrdinalIgnoreCase);
+        return _keywords.GetAlternateLookup<ReadOnlySpan<char>>().Contains(word);
+    }
 
     /// <summary>
     /// Decides whether a text may be sent in a read-only transaction. The server refuses changes to

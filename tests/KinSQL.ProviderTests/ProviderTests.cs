@@ -120,6 +120,7 @@ public abstract class ProviderTests : IAsyncLifetime
         await Admin("CREATE TABLE \"an odd 'name\" (a INT NOT NULL, b VARCHAR(20) DEFAULT 'x', c INT NOT NULL, d INT, PRIMARY KEY (c, a), UNIQUE (d))".Replace('"', Provider.Dialect.Quote("a")[0]));
         await Admin("CREATE VIEW seen AS SELECT * FROM t");
         await using var session = await Open();
+        Assert.Equal(Schema, session.DefaultSchema);
         Assert.Contains(Schema, await session.ListSchemasAsync(Timeout));
         Assert.Equal(
             [new(Schema, "an odd 'name", ObjectKind.Table), new(Schema, "seen", ObjectKind.View), new(Schema, "t", ObjectKind.Table)],

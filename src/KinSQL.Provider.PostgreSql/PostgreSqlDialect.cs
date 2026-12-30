@@ -34,6 +34,19 @@ public sealed class PostgreSqlDialect : SqlDialect
         "select", "with", "values", "table", "show", "explain",
     };
 
+    public override IReadOnlyList<string> OwnKeywords { get; } =
+    [
+        "ARRAY", "BOTH", "CONCURRENTLY", "COPY", "DO", "EXTENSION", "FETCH", "FILTER", "FREEZE", "ILIKE", "INITIALLY", "LATERAL", "LEADING",
+        "MATERIALIZED", "NOTNULL", "ONLY", "PLACING", "REFRESH", "SEQUENCE", "SIMILAR", "SOME", "TABLESAMPLE", "TRAILING", "TYPE", "USER", "VACUUM", "VERBOSE",
+    ];
+
+    public override IReadOnlyList<string> OwnFunctions { get; } =
+    [
+        "AGE", "ARRAY_AGG", "ARRAY_LENGTH", "DATE_PART", "DATE_TRUNC", "EXTRACT", "FORMAT", "GENERATE_SERIES", "GREATEST", "JSONB_AGG",
+        "JSONB_BUILD_OBJECT", "JSON_AGG", "LEAST", "LPAD", "MD5", "NOW", "PG_SIZE_PRETTY", "PG_TOTAL_RELATION_SIZE", "POSITION", "RANDOM",
+        "REGEXP_REPLACE", "SPLIT_PART", "STRING_AGG", "TO_CHAR", "TO_DATE", "TO_NUMBER", "TO_TIMESTAMP", "UNNEST",
+    ];
+
     public override string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
 
     protected override Refusal? RefuseToRead(IReadOnlyList<string> words)

@@ -22,6 +22,8 @@ public abstract class SqlSession(SqlDialect dialect) : IAsyncDisposable
     public SqlDialect Dialect { get; } = dialect;
     public string ServerVersion { get; protected set; } = "";
     public bool IsEncrypted { get; protected set; }
+    /// <summary>Where a table is looked for if its schema is not written. It can be empty.</summary>
+    public string DefaultSchema { get; protected set; } = "";
 
     protected abstract DbConnection CreateConnection();
 

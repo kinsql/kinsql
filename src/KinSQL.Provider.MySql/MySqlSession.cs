@@ -83,6 +83,7 @@ internal sealed class MySqlSession : SqlSession
             await using var reader = await command.ExecuteReaderAsync(cancel);
             IsEncrypted = await reader.ReadAsync(cancel) && reader.GetString(1).Length > 0;
         }
+        DefaultSchema = connection.Database;
         await CheckProtectionAsync(connection, cancel);
     }
 

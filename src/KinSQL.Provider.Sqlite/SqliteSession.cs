@@ -19,6 +19,7 @@ internal sealed class SqliteSession : SqlSession
             Pooling = false,
             DefaultTimeout = 10,
         }.ConnectionString;
+        DefaultSchema = "main";
         ServerVersion = $"SQLite {sqlite3_libversion().utf8_to_string()}";
     }
 
