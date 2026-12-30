@@ -1,5 +1,6 @@
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
+using KinSQL.Core.Structure;
 using KinSQL.Core.Transfer;
 using KinSQL.Provider.MySql;
 using MySqlConnector;
@@ -307,5 +308,23 @@ public class MySqlTests : ServerTests
         var number = string.Join(" + ", Enumerable.Range(0, 8).Select(i => $"t{i}.d * {(long)Math.Pow(10, i)}"));
         var tables = string.Join(", ", Enumerable.Range(0, 8).Select(i => $"({digits}) t{i}"));
         return $"SELECT {number} AS k, REPEAT(MD5(t0.d), 31) AS a FROM {tables} LIMIT {count}";
+    }
+
+    [Fact]
+    public async Task KeepsWhatAColumnHasWhenItChanges()
+    {
+        await Admin("CREATE TABLE kept (id INT PRIMARY KEY, a VARCHAR(20) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT 'x' COMMENT 'old', b DATETIME(3) NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3), c INT GENERATED ALWAYS AS (id + 1) STORED)");
+        await using var session = await OpenToWrite();
+        var item = new SchemaObject(Schema, "kept", ObjectKind.Table);
+        var before = (await session.InspectAsync(item, Timeout)).Columns;
+        foreach (var column in before.Skip(1))
+            await session.ChangeAsync(Provider.Tables.ChangeColumn(Schema, "kept", column, new(column.Name, column.Type, column.IsNullable, column.Default ?? "", "new")), false, Timeout);
+        var after = (await session.InspectAsync(item, Timeout)).Columns;
+        string Without(string source) => source.Replace(" COMMENT 'old'", "").Replace(" COMMENT 'new'", "");
+        Assert.Equal(before.Select(column => Without(column.Source)), after.Select(column => Without(column.Source)));
+        Assert.Equal(["", "new", "new", "new"], after.Select(column => column.Comment));
+        // Another type cannot keep the letters of a text.
+        await session.ChangeAsync(Provider.Tables.ChangeColumn(Schema, "kept", after[1], new("a", "int", true)), false, Timeout);
+        Assert.StartsWith("int", (await session.InspectAsync(item, Timeout)).Columns[1].Type);
     }
 }

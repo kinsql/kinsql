@@ -90,8 +90,12 @@ public abstract class SqlDialect
 
     /// <summary>The name as it has to be written: with quotes only if it needs them.</summary>
     public string Write(string name) =>
-        name.Length > 0 && (char.IsAsciiLetterLower(name[0]) || name[0] == '_') && !name.AsSpan().ContainsAnyExcept(PlainCharacters) && !IsKeyword(name)
+        name.Length > 0 && (char.IsAsciiLetterLower(name[0]) || name[0] == '_') && !name.AsSpan().ContainsAnyExcept(PlainCharacters) && !IsKeyword(name) && !Reserved.Contains(name)
             ? name : Quote(name);
+
+    /// <summary>Words that a name can only have between quotes, besides the ones that are colored. In lower case.</summary>
+    protected virtual IReadOnlySet<string> Reserved => NothingReserved;
+    private static readonly HashSet<string> NothingReserved = [];
 
     // Upper case letters are not here because PostgreSQL would change them.
     private static readonly System.Buffers.SearchValues<char> PlainCharacters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789_");

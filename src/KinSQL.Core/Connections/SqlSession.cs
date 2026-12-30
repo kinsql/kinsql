@@ -3,6 +3,7 @@ using System.Data.Common;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Results;
 using KinSQL.Core.Sql;
+using KinSQL.Core.Structure;
 
 namespace KinSQL.Core.Connections;
 
@@ -66,6 +67,15 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
     public abstract Task<IReadOnlyList<SchemaObject>> ListObjectsAsync(string schema, CancellationToken cancel = default);
 
     public abstract Task<TableInfo> DescribeAsync(string schema, string table, CancellationToken cancel = default);
+
+    /// <summary>Everything that a table or a view has.</summary>
+    public abstract Task<TableDetails> InspectAsync(SchemaObject item, CancellationToken cancel = default);
+
+    /// <summary>The SQL that makes it again.</summary>
+    public abstract Task<IReadOnlyList<DefinitionPart>> DefineAsync(SchemaObject item, CancellationToken cancel = default);
+
+    /// <summary>Who can use it. It is empty if the database has no users, or if this one cannot see it.</summary>
+    public virtual Task<IReadOnlyList<Grant>> ListGrantsAsync(SchemaObject item, CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<Grant>>([]);
 
     /// <summary>How many rows a table has, as the server guesses it without counting them. It is null if it does not know.</summary>
     public abstract Task<long?> EstimateRowsAsync(string schema, string table, CancellationToken cancel = default);
@@ -288,6 +298,19 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         {
             // What is left in it is not known, so the next query uses another one.
             await CloseAsync(connection);
+        }
+    }
+
+    /// <summary>For what not every account can see. Without it, the rest is still useful.</summary>
+    protected async Task<List<string?[]>> ListIfAllowedAsync(string sql, string[] parameters, CancellationToken cancel)
+    {
+        try
+        {
+            return await ListAsync(sql, parameters, cancel);
+        }
+        catch (DbException) when (!IsLost)
+        {
+            return [];
         }
     }
 

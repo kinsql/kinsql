@@ -1,5 +1,6 @@
 using KinSQL.Core.Connections;
 using KinSQL.Core.Sql;
+using KinSQL.Core.Structure;
 
 namespace KinSQL.Provider.MySql;
 
@@ -9,6 +10,7 @@ public sealed class MySqlProvider : DatabaseProvider
     public override string Name => "MySQL / MariaDB";
     public override int DefaultPort => 3306;
     public override SqlDialect Dialect => MySqlDialect.Instance;
+    public override TableWriter Tables { get; } = new MySqlTableWriter();
 
     public override Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default) =>
         MySqlSession.OpenAsync(settings, cancel);

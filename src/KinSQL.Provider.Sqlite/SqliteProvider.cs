@@ -1,5 +1,6 @@
 using KinSQL.Core.Connections;
 using KinSQL.Core.Sql;
+using KinSQL.Core.Structure;
 
 namespace KinSQL.Provider.Sqlite;
 
@@ -9,6 +10,7 @@ public sealed class SqliteProvider : DatabaseProvider
     public override string Name => "SQLite";
     public override int DefaultPort => 0;
     public override SqlDialect Dialect => SqliteDialect.Instance;
+    public override TableWriter Tables { get; } = new SqliteTableWriter();
 
     public override Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default) =>
         SqliteSession.OpenAsync(settings, cancel);

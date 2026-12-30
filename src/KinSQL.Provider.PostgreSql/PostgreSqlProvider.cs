@@ -1,5 +1,6 @@
 using KinSQL.Core.Connections;
 using KinSQL.Core.Sql;
+using KinSQL.Core.Structure;
 
 namespace KinSQL.Provider.PostgreSql;
 
@@ -9,6 +10,7 @@ public sealed class PostgreSqlProvider : DatabaseProvider
     public override string Name => "PostgreSQL";
     public override int DefaultPort => 5432;
     public override SqlDialect Dialect => PostgreSqlDialect.Instance;
+    public override TableWriter Tables { get; } = new PostgreSqlTableWriter();
 
     public override Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default) =>
         PostgreSqlSession.OpenAsync(settings, cancel);

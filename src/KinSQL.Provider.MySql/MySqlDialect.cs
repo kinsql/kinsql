@@ -30,6 +30,21 @@ public sealed class MySqlDialect : SqlDialect
         "REGEXP", "RLIKE", "SEPARATOR", "SPATIAL", "STATUS", "STRAIGHT_JOIN", "TABLES", "UNLOCK", "UNSIGNED", "USE", "VARIABLES", "WRITE", "XOR", "ZEROFILL",
     ];
 
+    protected override IReadOnlySet<string> Reserved { get; } = new HashSet<string>((
+        "accessible asensitive before bigint blob both cascade char character collate column condition constraint continue convert cube cume_dist current_date " +
+        "current_role current_time current_timestamp current_user cursor database databases day_hour day_microsecond day_minute day_second dec decimal declare " +
+        "default delayed dense_rank describe deterministic distinctrow do_domain_ids double dual each elseif empty enclosed escaped exit false fetch " +
+        "first_value float float4 float8 foreign fulltext function generated get grant grouping groups high_priority hour_microsecond hour_minute hour_second " +
+        "if ignore ignore_domain_ids infile inout insensitive int int1 int2 int3 int4 int8 integer io_after_gtids io_before_gtids iterate json_table key keys " +
+        "lag last_value lateral lead leading leave linear lines load localtime localtimestamp lock long longblob longtext loop low_priority master_bind " +
+        "master_ssl_verify_server_cert maxvalue mediumblob mediumint mediumtext middleint minute_microsecond minute_second mod modifies no_write_to_binlog " +
+        "nth_value ntile numeric of offset optimize optimizer_costs option optionally out outer outfile over page_checksum parse_vcol_expr partition " +
+        "percent_rank position precision procedure purge range rank read read_write reads real recursive ref_system_id regexp release rename repeat replace " +
+        "require resignal restrict return returning revoke rlike row row_number rows schema schemas second_microsecond sensitive separator show signal smallint " +
+        "spatial specific sql sql_big_result sql_calc_found_rows sql_small_result sqlexception sqlstate sqlwarning ssl starting stats_auto_recalc " +
+        "stats_persistent stats_sample_pages stored straight_join system terminated tinyblob tinyint tinytext to trailing trigger true undo unlock unsigned " +
+        "usage use utc_date utc_time utc_timestamp varbinary varchar varcharacter varying virtual while window write xor year_month zerofill").Split(' '));
+
     public override IReadOnlyList<string> OwnFunctions { get; } =
     [
         "CONCAT_WS", "CURDATE", "DATE", "DATEDIFF", "DATE_ADD", "DATE_FORMAT", "DATE_SUB", "FIND_IN_SET", "FROM_UNIXTIME", "GREATEST",

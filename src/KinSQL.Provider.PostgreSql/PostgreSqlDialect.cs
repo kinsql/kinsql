@@ -40,6 +40,13 @@ public sealed class PostgreSqlDialect : SqlDialect
         "MATERIALIZED", "NOTNULL", "ONLY", "PLACING", "REFRESH", "SEQUENCE", "SIMILAR", "SOME", "TABLESAMPLE", "TRAILING", "TYPE", "USER", "VACUUM", "VERBOSE",
     ];
 
+    protected override IReadOnlySet<string> Reserved { get; } = new HashSet<string>((
+        "analyse analyze any array asymmetric authorization binary both cast collate collation column concurrently constraint cross current_catalog " +
+        "current_date current_role current_schema current_time current_timestamp current_user default deferrable do end except false fetch for foreign freeze " +
+        "from full grant ilike initially inner intersect into isnull lateral leading localtime localtimestamp natural notnull offset only overlaps placing " +
+        "primary references returning right session_user similar some symmetric system_user table tablesample then to trailing true unique user using variadic " +
+        "verbose when window").Split(' '));
+
     public override IReadOnlyList<string> OwnFunctions { get; } =
     [
         "AGE", "ARRAY_AGG", "ARRAY_LENGTH", "DATE_PART", "DATE_TRUNC", "EXTRACT", "FORMAT", "GENERATE_SERIES", "GREATEST", "JSONB_AGG",

@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace KinSQL.Provider.PostgreSql;
 
-internal sealed class PostgreSqlSession : SqlSession
+internal sealed partial class PostgreSqlSession : SqlSession
 {
     private const int OldestVersion = 12;
 

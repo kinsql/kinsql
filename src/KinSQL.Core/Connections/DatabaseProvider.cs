@@ -1,4 +1,5 @@
 using KinSQL.Core.Sql;
+using KinSQL.Core.Structure;
 
 namespace KinSQL.Core.Connections;
 
@@ -11,6 +12,9 @@ public abstract class DatabaseProvider
     /// <summary>Zero if the database is a file.</summary>
     public abstract int DefaultPort { get; }
     public abstract SqlDialect Dialect { get; }
+
+    /// <summary>Writes the SQL that changes tables.</summary>
+    public abstract TableWriter Tables { get; }
 
     public bool IsFile => DefaultPort == 0;
 

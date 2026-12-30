@@ -6,7 +6,7 @@ using MySqlConnector;
 
 namespace KinSQL.Provider.MySql;
 
-internal sealed class MySqlSession : SqlSession
+internal sealed partial class MySqlSession : SqlSession
 {
     // lock_wait_timeout: a query that waits for a change of structure makes all
     // the later ones wait too, and by default for a day or a year.

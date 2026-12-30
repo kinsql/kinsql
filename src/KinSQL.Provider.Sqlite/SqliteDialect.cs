@@ -30,6 +30,13 @@ public sealed class SqliteDialect : SqlDialect
     public override IReadOnlyList<string> OwnKeywords { get; } =
         ["ATTACH", "AUTOINCREMENT", "CONFLICT", "DETACH", "GLOB", "INDEXED", "ISNULL", "MATCH", "NOTNULL", "PLAN", "PRAGMA", "QUERY", "REGEXP", "REINDEX", "STRICT", "VACUUM", "VIRTUAL", "WITHOUT"];
 
+    protected override IReadOnlySet<string> Reserved { get; } = new HashSet<string>((
+        "abort action after always analyze attach autoincrement before cascade cast collate column conflict constraint current_date current_time " +
+        "current_timestamp database deferrable deferred detach do each end escape exclusive explain fail foreign generated glob if ignore immediate indexed " +
+        "initially instead isnull key match materialized natural no nothing notnull null of offset others over partition plan pragma preceding primary query " +
+        "raise range recursive references regexp reindex release rename replace restrict returning row rows savepoint temp temporary ties to transaction " +
+        "trigger unbounded unique using vacuum virtual within without").Split(' '));
+
     public override IReadOnlyList<string> OwnFunctions { get; } =
     [
         "CHANGES", "DATE", "DATETIME", "GROUP_CONCAT", "HEX", "IFNULL", "IIF", "INSTR", "JSON", "JSON_EACH", "JSON_EXTRACT", "JULIANDAY",

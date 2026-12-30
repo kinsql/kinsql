@@ -5,7 +5,7 @@ using static SQLitePCL.raw;
 
 namespace KinSQL.Provider.Sqlite;
 
-internal sealed class SqliteSession : SqlSession
+internal sealed partial class SqliteSession : SqlSession
 {
     private readonly string _connectionString;
 
