@@ -8,12 +8,16 @@ Only what has been tested is here. "Not tested" does not mean that it fails.
 |---|---|---|---|
 | MariaDB | 10.0 | 10.6, 11.8 | Tested reading and writing |
 | MySQL | 5.7 | 5.7, 8.4 | Tested reading and writing |
-| PostgreSQL | 12 | 18.1 in Windows. Others, see the last run of the `servers` workflow | Tested reading and writing |
+| PostgreSQL | 12 | 12, 18 | Tested reading and writing |
 | SQLite | 3 | The one included with KinSQL | Tested reading and writing |
 | SQL Server | | | After 0.1. Its driver is not fully compatible with Native AOT |
 
-Copies use the programs of each database. Tested with `pg_dump` 18.1 and `mariadb-dump` 11.8.10 in Windows. For the ones of the
-other versions, see the last run of the `servers` workflow. Not tested: copies through an SSH tunnel.
+Copies use the programs of each database. Tested with `pg_dump` 12 and 18, `mysqldump` 5.7 and 8.4, and `mariadb-dump` 10.6 and
+11.8, each one with the server of its version, and with `mysqldump` through an SSH tunnel.
+
+Some servers accept orders that they do not follow, so KinSQL does not offer them: descending indexes before MySQL 8.0 and MariaDB
+10.8, and `CHECK` before MySQL 8.0.16 and MariaDB 10.2. MySQL before 8.0.18 explains a query, but does not measure it, and MySQL 5.7
+has no roles.
 
 ## Systems
 
