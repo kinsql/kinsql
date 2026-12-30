@@ -7,7 +7,9 @@ namespace KinSQL.Desktop.Editor;
 public enum SuggestionKind { Column, Table, View, Schema, Alias, Function, Keyword }
 
 /// <param name="Text">What is written if it is chosen.</param>
-public sealed record Suggestion(SuggestionKind Kind, string Name, string Text, string Detail = "");
+/// <param name="Owner">The table of a column.</param>
+/// <param name="Comment">What whoever made it wrote about it.</param>
+public sealed record Suggestion(SuggestionKind Kind, string Name, string Text, string Detail = "", string Owner = "", string Comment = "");
 
 /// <summary>What can be written where the caret is.</summary>
 internal static class Suggestions
@@ -90,7 +92,7 @@ internal static class Suggestions
         var known = objects.FirstOrDefault(o => o.Name == table.Name) ?? objects.FirstOrDefault(o => Same(o.Name, table.Name));
         if (known == null) return;
         var info = await catalog.TableAsync(schema, known.Name);
-        items.AddRange(info.Columns.Select(column => new Suggestion(SuggestionKind.Column, column.Name, dialect.Write(column.Name), column.Type)));
+        items.AddRange(info.Columns.Select(column => new Suggestion(SuggestionKind.Column, column.Name, dialect.Write(column.Name), column.Type, known.Name, column.Comment)));
     }
 
     private static async Task AddObjectsAsync(List<Suggestion> items, Catalog catalog, string schema, SqlDialect dialect)

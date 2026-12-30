@@ -63,7 +63,7 @@ internal sealed class Person : IDialogs
     public string? File { get; set; }
     public Func<TableInfo, CsvChoice?>? Csv { get; set; }
 
-    public Task<ExportChoice?> AskExportAsync(string name, string table) => Task.FromResult(Export == null ? null : Export with { Table = table });
+    public Task<ExportChoice?> AskExportAsync(ExportRequest request) => Task.FromResult(Export == null ? null : Export with { Table = request.Table });
 
     public Task<ImportPolicy?> AskPolicyAsync(string question, bool canUndo, bool isDanger)
     {
@@ -71,10 +71,10 @@ internal sealed class Person : IDialogs
         return Task.FromResult(Policy);
     }
 
-    public Task<CsvChoice?> AskCsvAsync(string question, string path, TableInfo table, bool isDanger)
+    public Task<CsvChoice?> AskCsvAsync(CsvRequest request)
     {
-        Questions.Add(question);
-        return Task.FromResult(Csv?.Invoke(table));
+        Questions.Add(request.Target);
+        return Task.FromResult(Csv?.Invoke(request.Table));
     }
 
     public Task<string?> PickFileAsync(string title, params IReadOnlyList<string> extensions) => Task.FromResult(File);

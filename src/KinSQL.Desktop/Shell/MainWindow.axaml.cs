@@ -252,6 +252,13 @@ public sealed partial class MainWindow : Window, IDialogs
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
+        // What had the keyboard can have been hidden by a choice, and then nothing else would hear the key.
+        if (e is { Key: Key.Escape, KeyModifiers: KeyModifiers.None } && e.Source == this && Asking is { } waiting)
+        {
+            waiting.Close(false);
+            e.Handled = true;
+            return;
+        }
         // What is asked goes first.
         if (_dialogs.Count > 0 || Overlay.IsVisible || IsListening) return;
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
@@ -485,14 +492,18 @@ public sealed partial class MainWindow : Window, IDialogs
         return ShowAsync(new Dialog(title.Length > 0 ? title : action, content, action, width: 640) { Icon = IconKind.CodeXml, IsDanger = isDanger });
     }
 
-    public async Task<ExportChoice?> AskExportAsync(string name, string table)
+    public async Task<ExportChoice?> AskExportAsync(ExportRequest request)
     {
-        var form = new ExportForm(table);
-        if (!await ShowAsync(new Dialog(T.Export, form, T.ChooseFile, () => Task.FromResult(form.Problem())))) return null;
+        var form = new ExportForm(request);
+        var dialog = new Dialog(T.ExportResults, form, T.ChooseFile, () => Task.FromResult(form.Problem()), 600) { Icon = IconKind.Download, Subtitle = form.Subtitle, Extra = form.Actions };
+        form.Changed = () => dialog.Accept = form.Accept;
+        form.Changed();
+        if (!await ShowAsync(dialog)) return null;
+        form.Remember();
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = T.Export,
-            SuggestedFileName = $"{string.Join('_', name.Split(System.IO.Path.GetInvalidFileNameChars()))}.{form.Extension}",
+            SuggestedFileName = $"{string.Join('_', request.Name.Split(System.IO.Path.GetInvalidFileNameChars()))}.{form.Extension}",
             DefaultExtension = form.Extension,
             ShowOverwritePrompt = true,
         });
@@ -506,10 +517,13 @@ public sealed partial class MainWindow : Window, IDialogs
         return await ShowAsync(new Dialog(T.RunFile, content, T.Run, width: 520) { IsDanger = isDanger }) ? policy.Policy : null;
     }
 
-    public async Task<CsvChoice?> AskCsvAsync(string question, string path, TableInfo table, bool isDanger)
+    public async Task<CsvChoice?> AskCsvAsync(CsvRequest request)
     {
-        var form = new CsvForm(question, path, table);
-        return await ShowAsync(new Dialog(T.ImportCsv, form, T.Import, () => Task.FromResult(form.Problem()), 640) { IsDanger = isDanger }) ? form.ToChoice() : null;
+        using var form = new CsvForm(request);
+        var dialog = new Dialog(T.ImportCsvInto(request.Name), form, T.Continue, () => Task.FromResult(form.Next()), 780) { Icon = IconKind.Upload, Extra = [form.Back] };
+        form.Changed = () => (dialog.Accept, dialog.Subtitle, dialog.CanAccept, dialog.NeedsClick) = (form.Accept, form.Subtitle, form.CanAccept, form.IsLast && request.IsProduction);
+        form.Changed();
+        return await ShowAsync(dialog) ? form.ToChoice() : null;
     }
 
     public async Task<string?> PickFileAsync(string title, params IReadOnlyList<string> extensions)

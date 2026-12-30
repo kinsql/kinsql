@@ -8,6 +8,7 @@ using KinSQL.Core.Queries;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
+using KinSQL.Desktop.Transfer;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -288,6 +289,99 @@ public sealed class InterfaceTests : IDisposable
             return Task.CompletedTask;
         });
     }
+
+    [Fact]
+    public Task SuggestsWhatCanBeWritten() => InWindow(async window =>
+    {
+        var model = window.Model;
+        await model.ConnectAsync(model.Connections[0]);
+        model.Open(model.Connections[0], "", "SELECT p.total\nFROM pedidos AS p\nWHERE p.");
+        Dispatcher.UIThread.RunJobs();
+        var editor = window.Query.Editor;
+        editor.CaretOffset = editor.Document.TextLength;
+        editor.TextArea.Focus();
+        window.KeyTextInput("c");
+        await editor.SuggestAsync(asked: true);
+        await Until(() => editor.HasSuggestions);
+        Shoot(window, "d-suggestions");
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        Assert.Matches("WHERE p\\.c\\w+$", editor.Document.Text);
+    });
+
+    [Fact]
+    public Task ExportsWhatIsSeen() => InWindow(async window =>
+    {
+        var model = window.Model;
+        var tab = model.Open(model.Connections[0], "", Recent, "Pedidos recientes");
+        await tab.RunAllAsync();
+        var asking = model.ExportCommand.ExecuteAsync(null);
+        await Until(() => window.Asking != null);
+        var dialog = window.Asking!;
+        Dispatcher.UIThread.RunJobs();
+        var boxes = dialog.GetControl<ComboBox>().ToList();
+        (boxes[0].SelectedIndex, boxes[1].SelectedIndex, boxes[2].SelectedIndex) = (1, 1, 1);
+        Shoot(window, "d-export");
+        Assert.Contains("1048;Lucía Torres;Entregado;128,5;", dialog.GetControl<SelectableTextBlock>().Single(text => text.IsEffectivelyVisible && text.Text?.StartsWith("id;") == true).Text);
+        var formats = dialog.GetControl<ListBox>().First();
+        formats.SelectedIndex = 2;
+        Shoot(window, "d-export-excel");
+        formats.SelectedIndex = 3;
+        Shoot(window, "d-export-sql");
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await asking;
+
+        // Without asking the server again: a row that is added now is not in it.
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "comercio.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "INSERT INTO pedidos VALUES (2000, 'Otra', 'Enviado', 1, '2026-12-30 11:42')";
+            command.ExecuteNonQuery();
+        }
+        var path = Path.Combine(_folder, "seen.csv");
+        await tab.ExportLoadedAsync(tab.Results[0].Store!, new(path, ExportFormat.Csv, OnlyLoaded: true));
+        Assert.Equal(7, File.ReadAllLines(path).Length);
+        await tab.ExportAsync(Recent, new(path, ExportFormat.Csv));
+        Assert.Equal(8, File.ReadAllLines(path).Length);
+    });
+
+    [Fact]
+    public Task ImportsACsvStepByStep() => InWindow(async window =>
+    {
+        var model = window.Model;
+        var path = Path.Combine(_folder, "pedidos_tienda.csv");
+        File.WriteAllText(path, "num;id;cliente;total;creado_en\nT-00412;1;Lucía Torres;128,50;29/12/2026\nT-00413;2;Mateo Ruiz;76;31/11/2026\nT-00414;3;Sofía Martín;249,90;28/12/2026 16:05\n");
+        await model.AllowWritingAsync(model.Connections[0], true);
+        await model.ConnectAsync(model.Connections[0]);
+        var tab = model.Open(model.Connections[0]);
+        var importing = tab.ImportCsvAsync(path, "main", "pedidos");
+        await Until(() => window.Asking != null);
+        var dialog = window.Asking!;
+        await Until(() => Find(dialog, "AcceptButton").Content is "Revisar 2 filas");
+        Shoot(window, "d-csv-columns");
+        Click(Find(dialog, "AcceptButton"));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Importar 2 filas", Find(dialog, "AcceptButton").Content);
+        Shoot(window, "d-csv-review");
+        Click(Find(dialog, "StepBackButton"));
+        Click(Find(dialog, "StepBackButton"));
+        Dispatcher.UIThread.RunJobs();
+        Shoot(window, "d-csv-file");
+        for (var i = 0; i < 3; i++) Click(Find(dialog, "AcceptButton"));
+        await importing;
+        Assert.Contains("pedidos_tienda.rejected.csv", tab.Status);
+        Assert.Contains("\"31/11/2026\"", File.ReadAllText(Path.Combine(_folder, "pedidos_tienda.rejected.csv")));
+        await tab.RunAsync(0, "select id, total, creado_en, estado from pedidos where id < 10 order by id");
+        Assert.True(tab.Results[^1].Store!.TryRead(1, out var row));
+        var cells = row.Cells();
+        var values = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            cells.Next();
+            values.Add(cells.Text());
+        }
+        Assert.Equal(["3", "249.9", "2026-12-28 16:05", "Pendiente"], values);
+    });
 
     private Profile Shop => new() { Name = "Comercio de pruebas", Provider = "postgresql", Host = "127.0.0.1", Port = 5432, User = "kin_dev", Database = "comercio_pruebas", Encryption = Encryption.Verified };
 

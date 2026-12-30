@@ -32,14 +32,14 @@ public interface IDialogs
         Func<IReadOnlyDictionary<string, string>, bool, CancellationToken, Task<string?>> attempt);
 
     /// <summary>Asks for the format and the place of a file.</summary>
-    /// <param name="table">Where its rows could be inserted later, as it is written in SQL.</param>
-    Task<ExportChoice?> AskExportAsync(string name, string table);
+    Task<ExportChoice?> AskExportAsync(ExportRequest request);
 
     /// <summary>Asks what to do with an error.</summary>
     /// <param name="canUndo">If not, all or nothing is not possible.</param>
     Task<ImportPolicy?> AskPolicyAsync(string question, bool canUndo, bool isDanger);
 
-    Task<CsvChoice?> AskCsvAsync(string question, string path, TableInfo table, bool isDanger);
+    /// <summary>Asks how to read a CSV and where its values go.</summary>
+    Task<CsvChoice?> AskCsvAsync(CsvRequest request);
 
     /// <param name="extensions">Like *.csv.</param>
     Task<string?> PickFileAsync(string title, params IReadOnlyList<string> extensions);

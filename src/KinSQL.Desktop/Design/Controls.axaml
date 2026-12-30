@@ -227,6 +227,11 @@
   <Style Selector="ComboBoxItem"><Setter Property="FontSize" Value="12" /><Setter Property="MinHeight" Value="30" /></Style>
   <Style Selector="MenuItem"><Setter Property="FontSize" Value="12" /></Style>
 
+  <!-- What can be written where the caret is. -->
+  <Style Selector="Border.suggestions ListBox"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="4" /></Style>
+  <Style Selector="Border.suggestions ListBoxItem"><Setter Property="Padding" Value="9,0" /><Setter Property="MinHeight" Value="30" /><Setter Property="CornerRadius" Value="3" /><Setter Property="Background" Value="Transparent" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
+  <Style Selector="Border.suggestions ListBoxItem:selected"><Setter Property="Background" Value="{DynamicResource AccentSoft}" /></Style>
+
   <!-- A title that opens something. -->
   <Style Selector="Button.heading"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" /><Setter Property="Height" Value="29" /></Style>
   <Style Selector="Button.heading:pointerover TextBlock"><Setter Property="Foreground" Value="{DynamicResource AccentInk}" /></Style>

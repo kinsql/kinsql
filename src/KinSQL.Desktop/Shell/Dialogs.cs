@@ -100,6 +100,18 @@ internal sealed class Dialog : UserControl
         }
     }
 
+    /// <summary>What accepts it now is something to be careful with, so the key Enter is not enough.</summary>
+    public bool NeedsClick
+    {
+        get;
+        set
+        {
+            field = value;
+            _accept.Classes.Set("danger", value);
+            _accept.Classes.Set("primary", !value);
+        }
+    }
+
     /// <summary>Something to look at before going on.</summary>
     public bool IsWarning { init { if (value) Tone("warn"); } }
 
@@ -117,7 +129,8 @@ internal sealed class Dialog : UserControl
 
     /// <summary>What accepts it, when it depends on what is written in it.</summary>
     public string Accept { set => _accept.Content = value; }
-    public bool CanAccept { set => _accept.IsEnabled = value; }
+    public bool CanAccept { set => _accept.IsEnabled = _canAccept = value; }
+    private bool _canAccept = true;
 
     public Control Tabs { init => _tabs.Content = value; }
 
@@ -156,7 +169,7 @@ internal sealed class Dialog : UserControl
         base.OnKeyDown(e);
         if (e.Handled) return;
         if (e.Key == Key.Escape) Close(false);
-        else if (e.Key == Key.Enter && !IsDanger && _accept.IsVisible) _ = AcceptAsync();
+        else if (e.Key == Key.Enter && !IsDanger && !NeedsClick && _accept.IsVisible) _ = AcceptAsync();
         else return;
         e.Handled = true;
     }
@@ -173,7 +186,7 @@ internal sealed class Dialog : UserControl
         }
         finally
         {
-            _accept.IsEnabled = true;
+            _accept.IsEnabled = _canAccept;
         }
         _problemText.Text = problem;
         _problem.IsVisible = problem is { Length: > 0 };

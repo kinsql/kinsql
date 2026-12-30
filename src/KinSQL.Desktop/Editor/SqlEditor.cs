@@ -15,6 +15,8 @@ namespace KinSQL.Desktop.Editor;
 /// <summary>Edits SQL, with colors and suggestions.</summary>
 public sealed class SqlEditor : TextEditor
 {
+    private static readonly Localization.Texts T = Localization.Texts.Current;
+
     private SqlDocument? _sql;
     private CompletionWindow? _window;
     private int _asked;
@@ -153,13 +155,46 @@ public sealed class SqlEditor : TextEditor
     private void Show(List<Suggestion> items, int from, string written, bool asked)
     {
         _window?.Close();
-        var window = new CompletionWindow(TextArea) { StartOffset = from, EndOffset = CaretOffset, CloseAutomatically = true, MinWidth = 260, Width = 430 }.With("suggestions");
+        var window = new CompletionWindow(TextArea) { StartOffset = from, EndOffset = CaretOffset, CloseAutomatically = true, MinWidth = 260, Width = 430 };
         foreach (var item in items) window.CompletionList.CompletionData.Add(new Completion(item, written));
         if (written.Length > 0 || !asked) window.CompletionList.SelectItem(written);
         if (window.CompletionList.ListBox is { ItemCount: 0 }) return;
         window.Closed += (_, _) => { if (_window == window) _window = null; };
         _window = window;
+        if (window.CompletionList.ListBox is { } list)
+        {
+            // The usual one keeps room for a picture, and does not use the whole width.
+            list.ItemTemplate = Ui.Template<ICompletionData>(data => (Control)data.Content);
+            list.Background = Brushes.Transparent;
+        }
+        window.CompletionList.Background = Brushes.Transparent;
+        // What was written about it, and the keys.
+        var comment = Ui.Text("", "small ink2");
+        var foot = new Border
+        {
+            Padding = new(13, 8),
+            BorderThickness = new(0, 1, 0, 0),
+            Child = Ui.Column(6, comment, Ui.Row(8, Ui.Key("Tab"), Ui.Line(T.ToInsert, "small ink2"), Ui.Key("Esc"), Ui.Line(T.ToClose, "small ink2"))),
+        }.Paint(Border.BorderBrushProperty, "Line");
+        window.Child = null;
+        window.Child = new Border
+        {
+            CornerRadius = new(5),
+            BorderThickness = new(1),
+            ClipToBounds = true,
+            Child = new DockPanel { Children = { foot.Docked(Dock.Bottom), window.CompletionList } },
+        }.With("suggestions").Paint(Border.BackgroundProperty, "Surface").Paint(Border.BorderBrushProperty, "Line");
+        window.MaxHeight = 340;
+        window.CompletionList.MaxHeight = 246;
+        window.CompletionList.SelectionChanged += (_, _) => Describe();
+        Describe();
         window.Show();
+
+        void Describe()
+        {
+            comment.Text = (window.CompletionList.SelectedItem as Completion)?.Comment;
+            comment.IsVisible = comment.Text is { Length: > 0 };
+        }
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -201,6 +236,7 @@ public sealed class SqlEditor : TextEditor
         public IImage? Image => null;
         public string Text => item.Name;
         public object Description => null!;
+        public string Comment => item.Comment;
         // Columns of the tables of the query are what is usually looked for.
         public double Priority => 10 - (int)item.Kind;
 
@@ -213,7 +249,7 @@ public sealed class SqlEditor : TextEditor
                 var at = written.Length > 0 ? item.Name.IndexOf(written, StringComparison.OrdinalIgnoreCase) : -1;
                 if (at < 0) name.Text = item.Name;
                 else name.Inlines!.AddRange([new Run(item.Name[..at]), new Run(item.Name.Substring(at, written.Length)) { FontWeight = FontWeight.Bold }, new Run(item.Name[(at + written.Length)..])]);
-                var detail = item.Detail.Length > 0 ? item.Detail : item.Kind is SuggestionKind.Keyword or SuggestionKind.Column ? "" : Localization.Texts.Current.Kind(item.Kind);
+                var detail = item.Kind == SuggestionKind.Column ? item.Owner : item.Detail.Length > 0 ? item.Detail : item.Kind == SuggestionKind.Keyword ? "" : T.Kind(item.Kind);
                 var icon = Ui.Icon(item.Kind switch
                 {
                     SuggestionKind.Column => IconKind.Columns3,
@@ -224,8 +260,8 @@ public sealed class SqlEditor : TextEditor
                     _ => IconKind.Text,
                 }, "ink2");
                 icon.Margin = new(0, 0, 9, 0);
-                var row = new DockPanel { Height = 30, Children = { icon.Docked(Dock.Left), Ui.Line(detail, "small mono muted").Docked(Dock.Right), name } };
-                row.Children[1].Margin = new(12, 0, 0, 0);
+                var row = new DockPanel { Height = 30, Children = { icon.Docked(Dock.Left), Ui.Line(detail, "small ink2").Docked(Dock.Right), Ui.Line(item.Kind == SuggestionKind.Column ? item.Detail : "", "small mono muted").Docked(Dock.Right), name } };
+                row.Children[1].Margin = row.Children[2].Margin = new(16, 0, 0, 0);
                 return row;
             }
         }

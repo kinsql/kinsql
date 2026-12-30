@@ -316,28 +316,14 @@ public sealed class WritingTests : IDisposable
     });
 
     [Fact]
-    public Task AsksHowToReadACsv() => HeadlessApp.Ui.Dispatch(async () =>
+    public Task AsksWhatToDoWithAnError() => HeadlessApp.Ui.Dispatch(async () =>
     {
         Save(DatabaseEnvironment.Production);
-        File.WriteAllText(Path.Combine(_folder, "a.csv"), "id;Customer;note\n7;Ana;first\n8;;\"second\nline\"\n");
         var window = new MainWindow(Path.Combine(_folder, "data"), [], new FakeSecrets());
         window.Show();
-        var table = new TableInfo([new("id", "INTEGER", false, null, false), new("customer", "TEXT", true, null, false), new("total", "REAL", true, null, false)], []);
-        var asking = window.AskCsvAsync("PRODUCTION. a.csv → main.orders", Path.Combine(_folder, "a.csv"), table, isDanger: true);
-        await Accept(window, "csv");
-        var choice = (await asking)!;
-        Assert.Equal((';', true, ImportPolicy.AllOrNothing), (choice.Separator, choice.HasHeader, choice.Policy));
-        Assert.Equal(["id", "customer", null], choice.Columns.Select(column => column?.Name));
-
         var policy = window.AskPolicyAsync("dump.sql has 12 statements.", canUndo: false, isDanger: false);
         await Accept(window, "script");
         Assert.Equal(ImportPolicy.KeepGood, await policy);
-        var export = window.AskExportAsync("orders", "main.orders");
-        await Task.Delay(100);
-        Dispatcher.UIThread.RunJobs();
-        MainWindowTests.Shoot(window, "export");
-        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-        Assert.Null(await export);
         await window.Model.CloseAsync();
         return true;
     }, TestContext.Current.CancellationToken);

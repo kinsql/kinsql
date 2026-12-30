@@ -158,7 +158,7 @@ internal static class Ui
 
     public static RadioButton Option(string title, string text, bool isOn, Action chosen)
     {
-        var option = new RadioButton { IsChecked = isOn, Content = Column(0, Text(title, "bold").Paint(TextBlock.ForegroundProperty, "Ink"), Text(text, "ink2")), HorizontalAlignment = HorizontalAlignment.Stretch }.With("option").Named(title);
+        var option = new RadioButton { IsChecked = isOn, Content = Column(0, Text(title, "bold").Paint(TextBlock.ForegroundProperty, "Ink"), Text(text, "ink2")), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top }.With("option").Named(title);
         option.IsCheckedChanged += (_, _) => { if (option.IsChecked == true) chosen(); };
         return option;
     }

@@ -4,12 +4,14 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Editing;
+using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Ssh;
 using KinSQL.Desktop.Storage;
+using KinSQL.Desktop.Transfer;
 
 namespace KinSQL.Desktop.Shell;
 
@@ -491,12 +493,21 @@ public sealed partial class MainModel : ViewModel, ITabHost
         await tab.RunAllAsync();
     }
 
-    /// <summary>Writes the rows of the selected result to a file. The query runs again, so there is no limit of size.</summary>
+    /// <summary>Writes the selected result to a file: the rows that are here, or all of them if the query runs again.</summary>
     [RelayCommand]
     private async Task ExportAsync()
     {
         if (SelectedQuery is not { IsRunning: false, Selected: { } result } tab) return;
-        if (await _dialogs.AskExportAsync(tab.Title, EditableTable.NameIn(result.Sql, tab.Document.Dialect)) is { } choice) await tab.ExportAsync(result.Sql, choice);
+        var dialect = tab.Document.Dialect;
+        var request = new ExportRequest(tab.Title, EditableTable.NameIn(result.Sql, dialect), dialect)
+        {
+            Loaded = result.Store,
+            IsComplete = result.Outcome == QueryOutcome.Complete,
+            CanRunAgain = dialect.RefuseToRead(result.Sql) == null,
+            HasEdits = result.HasEdits,
+        };
+        if (await _dialogs.AskExportAsync(request) is not { } choice) return;
+        await (choice.OnlyLoaded && result.Store is { } rows ? tab.ExportLoadedAsync(rows, choice) : tab.ExportAsync(result.Sql, choice));
     }
 
     /// <summary>Writes a whole table to a file.</summary>
@@ -505,7 +516,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         if (row.Object is not { } table) return;
         var dialect = row.Connection.Provider.Dialect;
         var name = $"{dialect.Write(table.Schema)}.{dialect.Write(table.Name)}";
-        if (await _dialogs.AskExportAsync(table.Name, name) is not { } choice) return;
+        if (await _dialogs.AskExportAsync(new(table.Name, name, dialect)) is not { } choice) return;
         var sql = $"SELECT * FROM {name}";
         await Open(row.Connection, row.Schema, sql, table.Name).ExportAsync(sql, choice);
     }

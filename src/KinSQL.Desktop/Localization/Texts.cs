@@ -197,18 +197,12 @@ public abstract class Texts
     public abstract string ChooseFile { get; }
     public abstract string Format { get; }
     public abstract string Separator { get; }
-    public abstract string Comma { get; }
-    public abstract string Semicolon { get; }
     public abstract string TabCharacter { get; }
-    public abstract string WithHeader { get; }
-    public abstract string ForExcel { get; }
-    public abstract string TargetTable { get; }
     public abstract string TableNeeded { get; }
     public abstract string Encoding { get; }
     public abstract string FirstRowHasNames { get; }
     public abstract string EmptyIsNull { get; }
     public abstract string WhereItGoes { get; }
-    public abstract string LeftOut { get; }
     public abstract string NoColumns { get; }
     public abstract string FileIsEmpty { get; }
     public abstract string NotUtf8 { get; }
@@ -226,7 +220,6 @@ public abstract class Texts
     public abstract string Exported(long rows, long bytes, TimeSpan elapsed, string path);
     public abstract string ExportCanceled { get; }
     public abstract string ExportFailed(string error);
-    public abstract string ImportQuestion(string file, string table, string connection, bool isProduction);
     public abstract string ImportNote(string file, string table);
     public abstract string RunFileNote(string file);
     public abstract string RunFileQuestion(string file, string connection, string schema, bool isProduction, ScriptSummary summary);
@@ -540,6 +533,79 @@ public abstract class Texts
     public abstract string NotAConnectionFile { get; }
 
     public abstract string ImportConnectionsLong { get; }
+
+    public abstract string Comma { get; }
+    public abstract string Semicolon { get; }
+    public abstract string ExportResults { get; }
+    public abstract string NameAndColumns(string name, int columns);
+    public abstract string WithMark { get; }
+    public abstract string Decimals { get; }
+    public abstract string PointDecimals { get; }
+    public abstract string CommaDecimals { get; }
+    public abstract string NullValues { get; }
+    public abstract string EmptyCell { get; }
+    public abstract string WithColumnNames { get; }
+    public abstract string ExcelHelp { get; }
+    public abstract string TargetTable { get; }
+    public abstract string TargetTableHelp { get; }
+    public abstract string Preview { get; }
+    public abstract string Copied { get; }
+    public abstract string LoadedRows { get; }
+    public abstract string LoadedRowsText(long rows);
+    public abstract string LoadedPart(long rows);
+    public abstract string RunAgain { get; }
+    public abstract string RunAgainText { get; }
+    public abstract string CannotRunAgain { get; }
+    public abstract string ExportWithoutEdits { get; }
+    public abstract string ExportRows(long rows);
+    public abstract string ExportAll { get; }
+    public abstract string ImportCsvInto(string table);
+    public abstract string YearFirst { get; }
+    public abstract string DayFirst { get; }
+    public abstract string MonthFirst { get; }
+    public abstract string Dates { get; }
+    public abstract string Columns { get; }
+    public abstract string Review { get; }
+    public abstract string Result { get; }
+    public abstract string Example { get; }
+    public abstract string ColumnOfTheFile { get; }
+    public abstract string ColumnOf(string table);
+    public abstract string DoNotImport { get; }
+    public abstract string IsLeftOut { get; }
+    public abstract string StepBack { get; }
+    public abstract string Checking { get; }
+    public abstract string CheckingRows(long rows);
+    public abstract string Rows(long rows);
+    public abstract string RightRows(long rows);
+    public abstract string WrongRows(long rows);
+    public abstract string ReviewRows(long rows);
+    public abstract string ImportRows(long rows);
+    public abstract string GivenByTheDatabase { get; }
+    public abstract string UsesDefault(string value);
+    public abstract string NeedsAValue { get; }
+    public abstract string StaysNull { get; }
+    public abstract string FileNotUnderstood { get; }
+    public abstract string AreLeftOut { get; }
+    public abstract string LeftOutInAFile { get; }
+    public abstract string RowsOfOtherLength(long rows, int columns);
+    public abstract string LinesAndExample(System.Collections.Generic.IReadOnlyList<long> lines, string example);
+    public abstract string RowsWithProblem(long rows, string column, KinSQL.Core.Transfer.CsvProblem problem);
+    public abstract string Problem(KinSQL.Core.Transfer.CsvProblem problem);
+    public abstract string DatesNotSure { get; }
+    public abstract string DatesNotSureText { get; }
+    public abstract string RowsToInsert { get; }
+    public abstract string RowsLeftOut { get; }
+    public abstract string Destination { get; }
+    public abstract string HowItIsWritten { get; }
+    public abstract string IsProduction { get; }
+    public abstract string IsProductionImport(string connection);
+    public abstract string IfSomethingFails { get; }
+    public abstract string ToInsert { get; }
+    public abstract string ToClose { get; }
+
+    /// <summary>The order in which the dates are usually written, to use it when a file does not make it clear.</summary>
+    public abstract KinSQL.Core.Transfer.DateOrder UsualDates { get; }
+    public string SizeOf(long bytes) => Size(bytes);
 
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";

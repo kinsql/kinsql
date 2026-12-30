@@ -39,6 +39,12 @@ public sealed partial class Settings : ObservableObject
     [ObservableProperty] public partial bool WarnsOfWholeTables { get; set; } = true;
     [ObservableProperty] public partial bool SavesEachStatement { get; set; } = true;
 
+    // The last file that was exported
+    [ObservableProperty] public partial Transfer.ExportFormat ExportFormat { get; set; }
+    [ObservableProperty] public partial char ExportSeparator { get; set; } = ',';
+    [ObservableProperty] public partial char ExportPoint { get; set; } = '.';
+    [ObservableProperty] public partial bool ExportMark { get; set; }
+
     // Privacy
     /// <summary>It is the only thing that connects without being asked each time, so it starts turned off.</summary>
     [ObservableProperty] public partial bool ChecksUpdates { get; set; }
