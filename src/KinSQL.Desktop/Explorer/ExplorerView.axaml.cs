@@ -17,7 +17,7 @@ public sealed partial class ExplorerView : UserControl
     private const double SmallestTree = 124;
 
     /// <summary>The tools, in the order in which they are shown.</summary>
-    private static readonly PageKind[] ToolKinds = [PageKind.Diagram, PageKind.Statistics, PageKind.Processes, PageKind.Plan, PageKind.History];
+    private static readonly PageKind[] ToolKinds = [PageKind.Diagram, PageKind.Statistics, PageKind.Processes, PageKind.Plan, PageKind.History, PageKind.Roles];
 
     private bool _showing;
 
@@ -65,7 +65,7 @@ public sealed partial class ExplorerView : UserControl
     /// <summary>Only the tools that the database has.</summary>
     internal void ShowTools(DatabaseProvider? provider)
     {
-        var tools = ToolKinds.Where(kind => kind == PageKind.History || (provider != null && (kind != PageKind.Processes || provider.HasSessions))).Select(kind => new Tool(kind)).ToList();
+        var tools = ToolKinds.Where(kind => kind == PageKind.History || (provider != null && (kind is not (PageKind.Processes or PageKind.Roles) || provider.HasSessions))).Select(kind => new Tool(kind)).ToList();
         if (Tools.ItemsSource is List<Tool> shown && shown.SequenceEqual(tools)) return;
         _showing = true;
         var selected = Tools.SelectedItem;

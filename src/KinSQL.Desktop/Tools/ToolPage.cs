@@ -24,7 +24,7 @@ internal abstract class ToolPage : UserControl, IPage
     private bool _hasRead;
     private bool _isFilling;
 
-    protected ToolPage(PageTab tab, MainWindow window, string title, string kind = "")
+    protected ToolPage(PageTab tab, MainWindow window, string title, string kind = "", bool saysWhen = true)
     {
         (Tab, Window) = (tab, window);
         _when = Ui.Row(7, Ui.Icon(IconKind.Clock, "ink2"), _stamp);
@@ -32,9 +32,10 @@ internal abstract class ToolPage : UserControl, IPage
         // A page that is a document has a smaller head, and says what kind it is.
         var isDocument = kind.Length > 0;
         _kind = kind;
-        _refresh = Ui.Button(T.Refresh, () => _ = RefreshAsync(), IconKind.RefreshCw, isDocument ? "sq" : "", "RefreshToolButton");
+        _refresh = Ui.Button(T.Refresh, () => _ = RefreshAsync(), IconKind.RefreshCw, isDocument || !saysWhen ? "sq" : "", "RefreshToolButton");
         Actions = Ui.Row(8);
         var crumb = isDocument ? _place : (Control)Ui.Row(8, Ui.Icon(IconKind.Database, "ink2"), _place);
+        if (!saysWhen) _when.IsVisible = false;
         if (isDocument) (_when.IsVisible, _place.FontSize) = (false, 10.5);
         Content = new DockPanel
         {

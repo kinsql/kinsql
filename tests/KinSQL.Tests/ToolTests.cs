@@ -152,7 +152,7 @@ public sealed class ToolTests : IDisposable
         Assert.DoesNotContain(PageKind.Processes, tools.Items.OfType<Desktop.Explorer.ExplorerView.Tool>().Select(tool => tool.Kind));
         var page = await OpenAsync(window, PageKind.Statistics);
         Assert.Equal(PageKind.Statistics, (tools.SelectedItem as Desktop.Explorer.ExplorerView.Tool)?.Kind);
-        Assert.Contains("300", Texts(page));
+        Assert.Contains("300", string.Join(" | ", Texts(page)));
         Assert.Equal(4, Find<DataList<TableSize>>(page, "TableSizes").List.ItemCount);
         Shoot(window, "f-stats-file");
     });
@@ -164,7 +164,7 @@ public sealed class ToolTests : IDisposable
     {
         var page = await OpenAsync(window, PageKind.Statistics);
         Assert.Equal(["clientes", "inventario", "pedidos", "productos"], Find<DataList<TableSize>>(page, "TableSizes").List.Items.OfType<TableSize>().Select(table => table.Name).Order());
-        Assert.Contains("300", Texts(page));
+        Assert.Contains("300", string.Join(" | ", Texts(page)));
         Shoot(window, $"f-stats-{engine}");
     });
 
@@ -278,6 +278,89 @@ public sealed class ToolTests : IDisposable
         Assert.False(tab.IsPlan);
     });
 
+    [Theory]
+    [InlineData("postgresql")]
+    [InlineData("mysql")]
+    public Task GivesAndRemovesPermissions(string engine) => InServer(engine, async (window, connection, session) =>
+    {
+        var mark = Guid.NewGuid().ToString("N")[..6];
+        string person = $"kinsql_test_ana{mark}", group = $"kinsql_test_lectura{mark}";
+        var schema = engine == "mysql" ? connection.Profile.Database : "public";
+        try
+        {
+            await session.ChangeAsync([$"CREATE ROLE {group}", $"GRANT SELECT ON {schema}.clientes TO {group}", $"GRANT SELECT ON {schema}.productos TO {group}"], false, Timeout);
+            var page = await OpenAsync(window, PageKind.Roles);
+            // Without permission to write, everything is seen and nothing is changed.
+            Assert.False(Find<Button>(page, "NewRoleButton").IsEnabled);
+            await window.Model.AllowWritingAsync(connection, true);
+            Dispatcher.UIThread.RunJobs();
+
+            Click(page, "NewRoleButton");
+            await Until(() => window.Asking != null);
+            var dialog = window.Asking!;
+            Find<TextBox>(dialog, "RoleNameBox").Text = person;
+            var groups = Find<ComboBox>(dialog, "RoleGroupBox");
+            groups.SelectedItem = groups.Items.Single(item => item is string text && text.StartsWith(group));
+            Find<TextBox>(dialog, "NewPasswordBox").Text = "a good secret";
+            Find<TextBox>(dialog, "RepeatPasswordBox").Text = "another";
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(Find<Button>(dialog, "AcceptButton").IsEnabled);
+            Shoot(window, $"f-role-new-{engine}");
+            Find<TextBox>(dialog, "RepeatPasswordBox").Text = "a good secret";
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("a good secret", Find<SqlText>(dialog, "FormSql").Sql);
+            Click(dialog, "AcceptButton");
+            await Until(() => window.Asking == null && Find<ListBox>(page, "Roles").SelectedItem is ServerRole { Kind: RoleKind.Login } role && role.Name == person && Has(page, "AccessList"), string.Join(" | ", Texts(page)));
+            await Until(() => Cell("clientes/SELECT") != null);
+            Assert.Contains(group, string.Join(" | ", Texts(page)));
+            // The password is not anywhere of what is kept.
+            Assert.Contains(await window.Model.ReadHistoryAsync(""), entry => entry.Text.Contains(person) && !entry.Text.Contains("a good secret"));
+
+            // What the group gives is not changed from here.
+            Press("clientes/SELECT");
+            Assert.False(Find<Button>(page, "ApplyAccessButton").IsVisible);
+            Press("pedidos/UPDATE");
+            Press("pedidos/SELECT");
+            Press("pedidos/SELECT");
+            await Until(() => Has(page, "AccessSql") && Find<SqlText>(page, "AccessSql").Sql.Contains("GRANT UPDATE ON") == true);
+            Assert.True(window.Model.SelectedTab!.IsDirty);
+            Shoot(window, $"f-roles-{engine}");
+            Click(page, "ApplyAccessButton");
+            await Until(() => !window.Model.SelectedTab!.IsDirty, string.Join(" | ", Texts(page)));
+            await Until(() => Cell("pedidos/UPDATE") is { Content: Icon });
+            var role = (await session.ListRolesAsync(Timeout)).Roles.Single(known => known.Name == person);
+            var access = await session.ReadAccessAsync(role, schema, Timeout);
+            Assert.Equal([new(AccessKind.Direct)], access.Tables.Single(table => table.Table == "pedidos").Of("UPDATE"));
+            Assert.True(access.CanEnter);
+
+            // And it is removed again.
+            Press("pedidos/UPDATE");
+            await Until(() => Find<SqlText>(page, "AccessSql").Sql.StartsWith("REVOKE UPDATE") == true);
+            Click(page, "ApplyAccessButton");
+            await Until(() => Cell("pedidos/UPDATE") is { Content: TextBlock } && !window.Model.SelectedTab!.IsDirty, string.Join(" | ", Texts(page)));
+
+            Click(page, "PasswordButton");
+            await Until(() => window.Asking != null);
+            Shoot(window, $"f-role-password-{engine}");
+            window.Asking!.Close(false);
+
+            Button? Cell(string name) => page.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => Equals(button.Tag, name));
+
+            void Press(string name)
+            {
+                Cell(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+            }
+        }
+        finally
+        {
+            foreach (var name in new[] { person, group })
+            {
+                await session.ChangeAsync([engine == "mysql" ? $"DROP {(name == person ? "USER" : "ROLE")} IF EXISTS {name}" : $"DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = '{name}') THEN DROP OWNED BY {name}; DROP ROLE {name}; END IF; END $$"], false, CancellationToken.None);
+            }
+        }
+    });
+
     [Fact]
     public Task DrawsHowTheTablesAreJoined() => InFile(async (window, _) =>
     {
@@ -285,7 +368,7 @@ public sealed class ToolTests : IDisposable
         var canvas = Find<DiagramCanvas>(page, "Diagram");
         Assert.Equal("clientes", canvas.Link?.Target.Table);
         Assert.Equal("pedidos", canvas.Link?.Table);
-        Assert.Contains("CASCADE", Texts(page));
+        Assert.Contains("CASCADE", string.Join(" | ", Texts(page)));
         Shoot(window, "f-diagram");
 
         Find<TextBox>(page, "TableSearch").Text = "inv";

@@ -913,6 +913,64 @@ public abstract class Texts
 
     public abstract string ReferencedTableLong { get; }
 
+    public abstract string SearchRoles { get; }
+    public abstract string NewRole { get; }
+    public abstract string NewAccount { get; }
+    public abstract string RoleKindSuper { get; }
+    public abstract string RoleKindLogin { get; }
+    public abstract string RoleKindGroup { get; }
+    public abstract string RoleSystem { get; }
+    public abstract string ChangePassword { get; }
+    public abstract string ChangePasswordAction { get; }
+    public abstract string ChangePasswordOf(string name);
+    public abstract string ChangePasswordText { get; }
+    public abstract string MemberOfWord { get; }
+    public abstract string NoGroup { get; }
+    public abstract string SessionsWord { get; }
+    public abstract string SessionsOf(int now, int? most);
+    public abstract string ExpiresWord { get; }
+    public abstract string NeverWord { get; }
+    public abstract string ExpiredWord { get; }
+    public abstract string CreateDatabasesWord { get; }
+    public abstract string PermissionsIn(string schema);
+    public abstract string PermissionsInText { get; }
+    public abstract string OriginWord { get; }
+    public abstract string MixedOrigin { get; }
+    public abstract string DirectOrigin { get; }
+    public abstract string OwnerOrigin { get; }
+    public abstract string EveryoneOrigin { get; }
+    public abstract string SchemaOrigin { get; }
+    public abstract string ServerOrigin { get; }
+    public abstract string NewMark { get; }
+    public abstract string RemovedMark { get; }
+    public abstract string UnsavedChanges(int count);
+    public abstract string ApplyAccess(int count);
+    public abstract string NoAccessChanges { get; }
+    public abstract string NoAccessReadOnly { get; }
+    public abstract string AccessAllowed(string privilege, string table);
+    public abstract string AccessDenied(string privilege, string table);
+    public abstract string AccessFrom(string origin);
+    public abstract string AccessAlso(string origin);
+    public abstract string CannotEnter(string role, string schema);
+    public abstract string CannotEnterText { get; }
+    public abstract string OnlyOwnRole { get; }
+    public abstract string AccessNotChanged(int count);
+    public abstract string ChooseRole { get; }
+    public abstract string RoleType { get; }
+    public abstract string FromHost { get; }
+    public abstract string FromHostHelp { get; }
+    public abstract string NewPassword { get; }
+    public abstract string RepeatPassword { get; }
+    public abstract string PasswordsDiffer { get; }
+    public abstract string PasswordLetters { get; }
+    public abstract string PasswordInClear { get; }
+    public abstract string PasswordInClearText { get; }
+    public abstract string RoleExists(string name);
+    public abstract string CreateRoleAction { get; }
+    public abstract string CreateAccountAction { get; }
+    public abstract string RolesCount(int count);
+    public abstract string UnsavedAccess(int count);
+
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 

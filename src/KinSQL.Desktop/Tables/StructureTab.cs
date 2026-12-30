@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
+using KinSQL.Core.Admin;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
 using KinSQL.Desktop.Connections;
@@ -14,7 +15,7 @@ public abstract partial class StructureTab : DocumentTab
 {
     private CancellationTokenSource? _stop;
 
-    protected StructureTab(ITabHost host, Connection connection)
+    protected StructureTab(ITabHost host, Connection? connection)
     {
         Host = host;
         Connection = connection;
@@ -56,7 +57,7 @@ public abstract partial class StructureTab : DocumentTab
             case ReviewAnswer.No: return false;
             case ReviewAnswer.Open: Host.OpenInEditor(connection, Schema, sql); return false;
         }
-        return await RunAsync(connection, statements, together, sql);
+        return await RunAsync(connection, [.. statements.Select(statement => (SecretStatement)statement)], together, sql);
     }
 
     private static string Join(IReadOnlyList<string> statements, bool together)
@@ -70,10 +71,18 @@ public abstract partial class StructureTab : DocumentTab
     {
         if (Connection is not { CanWrite: true } connection) return false;
         var together = connection.Provider.Tables.ChangesTogether;
-        return await RunAsync(connection, statements, together, Join(statements, together));
+        return await RunAsync(connection, [.. statements.Select(statement => (SecretStatement)statement)], together, Join(statements, together));
     }
 
-    private async Task<bool> RunAsync(Connection connection, IReadOnlyList<string> statements, bool together, string sql)
+    /// <summary>The same, with statements that may have a password. It is not kept in the history.</summary>
+    public async Task<bool> RunSeenAsync(IReadOnlyList<SecretStatement> statements)
+    {
+        if (Connection is not { CanWrite: true } connection) return false;
+        var together = connection.Provider.Tables.ChangesTogether;
+        return await RunAsync(connection, statements, together, Join([.. statements.Select(statement => statement.Shown)], together));
+    }
+
+    private async Task<bool> RunAsync(Connection connection, IReadOnlyList<SecretStatement> statements, bool together, string sql)
     {
         if (IsWorking) return false;
         IsWorking = true;
@@ -84,13 +93,13 @@ public abstract partial class StructureTab : DocumentTab
         try
         {
             await using var session = await connection.OpenSessionAsync(Schema, stop.Token);
-            await Task.Run(() => session.ChangeAsync(statements, together, stop.Token));
+            await Task.Run(() => session.ChangeAsync([.. statements.Select(statement => statement.Sql)], together, stop.Token));
             Say(T.ChangesApplied(clock.Elapsed));
         }
         catch (ChangeFailedException failed)
         {
             outcome = failed.InnerException is OperationCanceledException ? QueryOutcome.Canceled : QueryOutcome.Failed;
-            Say(T.ChangeFailed(outcome == QueryOutcome.Canceled ? T.CanceledTitle : Errors.Describe(failed.InnerException!), failed.Index + 1, failed.Saved, statements.Count), true);
+            Say(T.ChangeFailed(outcome == QueryOutcome.Canceled ? T.CanceledTitle : statements[failed.Index].Hide(Errors.Describe(failed.InnerException!)), failed.Index + 1, failed.Saved, statements.Count), true);
         }
         catch (OutcomeUnknownException unknown)
         {

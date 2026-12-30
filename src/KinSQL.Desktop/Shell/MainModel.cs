@@ -477,7 +477,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         if (isOfTheServer) connection ??= CurrentConnection;
         else connection = null;
         var known = Tabs.OfType<PageTab>().FirstOrDefault(tab => tab.Kind == kind && tab.Connection == connection && (schema.Length == 0 || tab.Schema == schema));
-        if (known == null) return Show(new PageTab(kind, connection, schema.Length > 0 ? schema : isOfTheServer ? SchemaOf(connection) : "") { Part = part });
+        if (known == null) return Show(new PageTab(this, kind, connection, schema.Length > 0 ? schema : isOfTheServer ? SchemaOf(connection) : "") { Part = part });
         if (part.Length > 0) known.Part = part;
         // It has to look at the part even if it was already there.
         if (SelectedTab == known) OnPropertyChanged(nameof(SelectedTab));

@@ -5,7 +5,10 @@ using Avalonia.Layout;
 namespace KinSQL.Desktop.Design;
 
 /// <param name="Width">Like the ones of a grid: 120, * or 2*.</param>
-internal sealed record ListColumn<T>(string Header, string Width, Func<T, Control> Cell, bool IsRight = false);
+internal sealed record ListColumn<T>(string Header, string Width, Func<T, Control> Cell, bool IsRight = false)
+{
+    public bool IsCentered { get; init; }
+}
 
 /// <summary>A table of short lists, like the connections or the processes. Only the visible rows have controls.</summary>
 internal sealed class DataList<T> : DockPanel where T : class
@@ -61,6 +64,7 @@ internal sealed class DataList<T> : DockPanel where T : class
     {
         cell.VerticalAlignment = VerticalAlignment.Center;
         if (column.IsRight) cell.HorizontalAlignment = HorizontalAlignment.Right;
+        if (column.IsCentered) cell.HorizontalAlignment = HorizontalAlignment.Center;
         var place = new Border { Child = cell, Padding = new Thickness(12, 0), ClipToBounds = true }.At(at);
         if (hasLine) place.Paint(Border.BorderBrushProperty, "LineSoft").BorderThickness = new(0, 0, 1, 0);
         return place;

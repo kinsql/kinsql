@@ -111,18 +111,42 @@ internal sealed class TableHead : UserControl
         var title = Ui.Line(tab.Title, "doc");
         title[!TextBlock.TextProperty] = Avalonia.Data.CompiledBinding.Create((DocumentTab shown) => shown.Title, tab);
         var crumb = Ui.Line("", "crumb");
-        var mode = Ui.Button(T.ReadOnly, () => _ = window.Model.AllowWritingAsync(connection, !connection.CanWrite), classes: "ghost", name: "TableModeButton");
-        var environment = new Panel();
-        Actions = Ui.Row(8, environment, mode);
+        Actions = Ui.Row(8, new ModeButton(tab, window));
         Content = new Border { Child = Ui.Spread(Ui.Column(0, title, crumb), Actions) }.With("head");
         connection.PropertyChanged += (_, _) => Show();
-        tab.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(StructureTab.Schema) or nameof(StructureTab.IsWorking)) Show(); };
+        tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StructureTab.Schema)) Show(); };
         Show();
 
         void Show()
         {
             var where = connection.Provider.IsFile ? connection.Name : string.Join("  /  ", new[] { connection.Name, tab.Schema }.Where(part => part.Length > 0));
             crumb.Text = kind.Length > 0 ? $"{where}  /  {kind}" : where;
+        }
+    }
+
+    public StackPanel Actions { get; }
+}
+
+/// <summary>Says if the connection writes and what kind of database it is, and changes the first.</summary>
+internal sealed class ModeButton : StackPanel
+{
+    private static readonly Texts T = Texts.Current;
+
+    protected override Type StyleKeyOverride => typeof(StackPanel);
+
+    public ModeButton(StructureTab tab, MainWindow window)
+    {
+        var connection = tab.Connection!;
+        (Orientation, Spacing) = (Avalonia.Layout.Orientation.Horizontal, 8);
+        var mode = Ui.Button(T.ReadOnly, () => _ = window.Model.AllowWritingAsync(connection, !connection.CanWrite), classes: "ghost", name: "TableModeButton");
+        var environment = new Panel();
+        Children.AddRange([environment, mode]);
+        connection.PropertyChanged += (_, _) => Show();
+        tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StructureTab.IsWorking)) Show(); };
+        Show();
+
+        void Show()
+        {
             var canWrite = connection.CanWrite;
             mode.Content = Ui.Row(8, Ui.Icon(canWrite ? IconKind.TriangleAlert : IconKind.Lock, canWrite ? "warn" : "ink2"), Ui.Line(canWrite ? T.Writing : T.ReadOnly, canWrite ? "bold warn" : "ink2"));
             mode.Classes.Set("on", canWrite);
@@ -133,8 +157,6 @@ internal sealed class TableHead : UserControl
             if (connection.Profile.Environment is not DatabaseEnvironment.Development and var name) environment.Children.Add(Ui.Badge(T.Name(name), name == DatabaseEnvironment.Production ? "warn" : "info"));
         }
     }
-
-    public StackPanel Actions { get; }
 }
 
 /// <summary>What a part says at the bottom, and how the last change went.</summary>

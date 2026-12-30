@@ -32,12 +32,12 @@ public abstract partial class DocumentTab : ViewModel
 public enum PageKind { Connections, History, Preferences, Diagram, Statistics, Processes, Plan, Roles, Backups }
 
 /// <summary>A page of the application or a tool. There is only one of each kind for each connection.</summary>
-public sealed class PageTab : DocumentTab
+public sealed class PageTab : Tables.StructureTab
 {
-    public PageTab(PageKind kind, Connection? connection, string schema)
+    public PageTab(Queries.ITabHost host, PageKind kind, Connection? connection, string schema) : base(host, connection)
     {
         Kind = kind;
-        (Connection, Schema) = (connection, schema);
+        Schema = schema;
         Title = T.Page(kind);
     }
 
@@ -49,6 +49,15 @@ public sealed class PageTab : DocumentTab
 
     /// <summary>Stops what the page has running.</summary>
     public CancellationTokenSource Closed { get; } = new();
+
+    private string? _unsaved;
+
+    /// <param name="unsaved">What would be lost by closing it, or null.</param>
+    public void Keep(string? unsaved) => (_unsaved, IsDirty) = (unsaved, unsaved != null);
+
+    public override string? UnsavedWork() => _unsaved;
+
+    public void Show(string message, bool isProblem) => Say(message, isProblem);
 
     private readonly SemaphoreSlim _opening = new(1);
     private SqlSession? _session;
@@ -74,6 +83,7 @@ public sealed class PageTab : DocumentTab
         _session = null;
         _opening.Release();
         if (session != null) await Task.Run(async () => await session.DisposeAsync());
+        await base.CloseSessionAsync();
     }
 
     public override Task CloseAsync()
