@@ -11,7 +11,7 @@ export KINSQL_DATA="$folder/data" APPIMAGE_EXTRACT_AND_RUN=1
 
 case "$rid" in
   linux-*) program="$out/KinSQL.Desktop-$rid.AppImage"; chmod +x "$program" ;;
-  win-*) unzip -q "$out/KinSQL.Desktop-$rid-Portable.zip" -d "$folder/app"; program="$folder/app/current/KinSQL.exe" ;;
+  win-*) pwsh -NoProfile -Command "Expand-Archive '$(cygpath -w "$out/KinSQL.Desktop-$rid-Portable.zip")' '$(cygpath -w "$folder")\\app'"; program="$folder/app/current/KinSQL.exe" ;;
   *) ditto -x -k "$out/KinSQL.Desktop-$rid-Portable.zip" "$folder/app"; program=$(find "$folder/app" -path '*/Contents/MacOS/KinSQL' | head -1) ;;
 esac
 

@@ -168,8 +168,7 @@ public abstract partial class ProviderTests
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         using var watch = new Timer(_ =>
         {
-            process.Refresh();
-            highest = Math.Max(highest, process.PrivateMemorySize64);
+            highest = Math.Max(highest, PrivateMemory());
         }, null, 0, 100);
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -198,6 +197,15 @@ public abstract partial class ProviderTests
             Show("import SQL");
         }
         Assert.Equal(count / 10, await Count("SELECT COUNT(*) FROM large"));
+
+        // In Linux, .NET gives what is reserved, also if it is not used.
+        long PrivateMemory()
+        {
+            if (OperatingSystem.IsLinux())
+                return long.Parse(System.IO.File.ReadLines("/proc/self/status").First(line => line.StartsWith("RssAnon:")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[1]) * 1024;
+            process.Refresh();
+            return process.PrivateMemorySize64;
+        }
 
         void Show(string what)
         {
