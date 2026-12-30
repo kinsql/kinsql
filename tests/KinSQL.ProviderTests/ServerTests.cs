@@ -6,7 +6,7 @@ using Xunit;
 namespace KinSQL.ProviderTests;
 
 /// <summary>What every database with a server has to do when the network or the server fails.</summary>
-public abstract class ServerTests : ProviderTests
+public abstract partial class ServerTests : ProviderTests
 {
     protected abstract TestServer Server { get; }
     protected abstract string SessionId { get; }
