@@ -94,9 +94,15 @@ function Start-App($Files) {
         Start-Sleep -Milliseconds 20
     }
 }
-function Close-App {
+function Close-App([switch]$Asks) {
     if ($app.HasExited) { return }
     [void]$app.CloseMainWindow()
+    if ($Asks) {
+        # It asks first, because a query is running.
+        [void](Find 'AcceptButton')
+        Save-Image 'close'
+        Push-Button 'AcceptButton'
+    }
     if ($app.WaitForExit(8000)) { "closed               exit code $($app.ExitCode)" }
     else { $app.Kill(); 'closed               IT HAD TO BE KILLED' }
 }
@@ -120,10 +126,8 @@ try {
     Set-Box 'PortBox' "$Port"
     Set-Box 'UserBox' $User
     Set-Box 'DatabaseBox' $Database
-    Push-Button 'AcceptButton'
-    [void](Find 'PasswordBox')
-    Push-Button 'GoBackButton'
-    Start-Sleep -Milliseconds 300
+    Push-Button 'OnlySaveButton'
+    Start-Sleep -Milliseconds 500
     Close-App
 
     Set-Content "$data/first.sql" $Sql
@@ -164,7 +168,7 @@ try {
             $asked = [Diagnostics.Stopwatch]::StartNew()
             Push-Button 'CancelButton'
         }
-        if ($CloseAfterMs -and $clock.ElapsedMilliseconds -gt $CloseAfterMs) { "closing while        $text"; return }
+        if ($CloseAfterMs -and $clock.ElapsedMilliseconds -gt $CloseAfterMs) { "closing while        $text"; Close-App -Asks; return }
         if ($text -notmatch '^(Running|Canceling|Connecting)') { break }
         if ($clock.Elapsed.TotalSeconds -gt 120) { throw "It did not end: $text" }
         $app.Refresh()
