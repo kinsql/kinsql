@@ -1,0 +1,43 @@
+using KinSQL.Core.Sql;
+
+namespace KinSQL.Provider.Sqlite;
+
+public sealed class SqliteDialect : SqlDialect
+{
+    // Without a value they only show something. The ones that take a table are the second list.
+    private static readonly HashSet<string> Pragmas =
+    [
+        "application_id", "collation_list", "compile_options", "data_version", "database_list", "encoding", "foreign_keys", "freelist_count",
+        "function_list", "integrity_check", "journal_mode", "module_list", "page_count", "page_size", "pragma_list", "quick_check",
+        "schema_version", "table_list", "user_version",
+    ];
+
+    private static readonly HashSet<string> TablePragmas =
+    [
+        "foreign_key_check", "foreign_key_list", "index_info", "index_list", "index_xinfo", "integrity_check", "quick_check",
+        "table_info", "table_list", "table_xinfo",
+    ];
+
+    public static SqliteDialect Instance { get; } = new();
+
+    public override SqlSyntax Syntax { get; } = new() { Backticks = true, Brackets = true };
+
+    protected override IReadOnlySet<string> Reads { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "select", "with", "values", "explain", "pragma",
+    };
+
+    public override string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
+
+    protected override Refusal? RefuseToRead(IReadOnlyList<string> words)
+    {
+        if (words[0] == "pragma" || HasSequence(words, "explain", "pragma"))
+        {
+            var value = words.ToList().FindIndex(word => word is "=" or "(");
+            var name = words[(value < 0 ? words.Count : value) - 1];
+            var allowed = value < 0 ? Pragmas.Contains(name) || TablePragmas.Contains(name) : words[value] == "(" && TablePragmas.Contains(name);
+            if (!allowed) return new(RefusalReason.NotARead, $"PRAGMA {name}".Trim());
+        }
+        return words.Contains("load_extension") ? new(RefusalReason.HasEffects, "load_extension") : null;
+    }
+}

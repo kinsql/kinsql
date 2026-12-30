@@ -17,6 +17,8 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="../KinSQL.Core/KinSQL.Core.csproj" />
     <ProjectReference Include="../KinSQL.Provider.MySql/KinSQL.Provider.MySql.csproj" />
+    <ProjectReference Include="../KinSQL.Provider.PostgreSql/KinSQL.Provider.PostgreSql.csproj" />
+    <ProjectReference Include="../KinSQL.Provider.Sqlite/KinSQL.Provider.Sqlite.csproj" />
     <AvaloniaResource Include="Assets/**" />
     <InternalsVisibleTo Include="KinSQL.Tests" />
   </ItemGroup>

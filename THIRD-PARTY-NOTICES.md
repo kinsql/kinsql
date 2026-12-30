@@ -7,6 +7,10 @@ The application includes these components. Exact versions are in `src/KinSQL.Des
 | [.NET](https://github.com/dotnet/runtime) and its extensions | Runtime and libraries | MIT |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia), MicroCom | Interface | MIT |
 | [MySqlConnector](https://github.com/mysql-net/MySqlConnector) | MySQL and MariaDB | MIT |
+| [Npgsql](https://github.com/npgsql/npgsql) | PostgreSQL | PostgreSQL License |
+| [Microsoft.Data.Sqlite](https://github.com/dotnet/efcore) | SQLite | MIT |
+| [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | SQLite | Apache 2.0 |
+| [SQLite](https://sqlite.org) | Included by SQLitePCLRaw | Public domain |
 | [SkiaSharp and HarfBuzzSharp](https://github.com/mono/SkiaSharp) | Drawing of the interface and text | MIT |
 | [Skia](https://skia.org) | Included by SkiaSharp | BSD 3-Clause |
 | [HarfBuzz](https://github.com/harfbuzz/harfbuzz) | Included by HarfBuzzSharp | MIT (old style) |

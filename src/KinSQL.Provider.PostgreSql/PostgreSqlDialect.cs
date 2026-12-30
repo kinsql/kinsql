@@ -1,0 +1,51 @@
+using KinSQL.Core.Sql;
+
+namespace KinSQL.Provider.PostgreSql;
+
+public sealed class PostgreSqlDialect : SqlDialect
+{
+    /// <summary>
+    /// Functions that change the server and that a read-only transaction lets run. An account can
+    /// have others, so this only avoids accidents: what protects a server is an account that can only read.
+    /// </summary>
+    private static readonly HashSet<string> Effects =
+    [
+        "pg_terminate_backend", "pg_cancel_backend", "pg_reload_conf", "pg_rotate_logfile", "pg_promote", "pg_switch_wal",
+        "pg_create_restore_point", "pg_backup_start", "pg_backup_stop", "pg_drop_replication_slot", "pg_create_physical_replication_slot",
+        "pg_create_logical_replication_slot", "pg_logical_emit_message", "pg_wal_replay_pause", "pg_wal_replay_resume",
+        "pg_stat_reset", "pg_stat_reset_shared", "pg_stat_statements_reset", "pg_log_backend_memory_contexts",
+        "lo_export", "lo_import", "pg_file_write", "pg_file_unlink", "pg_file_rename", "pg_execute_server_program",
+        "dblink", "dblink_exec", "dblink_connect", "set_config", "pg_advisory_lock", "pg_advisory_lock_shared",
+    ];
+
+    public static PostgreSqlDialect Instance { get; } = new();
+
+    // The session turns on the mode in which a backslash is a normal character.
+    public override SqlSyntax Syntax { get; } = new()
+    {
+        EscapeStrings = true,
+        DollarStrings = true,
+        NestedComments = true,
+        ReturnEndsComment = true,
+    };
+
+    protected override IReadOnlySet<string> Reads { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "select", "with", "values", "table", "show", "explain",
+    };
+
+    public override string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
+
+    protected override Refusal? RefuseToRead(IReadOnlyList<string> words)
+    {
+        foreach (var word in words)
+        {
+            var name = word.StartsWith('"') ? word.Trim('"') : word;
+            if (Effects.Contains(name)) return new(RefusalReason.HasEffects, name);
+        }
+        if (HasSequence(words, "for", "update") || HasSequence(words, "for", "share") ||
+            HasSequence(words, "for", "no", "key", "update") || HasSequence(words, "for", "key", "share"))
+            return new(RefusalReason.LocksRows);
+        return null;
+    }
+}

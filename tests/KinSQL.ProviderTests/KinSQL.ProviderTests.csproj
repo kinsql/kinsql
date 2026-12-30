@@ -8,5 +8,7 @@
     <PackageReference Include="xunit.v3" Condition="'$(Aot)' != 'true'" />
     <PackageReference Include="xunit.v3.aot" Condition="'$(Aot)' == 'true'" />
     <ProjectReference Include="../../src/KinSQL.Provider.MySql/KinSQL.Provider.MySql.csproj" />
+    <ProjectReference Include="../../src/KinSQL.Provider.PostgreSql/KinSQL.Provider.PostgreSql.csproj" />
+    <ProjectReference Include="../../src/KinSQL.Provider.Sqlite/KinSQL.Provider.Sqlite.csproj" />
   </ItemGroup>
 </Project>

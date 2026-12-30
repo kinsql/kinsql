@@ -1,0 +1,85 @@
+using KinSQL.Core.Connections;
+using KinSQL.Core.Queries;
+using KinSQL.Provider.Sqlite;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace KinSQL.ProviderTests;
+
+public class SqliteTests : ProviderTests
+{
+    private readonly string _file = Path.Combine(Path.GetTempPath(), TestServer.NewDatabase() + ".db");
+    private SqliteConnection _admin = null!;
+
+    protected override DatabaseProvider Provider { get; } = new SqliteProvider();
+    protected override ConnectionSettings Settings => new() { Database = _file };
+    protected override string Schema => "main";
+    protected override string HiddenChange => "WITH a AS (SELECT 1) UPDATE t SET n = 1";
+
+    protected override string[] Endless { get; } =
+    [
+        "WITH RECURSIVE a(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM a) SELECT COUNT(*) FROM a",
+        "WITH RECURSIVE a(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM a) SELECT x, 'some text' FROM a",
+    ];
+
+    public override async ValueTask InitializeAsync()
+    {
+        _admin = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _file, Pooling = false }.ConnectionString);
+        await _admin.OpenAsync(Timeout);
+        await Admin("PRAGMA journal_mode = WAL");
+        await Admin(CreateTable);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await _admin.DisposeAsync();
+        foreach (var end in new[] { "", "-wal", "-shm" }) File.Delete(_file + end);
+        GC.SuppressFinalize(this);
+    }
+
+    protected override async Task Admin(string sql)
+    {
+        await using var command = new SqliteCommand(sql, _admin);
+        await command.ExecuteNonQueryAsync(CancellationToken.None);
+    }
+
+    protected override async Task<long> Count(string sql)
+    {
+        await using var command = new SqliteCommand(sql, _admin);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(Timeout));
+    }
+
+    // There is no server: when the query ends, nothing is running.
+    protected override Task<long> CountRunning(string mark) => Task.FromResult(0L);
+
+    [Fact]
+    public async Task ShowsValuesAsTheFileHasThem()
+    {
+        await Admin("CREATE TABLE v (a INTEGER, b, c TEXT)");
+        await Admin("INSERT INTO v VALUES (-9223372036854775808, 0.1, 'línea 1' || char(10) || 'línea 2 😀'), ('text', x'00ff', NULL), (1.0, 9007199254740993, ''), (9e999, 1e300, 'a' || char(0) || 'b')");
+        await using var session = await Open();
+        var (_, rows, run) = await Run(session, "SELECT * FROM v");
+        Assert.Null(run.Error);
+        Assert.Equal(["-9223372036854775808", "0.1", "línea 1\nlínea 2 😀"], rows[0]);
+        Assert.Equal(["text", "0x00FF", null], rows[1]);
+        Assert.Equal(["1", "9007199254740993", ""], rows[2]);
+        Assert.Equal(["Infinity", "1E+300", "a\0b"], rows[3]);
+    }
+
+    [Fact]
+    public async Task RefusesToWriteAndToOpenWhatIsNotADatabase()
+    {
+        await using var session = await Open();
+        Assert.Throws<QueryRefusedException>(() => session.Start("PRAGMA query_only = 0"));
+        Assert.Throws<QueryRefusedException>(() => session.Start("PRAGMA main.journal_mode(delete)"));
+        Assert.Throws<QueryRefusedException>(() => session.Start("ATTACH 'other.db' AS o"));
+        Assert.Equal("id", (await Run(session, "PRAGMA table_info(t)")).Rows[0][1]);
+        Assert.Equal("wal", (await Run(session, "PRAGMA journal_mode")).Rows[0][0]);
+
+        await Assert.ThrowsAsync<FileNotFoundException>(() => Provider.OpenAsync(new() { Database = _file + "x" }, Timeout));
+        Assert.False(File.Exists(_file + "x"));
+        await File.WriteAllTextAsync(_file + "x", new string('x', 5000), Timeout);
+        try { await Assert.ThrowsAsync<SqliteException>(() => Provider.OpenAsync(new() { Database = _file + "x" }, Timeout)); }
+        finally { File.Delete(_file + "x"); }
+    }
+}

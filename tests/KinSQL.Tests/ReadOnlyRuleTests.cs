@@ -1,4 +1,6 @@
 using KinSQL.Provider.MySql;
+using KinSQL.Provider.PostgreSql;
+using KinSQL.Provider.Sqlite;
 using Xunit;
 
 namespace KinSQL.Tests;
@@ -46,4 +48,46 @@ public class ReadOnlyRuleTests
     [InlineData("select 1 --\u007f ' \n; drop table orders -- '")]
     [InlineData("select 1\0; drop table orders")]
     public void Refuses(string sql) => Assert.NotNull(MySqlDialect.Instance.RefuseToRead(sql));
+
+    [Theory]
+    [InlineData("select 'a\\'")]
+    [InlineData("select E'\\'; drop table a; --'")]
+    [InlineData("select $$; drop table a$$")]
+    [InlineData("/* a /* b */ ; drop table a */ select 1")]
+    [InlineData("table orders")]
+    [InlineData("select \"for\", 'pg_terminate_backend' from t")]
+    public void AllowsInPostgreSql(string sql) => Assert.Null(PostgreSqlDialect.Instance.RefuseToRead(sql));
+
+    [Theory]
+    [InlineData("select 'a\\'; drop table a; --'")]
+    [InlineData("select 1 -- x\r; drop table a")]
+    [InlineData("select 1 # x\n; drop table a")]
+    [InlineData("/* a /* b */ select 1; */ drop table a")]
+    [InlineData("copy t to program 'rm x'")]
+    [InlineData("do $$ begin delete from t; end $$")]
+    [InlineData("begin")]
+    [InlineData("select pg_catalog . \"pg_terminate_backend\" (1)")]
+    [InlineData("select lo_export(1, 'x')")]
+    [InlineData("select * from t for no key update")]
+    public void RefusesInPostgreSql(string sql) => Assert.NotNull(PostgreSqlDialect.Instance.RefuseToRead(sql));
+
+    [Theory]
+    [InlineData("select [a;b], `c;d`, \"e;f\" from t")]
+    [InlineData("pragma table_info('t')")]
+    [InlineData("pragma main.index_list(t)")]
+    [InlineData("pragma journal_mode")]
+    [InlineData("explain query plan select 1")]
+    public void AllowsInSqlite(string sql) => Assert.Null(SqliteDialect.Instance.RefuseToRead(sql));
+
+    [Theory]
+    [InlineData("pragma query_only = 0")]
+    [InlineData("pragma query_only(0)")]
+    [InlineData("pragma writable_schema")]
+    [InlineData("pragma table_info = 1")]
+    [InlineData("pragma")]
+    [InlineData("attach 'a.db' as a")]
+    [InlineData("vacuum into 'a.db'")]
+    [InlineData("select load_extension('a')")]
+    [InlineData("select [a]; drop table t")]
+    public void RefusesInSqlite(string sql) => Assert.NotNull(SqliteDialect.Instance.RefuseToRead(sql));
 }

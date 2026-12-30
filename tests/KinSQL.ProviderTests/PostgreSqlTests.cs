@@ -1,0 +1,126 @@
+using KinSQL.Core.Connections;
+using KinSQL.Core.Queries;
+using KinSQL.Provider.PostgreSql;
+using Npgsql;
+using Xunit;
+
+namespace KinSQL.ProviderTests;
+
+/// <summary>Needs a PostgreSQL server in KINSQL_TEST_POSTGRESQL, see <see cref="TestServer"/>.</summary>
+public class PostgreSqlTests : ServerTests
+{
+    private static readonly TestServer? TheServer = TestServer.From("KINSQL_TEST_POSTGRESQL");
+    private readonly string _database = TestServer.NewDatabase();
+    private NpgsqlConnection _admin = null!;
+
+    protected override DatabaseProvider Provider { get; } = new PostgreSqlProvider();
+    protected override TestServer Server => TheServer!;
+    protected override ConnectionSettings Settings => Server.Settings with { Database = _database };
+    protected override string Schema => "public";
+    protected override string SessionId => "SELECT pg_backend_pid()";
+    protected override string Kill(string id) => $"SELECT pg_terminate_backend({id})";
+    protected override string HiddenChange => "WITH changed AS (UPDATE t SET n = 1 RETURNING n) SELECT * FROM changed";
+
+    protected override string[] Endless { get; } =
+    [
+        $"SELECT pg_sleep(60) AS {Mark}",
+        $"SELECT generate_series(1, 1000000000) AS {Mark}, 'some text'",
+    ];
+
+    public override async ValueTask InitializeAsync()
+    {
+        Assert.SkipWhen(TheServer == null, "KINSQL_TEST_POSTGRESQL is not set");
+        await InPostgres($"CREATE DATABASE {_database}");
+        _admin = await Connect(_database);
+        await Admin(CreateTable);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (_admin == null) return;
+        await _admin.DisposeAsync();
+        await InPostgres($"DROP DATABASE IF EXISTS {_database}");
+        GC.SuppressFinalize(this);
+    }
+
+    private async Task<NpgsqlConnection> Connect(string database)
+    {
+        var builder = new NpgsqlSlimDataSourceBuilder(new NpgsqlConnectionStringBuilder
+        {
+            Host = Server.Host,
+            Port = Server.Port,
+            Username = Server.User,
+            Password = Server.Password,
+            Database = database,
+            Pooling = false,
+        }.ConnectionString);
+        builder.EnableTransportSecurity();
+        return await builder.Build().OpenConnectionAsync(Timeout);
+    }
+
+    private async Task InPostgres(string sql)
+    {
+        await using var connection = await Connect("postgres");
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync(CancellationToken.None);
+    }
+
+    protected override async Task Admin(string sql)
+    {
+        await using var command = new NpgsqlCommand(sql, _admin);
+        await command.ExecuteNonQueryAsync(CancellationToken.None);
+    }
+
+    protected override async Task<long> Count(string sql)
+    {
+        await using var command = new NpgsqlCommand(sql, _admin);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(Timeout));
+    }
+
+    private const string Running = "FROM pg_stat_activity WHERE datname = current_database() AND state = 'active' AND pid <> pg_backend_pid() AND query LIKE ";
+
+    protected override Task<long> CountRunning(string mark) => Count($"SELECT COUNT(*) {Running}'%{mark}%'");
+
+    protected override async Task<string> RunningId() => (await Count($"SELECT COALESCE(MAX(pid), 0) {Running}'%{Mark}%'")).ToString();
+
+    protected override async Task<bool> CanEncrypt() => await Count("SELECT COUNT(*) FROM pg_settings WHERE name = 'ssl' AND setting = 'on'") == 1;
+
+    [Fact]
+    public async Task ShowsValuesAsTheServerHasThem()
+    {
+        await Admin("CREATE TYPE mood AS ENUM ('sad', 'ñ'); CREATE TYPE pair AS (a int, b text)");
+        await Admin("""
+            CREATE TABLE v (a bigint, b numeric, c double precision, d real, e timestamptz, f timestamp, g date, h interval, i bytea, j jsonb,
+              k int[], l mood, m pair, n uuid, o inet, p tsrange, q money, r bool, s text, t time, u numeric, v date, w bit(3), x json)
+            """);
+        await Admin("""
+            INSERT INTO v VALUES (-9223372036854775808, 123456789012345678901234567890123456789.12345678901234567890123456789, 0.1, 1.5,
+              '2026-12-29 01:02:03.000450+00', '4713-01-01 00:00:00 BC', 'infinity', '1 year 2 days 03:04:05.5', '\x00ff', '{"b": 1, "a": 12345678901234567890.10}',
+              '{1,NULL,3}', 'ñ', '(1,"x, y")', '6ccd780c-baba-1026-9564-5b8c656024db', '10.0.0.1/8', '[2026-01-01,2026-01-02)', 12.5, true,
+              E'línea 1\nlínea 2 😀', '24:00:00', 'NaN', '5874897-12-31', B'101', '{"b":1,  "b":2}')
+            """);
+        await Admin("INSERT INTO v DEFAULT VALUES");
+        await Admin($"ALTER DATABASE {_database} SET timezone = 'America/Bogota'; ALTER DATABASE {_database} SET lc_monetary = 'C'");
+        await using var session = await Open();
+        var (outcome, rows, run) = await Run(session, "SELECT * FROM v");
+        Assert.Null(run.Error);
+        Assert.Equal(QueryOutcome.Complete, outcome);
+        Assert.Equal(
+            ["-9223372036854775808", "123456789012345678901234567890123456789.12345678901234567890123456789", "0.1", "1.5",
+             "2026-12-28 20:02:03.00045-05", "4713-01-01 00:00:00 BC", "infinity", "1 year 2 days 03:04:05.5", "0x00FF",
+             """{"a": 12345678901234567890.10, "b": 1}""", "{1,NULL,3}", "ñ", "(1,\"x, y\")", "6ccd780c-baba-1026-9564-5b8c656024db", "10.0.0.1/8",
+             "[\"2026-01-01 00:00:00\",\"2026-01-02 00:00:00\")", "$12.50", "t", "línea 1\nlínea 2 😀", "24:00:00", "NaN", "5874897-12-31", "101",
+             """{"b":1,  "b":2}"""], rows[0]);
+        Assert.All(rows[1], Assert.Null);
+    }
+
+    [Fact]
+    public async Task RefusesWhatAReadOnlyTransactionAllows()
+    {
+        await using var session = await Open();
+        Assert.Throws<QueryRefusedException>(() => session.Start("SELECT pg_terminate_backend(1)"));
+        Assert.Throws<QueryRefusedException>(() => session.Start("SELECT pg_catalog.\"pg_cancel_backend\"(1)"));
+        Assert.Throws<QueryRefusedException>(() => session.Start("COPY t TO '/tmp/x'"));
+        Assert.Equal(QueryOutcome.Failed, (await Run(session, "SELECT * INTO u FROM t")).Outcome);
+    }
+}

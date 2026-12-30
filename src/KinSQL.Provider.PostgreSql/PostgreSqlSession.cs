@@ -1,0 +1,140 @@
+using System.Data.Common;
+using KinSQL.Core.Connections;
+using Npgsql;
+
+namespace KinSQL.Provider.PostgreSql;
+
+internal sealed class PostgreSqlSession : SqlSession
+{
+    private const int OldestVersion = 12;
+
+    // The first ones make values and texts be written always in the same way.
+    // lock_timeout: a query that waits for a change of structure makes all the later ones wait too.
+    private const string Setup =
+        "SET default_transaction_read_only = on; SET standard_conforming_strings = on; SET bytea_output = hex; SET datestyle = 'ISO, YMD'; " +
+        "SET intervalstyle = postgres; SET extra_float_digits = 1; SET lock_timeout = '10s'";
+
+    private readonly NpgsqlDataSource _source;
+
+    private PostgreSqlSession(ConnectionSettings settings) : base(PostgreSqlDialect.Instance)
+    {
+        var builder = new NpgsqlSlimDataSourceBuilder(new NpgsqlConnectionStringBuilder
+        {
+            Host = settings.Host,
+            Port = settings.Port,
+            Username = settings.User,
+            Password = settings.Password,
+            Database = settings.Database.Length > 0 ? settings.Database : settings.User,
+            SslMode = settings.Encryption switch
+            {
+                Encryption.Verified => SslMode.VerifyFull,
+                Encryption.Required => SslMode.Require,
+                _ => SslMode.Prefer,
+            },
+            ApplicationName = "KinSQL",
+            Pooling = false,
+            Timeout = 15,
+            CommandTimeout = 0,
+            CancellationTimeout = 2000,
+            KeepAlive = 60,
+            // An error could show values of the rows, and they must not end up in a report.
+            IncludeErrorDetail = false,
+        }.ConnectionString);
+        builder.EnableTransportSecurity();
+        _source = builder.Build();
+    }
+
+    public static async Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel)
+    {
+        var session = new PostgreSqlSession(settings);
+        await session.OpenAsync(cancel);
+        return session;
+    }
+
+    protected override string BeginReadOnly => "BEGIN TRANSACTION READ ONLY";
+
+    protected override DbConnection CreateConnection() => _source.CreateConnection();
+
+    protected override DbCommand CreateCommand(DbConnection connection, string sql) =>
+        new NpgsqlCommand(sql, (NpgsqlConnection)connection) { AllResultTypesAreUnknown = true };
+
+    protected override RowDecoder CreateDecoder(DbDataReader reader) => new PostgreSqlRowDecoder(reader);
+
+    protected override bool IsStopped(Exception error) => error is PostgresException { SqlState: PostgresErrorCodes.QueryCanceled };
+
+    protected override async Task PrepareAsync(DbConnection connection, CancellationToken cancel)
+    {
+        var postgres = (NpgsqlConnection)connection;
+        if (postgres.PostgreSqlVersion.Major < OldestVersion) throw new UnsafeServerException(isTooOld: true);
+        await ExecuteAsync(connection, Setup, cancel);
+        ServerVersion = $"PostgreSQL {connection.ServerVersion}";
+        await using (var command = CreateCommand(connection, "SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid = pg_catalog.pg_backend_pid()"))
+        {
+            await using var reader = await command.ExecuteReaderAsync(cancel);
+            IsEncrypted = await reader.ReadAsync(cancel) && reader.GetString(0) == "t";
+        }
+        await ExecuteAsync(connection, BeginReadOnly, cancel);
+        try
+        {
+            // There is no such table, so nothing happens if it is not refused. The server checks the mode before.
+            await ExecuteAsync(connection, "CREATE TABLE pg_catalog.kinsql_none ()", cancel);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ReadOnlySqlTransaction)
+        {
+            return;
+        }
+        catch (PostgresException)
+        {
+            // Another error does not say that changes are refused.
+        }
+        finally
+        {
+            await ExecuteAsync(connection, "ROLLBACK", CancellationToken.None);
+        }
+        throw new UnsafeServerException(isTooOld: false);
+    }
+
+    public override async Task<IReadOnlyList<string>> ListSchemasAsync(CancellationToken cancel = default)
+    {
+        var rows = await ListAsync("""
+            SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname !~ '^pg_(toast|temp_|toast_temp_)'
+            ORDER BY nspname IN ('pg_catalog', 'information_schema'), nspname
+            """, [], cancel);
+        return rows.ConvertAll(row => row[0]!);
+    }
+
+    public override async Task<IReadOnlyList<SchemaObject>> ListObjectsAsync(string schema, CancellationToken cancel = default)
+    {
+        // A partition is shown inside its table.
+        var rows = await ListAsync("""
+            SELECT c.relname, c.relkind IN ('v', 'm') FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = @p0 AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND NOT c.relispartition ORDER BY c.relname
+            """, [schema], cancel);
+        return rows.ConvertAll(row => new SchemaObject(schema, row[0]!, row[1] == "t" ? ObjectKind.View : ObjectKind.Table));
+    }
+
+    public override async Task<TableInfo> DescribeAsync(string schema, string table, CancellationToken cancel = default)
+    {
+        const string from = """
+            FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+            """;
+        var columns = await ListAsync($"""
+            SELECT a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_catalog.pg_get_expr(d.adbin, d.adrelid), a.attgenerated <> ''
+            {from} LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+            WHERE n.nspname = @p0 AND c.relname = @p1 ORDER BY a.attnum
+            """, [schema, table], cancel);
+        // A key over some of the rows, over an expression or that is being created does not say which row it is.
+        var keys = await ListAsync($"""
+            SELECT i.relname, x.indisprimary, a.attname
+            {from} JOIN pg_catalog.pg_index x ON x.indrelid = c.oid AND a.attnum = ANY (x.indkey)
+            JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
+            WHERE n.nspname = @p0 AND c.relname = @p1 AND x.indisunique AND x.indisvalid AND x.indimmediate AND x.indpred IS NULL AND x.indexprs IS NULL
+              AND pg_catalog.array_position(x.indkey::int2[], a.attnum) < x.indnkeyatts
+            ORDER BY i.relname, pg_catalog.array_position(x.indkey::int2[], a.attnum)
+            """, [schema, table], cancel);
+        return new TableInfo(
+            columns.ConvertAll(row => new TableColumn(row[0]!, row[1]!, row[2] == "f", row[3], row[4] == "t")),
+            [.. keys.GroupBy(row => row[0]!).Select(key => new TableKey(key.Key, key.First()[1] == "t", [.. key.Select(row => row[2]!)]))]);
+    }
+}
