@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Net.Security;
 using System.Security.Cryptography;
 using KinSQL.Core.Connections;
 using MySqlConnector;
@@ -27,9 +28,12 @@ internal sealed class MySqlSession : SqlSession
     internal static string Ciphers => OperatingSystem.IsLinux() ? LinuxCiphers : "";
 
     private readonly string _connectionString;
+    private readonly RemoteCertificateValidationCallback? _checkCertificate;
 
-    private MySqlSession(ConnectionSettings settings) : base(MySqlDialect.Instance)
+    private MySqlSession(ConnectionSettings settings) : base(MySqlDialect.Instance, settings)
     {
+        if (settings.Encryption == Encryption.Verified)
+            _checkCertificate = (_, certificate, chain, errors) => CertificateCheck.IsTrusted(certificate, chain, errors, settings.ExpectedName, settings.AuthorityFile);
         _connectionString = new MySqlConnectionStringBuilder
         {
             Server = settings.Host,
@@ -39,11 +43,13 @@ internal sealed class MySqlSession : SqlSession
             Database = settings.Schema.Length > 0 ? settings.Schema : settings.Database,
             SslMode = settings.Encryption switch
             {
-                Encryption.Verified => MySqlSslMode.VerifyFull,
-                Encryption.Required => MySqlSslMode.Required,
+                // When it is verified, the callback decides.
+                Encryption.Verified or Encryption.Required => MySqlSslMode.Required,
                 _ => MySqlSslMode.Preferred,
             },
             TlsCipherSuites = Ciphers,
+            SslCert = settings.CertificateFile,
+            SslKey = settings.KeyFile,
             ApplicationName = "KinSQL",
             Pooling = false,
             ConnectionTimeout = 15,
@@ -68,7 +74,7 @@ internal sealed class MySqlSession : SqlSession
 
     protected override string BeginReadOnly => "START TRANSACTION READ ONLY";
 
-    protected override DbConnection CreateConnection() => new MySqlConnection(_connectionString);
+    protected override DbConnection CreateConnection() => new MySqlConnection(_connectionString) { RemoteCertificateValidationCallback = _checkCertificate };
 
     protected override RowDecoder CreateDecoder(DbDataReader reader) => new MySqlRowDecoder((MySqlDataReader)reader);
 

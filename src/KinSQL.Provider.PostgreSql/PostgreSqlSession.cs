@@ -17,7 +17,7 @@ internal sealed class PostgreSqlSession : SqlSession
     private readonly NpgsqlDataSource _source;
     private readonly string _schema;
 
-    private PostgreSqlSession(ConnectionSettings settings) : base(PostgreSqlDialect.Instance)
+    private PostgreSqlSession(ConnectionSettings settings) : base(PostgreSqlDialect.Instance, settings)
     {
         _schema = settings.Schema;
         var builder = new NpgsqlSlimDataSourceBuilder(new NpgsqlConnectionStringBuilder
@@ -29,10 +29,12 @@ internal sealed class PostgreSqlSession : SqlSession
             Database = settings.Database.Length > 0 ? settings.Database : settings.User,
             SslMode = settings.Encryption switch
             {
-                Encryption.Verified => SslMode.VerifyFull,
-                Encryption.Required => SslMode.Require,
+                // When it is verified, the callback decides.
+                Encryption.Verified or Encryption.Required => SslMode.Require,
                 _ => SslMode.Prefer,
             },
+            SslCertificate = Path(settings.CertificateFile),
+            SslKey = Path(settings.KeyFile),
             ApplicationName = "KinSQL",
             Pooling = false,
             Timeout = 15,
@@ -43,8 +45,13 @@ internal sealed class PostgreSqlSession : SqlSession
             IncludeErrorDetail = false,
         }.ConnectionString);
         builder.EnableTransportSecurity();
+        if (settings.Encryption == Encryption.Verified)
+            builder.UseSslClientAuthenticationOptionsCallback(options => options.RemoteCertificateValidationCallback =
+                (_, certificate, chain, errors) => CertificateCheck.IsTrusted(certificate, chain, errors, settings.ExpectedName, settings.AuthorityFile));
         _source = builder.Build();
     }
+
+    private static string? Path(string file) => file.Length > 0 ? file : null;
 
     public static async Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel)
     {

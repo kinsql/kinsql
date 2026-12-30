@@ -24,6 +24,17 @@ public sealed record ConnectionSettings
     /// </summary>
     public string Schema { get; init; } = "";
     public Encryption Encryption { get; init; }
+    /// <summary>Who is trusted to identify the server, in a PEM file. If it is empty, who the system trusts.</summary>
+    public string AuthorityFile { get; init; } = "";
+    /// <summary>The certificate of the user, in a PEM file, for servers that ask for it.</summary>
+    public string CertificateFile { get; init; } = "";
+    public string KeyFile { get; init; } = "";
+    /// <summary>The name that the certificate has to have, if it is not the host. It is needed with a tunnel.</summary>
+    public string ServerName { get; init; } = "";
+    /// <summary>Runs before each connection to the server, for example to open a tunnel.</summary>
+    public Func<CancellationToken, Task>? BeforeOpen { get; init; }
+
+    public string ExpectedName => ServerName.Length > 0 ? ServerName : Host;
 
     /// <summary>Without the password, so it can be shown.</summary>
     public override string ToString() => Host.Length > 0 ? $"{User}@{Host}:{Port}/{Database}" : Database;

@@ -9,7 +9,7 @@ internal sealed class SqliteSession : SqlSession
 {
     private readonly string _connectionString;
 
-    private SqliteSession(ConnectionSettings settings) : base(SqliteDialect.Instance)
+    private SqliteSession(ConnectionSettings settings) : base(SqliteDialect.Instance, settings)
     {
         // Other names, like :memory:, would open something that is not a file.
         _connectionString = new SqliteConnectionStringBuilder

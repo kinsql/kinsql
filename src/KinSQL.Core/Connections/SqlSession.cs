@@ -10,14 +10,19 @@ namespace KinSQL.Core.Connections;
 /// A connection that only reads. The server itself refuses changes: each query runs in a
 /// read-only transaction. It does one thing at a time.
 /// </summary>
-public abstract class SqlSession(SqlDialect dialect) : IAsyncDisposable
+public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings) : IAsyncDisposable
 {
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
 
     private readonly SemaphoreSlim _busy = new(1);
     private DbConnection? _connection;
     private QueryRun? _running;
+    private long _lastUsed;
+
+    /// <summary>After this time without use, the connection is tried before it is used.</summary>
+    internal TimeSpan CheckAfter { get; set; } = TimeSpan.FromSeconds(30);
 
     public SqlDialect Dialect { get; } = dialect;
     public string ServerVersion { get; protected set; } = "";
@@ -81,10 +86,11 @@ public abstract class SqlSession(SqlDialect dialect) : IAsyncDisposable
 
     private async Task<DbConnection> EnsureOpenAsync(CancellationToken cancel)
     {
-        if (_connection is { State: ConnectionState.Open } open) return open;
-        // It was lost before. Nothing was open in it, because it only reads.
+        if (_connection is { State: ConnectionState.Open } open && await AnswersAsync(open)) return open;
+        // It was lost. Nothing was open in it, because it only reads.
         if (_connection != null) await CloseAsync(_connection);
         _connection = null;
+        if (settings.BeforeOpen is { } before) await before(cancel);
         var connection = CreateConnection();
         try
         {
@@ -97,7 +103,28 @@ public abstract class SqlSession(SqlDialect dialect) : IAsyncDisposable
             await CloseAsync(connection);
             throw;
         }
+        _lastUsed = Environment.TickCount64;
         return _connection = connection;
+    }
+
+    /// <summary>
+    /// After some time without use, or if the computer slept, the network may have forgotten the connection. Then
+    /// a query would wait for minutes.
+    /// </summary>
+    private async Task<bool> AnswersAsync(DbConnection connection)
+    {
+        if (Environment.TickCount64 - _lastUsed < CheckAfter.TotalMilliseconds) return true;
+        var checking = Task.Run(() => ExecuteAsync(connection, "SELECT 1", CancellationToken.None));
+        try
+        {
+            await checking.WaitAsync(CheckTimeout);
+            return true;
+        }
+        catch (Exception)
+        {
+            _ = checking.ContinueWith(ended => _ = ended.Exception, TaskScheduler.Default);
+            return false;
+        }
     }
 
     private async Task FetchAsync(string sql, long maxResultBytes, QueryRun run, CancellationToken cancel)
@@ -129,6 +156,7 @@ public abstract class SqlSession(SqlDialect dialect) : IAsyncDisposable
         }
         finally
         {
+            _lastUsed = Environment.TickCount64;
             _busy.Release();
         }
     }
@@ -242,6 +270,7 @@ public abstract class SqlSession(SqlDialect dialect) : IAsyncDisposable
         }
         finally
         {
+            _lastUsed = Environment.TickCount64;
             _busy.Release();
         }
     }
