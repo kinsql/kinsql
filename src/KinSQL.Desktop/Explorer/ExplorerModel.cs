@@ -168,6 +168,12 @@ public sealed partial class ExplorerModel : ViewModel
         if (at >= 0) Rows.RemoveRange(at + 1, CountInside(at));
     }
 
+    public Task RefreshAsync(Connection connection)
+    {
+        connection.Catalog?.Forget();
+        return Rows.FirstOrDefault(row => row.Parent == null && row.Connection == connection) is { } root ? RefreshAsync(root) : Task.CompletedTask;
+    }
+
     /// <summary>Asks again for everything that is open in a connection.</summary>
     public async Task RefreshAsync(ExplorerRow row)
     {

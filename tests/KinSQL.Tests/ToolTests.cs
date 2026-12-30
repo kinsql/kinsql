@@ -362,6 +362,91 @@ public sealed class ToolTests : IDisposable
     });
 
     [Fact]
+    public Task CopiesAFileAndRestoresIt() => InFile(async (window, connection) =>
+    {
+        window.Model.Settings.BackupFolder = _folder;
+        var page = await OpenAsync(window, PageKind.Backups);
+        await MakesACopy(window, page, "comercio-", ".db");
+        Assert.False(Find<Button>(page, "RestoreFileButton").IsEnabled);
+
+        await window.Model.AllowWritingAsync(connection, true);
+        await using (var session = await connection.OpenSessionAsync("", Timeout)) await session.ChangeAsync(["DELETE FROM pedidos"], false, Timeout);
+        Click(page, "RestoreButton");
+        await Until(() => window.Asking != null);
+        // Without writing which one it is, nothing is replaced.
+        Assert.False(Find<Button>(window.Asking!, "AcceptButton").IsEnabled);
+        Shoot(window, "f-restore-sqlite");
+        Find<TextBox>(window.Asking!, "RestoreName").Text = "comercio.db";
+        Dispatcher.UIThread.RunJobs();
+        Click(window.Asking!, "AcceptButton");
+        await Until(() => window.Asking == null && Find<Button>(page, "CreateCopyButton").IsVisible && Has(page, "ToolNote") && Texts(page).Any(text => text.Contains("se restauró")), string.Join(" | ", Texts(page)));
+        await using (var session = await connection.OpenSessionAsync("", Timeout)) Assert.Equal(300, await session.EstimateRowsAsync("main", "pedidos", Timeout));
+        Assert.StartsWith("-- Restaurada", (await window.Model.ReadHistoryAsync())[0].Text);
+
+        // A file that is not there any more is not said to be.
+        File.Delete(Directory.GetFiles(_folder, "comercio-*.db").Single());
+        await ((ToolPage)page).RefreshAsync();
+        await Until(() => Has(page, "LocateButton"));
+        Shoot(window, "f-backups-missing");
+    });
+
+    [Theory]
+    [InlineData("postgresql")]
+    [InlineData("mysql")]
+    public Task CopiesADatabaseOfAServer(string engine) => InServer(engine, async (window, connection, session) =>
+    {
+        window.Model.Settings.BackupFolder = _folder;
+        window.Model.Settings.ProgramFolder = (Environment.GetEnvironmentVariable("KINSQL_TEST_CLIENTS") ?? ";").Split(';')[engine == "mysql" ? 1 : 0];
+        var page = await OpenAsync(window, PageKind.Backups);
+        await Until(() => Find<Button>(page, "CreateCopyButton").IsEnabled || Has(page, "ChooseProgramButton"), string.Join(" | ", Texts(page)));
+        if (Has(page, "ChooseProgramButton"))
+        {
+            Shoot(window, $"f-backups-none-{engine}");
+            Assert.Skip($"There is no program to copy {engine} in this computer");
+        }
+        Assert.DoesNotContain(TestServer.From(engine == "mysql" ? "KINSQL_TEST_MYSQL" : "KINSQL_TEST_POSTGRESQL")!.Password, Find<SelectableTextBlock>(page, "CopyCommand").Text!.Replace(_folder, ""));
+        await MakesACopy(window, page, "kinsql_test_", engine == "mysql" ? ".sql" : ".dump");
+
+        // From the dialog that deletes a table, it comes here with that table.
+        await window.Model.AllowWritingAsync(connection, true);
+        var schema = engine == "mysql" ? connection.Profile.Database : "public";
+        var asking = Desktop.Tables.DropForm.AskAsync(window, connection, new(schema, "inventario", ObjectKind.Table));
+        await Until(() => window.Asking != null);
+        Shoot(window, $"f-drop-copy-{engine}");
+        Click(window.Asking!, "CopyFirstButton");
+        await asking;
+        await Until(() => Find<SelectableTextBlock>(page, "CopyCommand").Text!.Contains("inventario"), string.Join(" | ", Texts(page)));
+
+        if (engine == "mysql") return;
+        await session.ChangeAsync(["DELETE FROM pedidos"], false, Timeout);
+        Click(page, "RestoreButton");
+        await Until(() => window.Asking != null);
+        window.Asking!.GetVisualDescendants().OfType<RadioButton>().Last().IsChecked = true;
+        Find<TextBox>(window.Asking!, "RestoreName").Text = connection.Profile.Database;
+        Dispatcher.UIThread.RunJobs();
+        Shoot(window, "f-restore-postgresql");
+        Click(window.Asking!, "AcceptButton");
+        await Until(() => window.Asking == null && Texts(page).Any(text => text.Contains("se restauró") || text.Contains("no se restauró")), string.Join(" | ", Texts(page)));
+        Assert.Equal(300, (await session.ReadModelAsync(schema, Timeout)).Tables.Count * 75);
+        await session.ChangeAsync(["ANALYZE"], false, Timeout);
+        Assert.Equal(300, await session.EstimateRowsAsync("public", "pedidos", Timeout));
+    });
+
+    private static async Task MakesACopy(MainWindow window, Control page, string name, string end)
+    {
+        await Until(() => Find<Button>(page, "CreateCopyButton").IsEnabled, string.Join(" | ", Texts(page)));
+        var path = Find<TextBox>(page, "CopyPlace").Text!;
+        Assert.StartsWith(name, Path.GetFileName(path));
+        Assert.EndsWith(end, path);
+        Click(page, "CreateCopyButton");
+        await Until(() => Has(page, "ToolNote") && Find<Button>(page, "CreateCopyButton").IsVisible && Has(page, "RestoreButton"), string.Join(" | ", Texts(page)));
+        Assert.True(File.Exists(path));
+        // The next one has another name.
+        Assert.NotEqual(path, Find<TextBox>(page, "CopyPlace").Text);
+        Shoot(window, $"f-backups{end}");
+    }
+
+    [Fact]
     public Task DrawsHowTheTablesAreJoined() => InFile(async (window, _) =>
     {
         var page = await OpenAsync(window, PageKind.Diagram);

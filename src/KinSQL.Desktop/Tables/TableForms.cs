@@ -270,9 +270,23 @@ internal static class DropForm
             Subtitle = isView ? T.DropViewText : T.DropTableText(rows, details.Indexes.Count),
             CanAccept = false,
         };
+        var wantsCopy = false;
+        if (!isView)
+        {
+            var copy = Ui.Button(T.CopyFirst, () =>
+            {
+                wantsCopy = true;
+                dialog.Close(false);
+            }, IconKind.Archive, "ghost", "CopyFirstButton");
+            dialog.Extra = [copy];
+        }
         name.TextChanged += (_, _) => dialog.CanAccept = name.Text == item.Name;
         Choose(false);
-        if (!await window.ShowAsync(dialog)) return;
+        if (!await window.ShowAsync(dialog))
+        {
+            if (wantsCopy) window.Model.OpenPage(PageKind.Backups, connection, connection.Provider.Id == "mysql" ? item.Schema : "", item.Schema + "\0" + item.Name);
+            return;
+        }
 
         var opened = window.Model.Tabs.OfType<TableTab>().FirstOrDefault(open => open.Connection == connection && open.Item == item);
         tab = tab ?? opened ?? window.Model.ShowTable(connection, item);

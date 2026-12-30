@@ -615,6 +615,28 @@ public sealed partial class MainWindow : Window, IDialogs
         return files is [var file] ? file.TryGetLocalPath() : null;
     }
 
+    /// <summary>Asks where to save a file.</summary>
+    internal async Task<string?> PickPlaceAsync(string title, string path)
+    {
+        var folder = Directory.Exists(System.IO.Path.GetDirectoryName(path)) ? await StorageProvider.TryGetFolderFromPathAsync(System.IO.Path.GetDirectoryName(path)!) : null;
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = System.IO.Path.GetFileName(path),
+            SuggestedStartLocation = folder,
+            DefaultExtension = System.IO.Path.GetExtension(path).TrimStart('.'),
+            // It is asked when the copy starts, because the name can also be written.
+            ShowOverwritePrompt = false,
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    internal async Task<string?> PickFolderAsync(string title)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
+        return folders is [var folder] ? folder.TryGetLocalPath() : null;
+    }
+
     public Task<bool> ConfirmAsync(string question, string action) => ShowAsync(new Dialog(action, Dialog.Text(question), action) { Icon = IconKind.Info });
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)

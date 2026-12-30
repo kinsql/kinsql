@@ -152,7 +152,7 @@ internal sealed class Dialog : UserControl
     /// <summary>Other things that can be done, on the left.</summary>
     public IReadOnlyList<Control> Extra
     {
-        init
+        set
         {
             foreach (var control in value)
             {

@@ -118,10 +118,18 @@ public sealed partial class Connection(Profile profile) : ViewModel
 
     private async Task<SqlSession> OpenSessionAsync(string schema, bool canWrite, CancellationToken cancel)
     {
+        var provider = Provider;
+        var settings = await SettingsAsync(schema, canWrite, cancel);
+        return await Task.Run(() => provider.OpenAsync(settings, cancel), cancel);
+    }
+
+    /// <summary>How to get to the server from here. It has the password, so it is never shown nor kept.</summary>
+    public async Task<ConnectionSettings> SettingsAsync(string schema, bool canWrite, CancellationToken cancel)
+    {
         // While the tunnel opens, the profile could be changed to another server.
-        var (profile, password, provider, tunnel) = (Profile, _password, Provider, _tunnel);
+        var (profile, password, tunnel) = (Profile, _password, _tunnel);
         if (tunnel != null) await tunnel.EnsureAsync(cancel);
-        var settings = new ConnectionSettings
+        return new ConnectionSettings
         {
             Host = tunnel?.LocalHost ?? profile.Host,
             Port = tunnel?.LocalPort ?? profile.Port,
@@ -138,7 +146,6 @@ public sealed partial class Connection(Profile profile) : ViewModel
             KeyFile = profile.Options.KeyFile,
             BeforeOpen = tunnel == null ? null : tunnel.EnsureAsync,
         };
-        return await Task.Run(() => provider.OpenAsync(settings, cancel), cancel);
     }
 
     private async Task ForgetAsync()

@@ -301,7 +301,7 @@ internal sealed class RolesPage : ToolPage
     {
         _pending.RemoveAll(pending => pending.Changes.Count == 0);
         var count = PendingCount;
-        Tab.Keep(count > 0 ? T.UnsavedAccess(count) : null);
+        Tab.Keep(count > 0 ? T.DiscardStructureQuestion(Tab.Title) : null);
         _count.Text = T.UnsavedChanges(count);
         _hint.Text = Connection.CanWrite ? T.NoAccessChanges : T.NoAccessReadOnly;
         _count.IsVisible = _pencil.IsVisible = _discard.IsVisible = _sqlPart.IsVisible = count > 0;

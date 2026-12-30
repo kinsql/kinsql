@@ -46,6 +46,9 @@ public sealed record ProfileOptions
 [JsonSerializable(typeof(ProfileOptions))]
 internal sealed partial class ProfileJson : JsonSerializerContext;
 
+/// <summary>A copy that was made from this computer. The file is of the user, and it could be moved or deleted.</summary>
+public sealed record BackupEntry(string Id, string ConnectionId, string Database, string Path, string Content, DateTimeOffset Created, long Bytes);
+
 public sealed record Draft(string Id, string ConnectionId, string Schema, string Title, string Text, int Caret);
 
 public sealed record HistoryEntry(string ConnectionId, string Connection, string Schema, string Text, DateTimeOffset Started, TimeSpan Elapsed, long Rows, string Outcome)
@@ -91,6 +94,10 @@ public sealed class LocalData : IDisposable
         ALTER TABLE connections ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE history ADD COLUMN user TEXT NOT NULL DEFAULT '';
         ALTER TABLE history ADD COLUMN first_row INTEGER NOT NULL DEFAULT -1;
+        """,
+        """
+        CREATE TABLE backups (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, database TEXT NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL,
+            created INTEGER NOT NULL, bytes INTEGER NOT NULL) STRICT;
         """,
     ];
 
@@ -274,7 +281,7 @@ public sealed class LocalData : IDisposable
     public void ForgetHistory(int days) => Write("DELETE FROM history WHERE started < @0", DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeMilliseconds());
 
     /// <summary>Everything but the preferences and the open tabs.</summary>
-    public void Clear() => Write("DELETE FROM history; DELETE FROM saved_queries; DELETE FROM ssh_hosts; DELETE FROM connections");
+    public void Clear() => Write("DELETE FROM history; DELETE FROM saved_queries; DELETE FROM ssh_hosts; DELETE FROM backups; DELETE FROM connections");
 
     public void ClearHistory() => Write("DELETE FROM history");
 
@@ -284,6 +291,22 @@ public sealed class LocalData : IDisposable
     public void Save(SavedQuery query) => Write("INSERT OR REPLACE INTO saved_queries (id, name, connection_id, text) VALUES (@0, @1, @2, @3)", query.Id, query.Name, query.ConnectionId, query.Text);
 
     public void DeleteSavedQuery(string id) => Write("DELETE FROM saved_queries WHERE id = @0", id);
+
+    /// <summary>The copies of a connection, the latest first.</summary>
+    public IReadOnlyList<BackupEntry> Backups(string connectionId) => Read("SELECT id, connection_id, database, path, content, created, bytes FROM backups WHERE connection_id = @0 ORDER BY created DESC LIMIT 200", [connectionId],
+        r => new BackupEntry(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(5)), r.GetInt64(6)));
+
+    /// <summary>There is only one in each file.</summary>
+    public void Save(BackupEntry entry)
+    {
+        lock (_lock)
+        {
+            using var transaction = _connection.BeginTransaction();
+            Command("DELETE FROM backups WHERE path = @0 OR id = @1", entry.Path, entry.Id).ExecuteNonQuery();
+            Command("INSERT INTO backups (id, connection_id, database, path, content, created, bytes) VALUES (@0, @1, @2, @3, @4, @5, @6)", entry.Id, entry.ConnectionId, entry.Database, entry.Path, entry.Content, entry.Created.ToUnixTimeMilliseconds(), entry.Bytes).ExecuteNonQuery();
+            transaction.Commit();
+        }
+    }
 
     private List<T> Read<T>(string sql, object[] parameters, Func<SqliteDataReader, T> read)
     {

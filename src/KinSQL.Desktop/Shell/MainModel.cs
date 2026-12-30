@@ -589,6 +589,10 @@ public sealed partial class MainModel : ViewModel, ITabHost
         await Open(row.Connection, row.Schema, $"-- {T.RunFile} {Path.GetFileName(path)}", Path.GetFileName(path)).RunFileAsync(path);
     }
 
+    /// <summary>Runs a file that is already chosen. It asks before.</summary>
+    public Task RunFileAsync(Connection connection, string schema, string path) =>
+        Open(connection, schema, $"-- {T.RunFile} {Path.GetFileName(path)}", Path.GetFileName(path)).RunFileAsync(path);
+
     [RelayCommand]
     public async Task CloseTabAsync(DocumentTab? tab)
     {
@@ -640,6 +644,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
     {
         if (Settings.HistoryDays > 0) _ = WriteAsync(data => data.Add(entry with { Text = SqlSecrets.Hide(entry.Text, syntax) }));
     }
+
+    public Task<IReadOnlyList<BackupEntry>> ReadBackupsAsync(string connectionId) =>
+        _data is { } data ? Task.Run(() => data.Backups(connectionId)) : Task.FromResult<IReadOnlyList<BackupEntry>>([]);
+
+    public Task KeepAsync(BackupEntry entry) => WriteAsync(data => data.Save(entry));
 
     /// <summary>Writes in the background, one thing after another.</summary>
     private async Task WriteAsync(Action<LocalData> write)

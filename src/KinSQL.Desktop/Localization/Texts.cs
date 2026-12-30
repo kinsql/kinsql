@@ -971,6 +971,77 @@ public abstract class Texts
     public abstract string RolesCount(int count);
     public abstract string UnsavedAccess(int count);
 
+    public abstract string NewCopy { get; }
+    public abstract string CopyContent { get; }
+    public abstract string CopyAll { get; }
+    public abstract string CopyStructure { get; }
+    public abstract string CopyData { get; }
+    public abstract string CopyFormat { get; }
+    public abstract string CopyTables { get; }
+    public abstract string FormatDump { get; }
+    public abstract string FormatDumpHelp { get; }
+    public abstract string FormatSqlHelp { get; }
+    public abstract string FormatFile { get; }
+    public abstract string FormatFileHelp { get; }
+    public abstract string WithRoutines { get; }
+    public abstract string AllTablesOf(int count);
+    public abstract string SomeTables(int count, int all);
+    public abstract string ChooseAllTables { get; }
+    public abstract string SaveIn { get; }
+    public abstract string ChooseWord { get; }
+    public abstract string EqualCommand { get; }
+    public abstract string UsesProgram(string program);
+    public abstract string UsesNoProgram { get; }
+    public abstract string LooksForProgram { get; }
+    public abstract string NoProgram(string names);
+    public abstract string NoProgramText(string server);
+    public abstract string ChooseProgramFolder { get; }
+    public abstract string CreateCopy { get; }
+    public abstract string CopyingNow(string size);
+    public abstract string CopyDone(string file, string size, TimeSpan time);
+    public abstract string CopyFailed { get; }
+    public abstract string CopyCanceled { get; }
+    public abstract string CopyWarnings { get; }
+    public abstract string CopyExists(string file);
+    public abstract string ReplaceFile { get; }
+    public abstract string CopyNeedsPlace { get; }
+    public abstract string CopiesMade { get; }
+    public abstract string CopiesMadeText { get; }
+    public abstract string NoCopies { get; }
+    public abstract string FileWord { get; }
+    public abstract string DateWord { get; }
+    public abstract string SizeWord { get; }
+    public abstract string CopyComplete { get; }
+    public abstract string CopyMissing { get; }
+    public abstract string CopyChanged { get; }
+    public abstract string CopyChangedText { get; }
+    public abstract string RestoreWord { get; }
+    public abstract string LocateWord { get; }
+    public abstract string RestoreFromFile { get; }
+    public abstract string RestoreTitle(string file);
+    public abstract string RestoreInto(string database, string server);
+    public abstract string RestoreAction { get; }
+    public abstract string RestoreAdds { get; }
+    public abstract string RestoreAddsText { get; }
+    public abstract string RestoreReplaces { get; }
+    public abstract string RestoreReplacesText { get; }
+    public abstract string RestoreFileText { get; }
+    public abstract string RestoreOwners { get; }
+    public abstract string RestoreOwnersText { get; }
+    public abstract string RestoringNow { get; }
+    public abstract string RestoreDone(string file, TimeSpan time);
+    public abstract string RestoreFailed { get; }
+    public abstract string RestoreStopped { get; }
+    public abstract string RestoreStoppedText { get; }
+    public abstract string RestoreNeedsWriting { get; }
+    public abstract string AuthorityNeeded { get; }
+    public abstract string CopyFirst { get; }
+
+    public abstract string CopyFormatSql { get; }
+    public abstract string CopySearchTables { get; }
+
+    public abstract string RestoreNote(string file);
+
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 

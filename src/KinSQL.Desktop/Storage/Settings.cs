@@ -45,6 +45,12 @@ public sealed partial class Settings : ObservableObject
     [ObservableProperty] public partial char ExportPoint { get; set; } = '.';
     [ObservableProperty] public partial bool ExportMark { get; set; }
 
+    // Copies
+    /// <summary>Where the last one was saved.</summary>
+    [ObservableProperty] public partial string BackupFolder { get; set; } = "";
+    /// <summary>Where the programs of the engines are, if they are not in the usual places.</summary>
+    [ObservableProperty] public partial string ProgramFolder { get; set; } = "";
+
     // Privacy
     /// <summary>It is the only thing that connects without being asked each time, so it starts turned off.</summary>
     [ObservableProperty] public partial bool ChecksUpdates { get; set; }

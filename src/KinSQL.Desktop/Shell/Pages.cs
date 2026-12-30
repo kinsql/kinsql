@@ -20,6 +20,7 @@ internal static class Pages
         PageTab { Kind: PageKind.Diagram } page => new Tools.DiagramPage(page, window),
         PageTab { Kind: PageKind.Processes } page => new Tools.ProcessesPage(page, window),
         PageTab { Kind: PageKind.Roles, Connection: not null } page => new Tools.RolesPage(page, window),
+        PageTab { Kind: PageKind.Backups, Connection: not null } page => new Tools.BackupsPage(page, window),
         PageTab { Kind: PageKind.Statistics } page => new Tools.StatisticsPage(page, window),
         Tables.TableTab table => new Tables.TablePage(table, window),
         Tables.NewTableTab table => new Tables.NewTablePage(table, window),
