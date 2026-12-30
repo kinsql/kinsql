@@ -3,8 +3,11 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.VisualTree;
+using KinSQL.Desktop.Editor;
 
 namespace KinSQL.Desktop.Design;
 
@@ -230,5 +233,25 @@ internal static class Ui
 
     public static Border Rule() => new Border { Height = 1 }.Paint(Border.BackgroundProperty, "Line");
 
-    public static FuncDataTemplate<T> Template<T>(Func<T, Control> build) where T : class => new((item, _) => item == null ? null : build(item));
+    /// <summary>A screen reader says the texts of the item, and not the name of its type.</summary>
+    public static FuncDataTemplate<T> Template<T>(Func<T, Control> build) where T : class => new((item, _) =>
+    {
+        if (item == null) return null;
+        var control = build(item);
+        control.AttachedToVisualTree += (_, _) =>
+        {
+            if (control.FindAncestorOfType<ListBoxItem>() is { } row) AutomationProperties.SetName(row, string.Join(", ", TextsOf(control)));
+        };
+        return control;
+    });
+
+    private static IEnumerable<string> TextsOf(Control control)
+    {
+        if (!control.IsVisible) return [];
+        if (AutomationProperties.GetName(control) is { Length: > 0 } name) return [name];
+        if (control is SqlText { Sql.Length: > 0 } sql) return [sql.Sql];
+        if (control is TextBlock { Text: { Length: > 0 } text }) return [text];
+        if (control is ContentControl { Content: string { Length: > 0 } content }) return [content];
+        return control.GetLogicalChildren().OfType<Control>().SelectMany(TextsOf);
+    }
 }

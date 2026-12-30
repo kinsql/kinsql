@@ -32,8 +32,8 @@ internal sealed class HistoryPage : UserControl, IPage
         _window = window;
         var model = window.Model;
         var connections = new[] { T.AllConnections }.Concat(model.Connections.Select(connection => connection.Name)).ToList();
-        _connection = Ui.Choice(connections, 0, _ => Find());
-        _state = Ui.Choice([T.AllStates, T.StateDone, T.StateFailed, T.StateCanceled], 0, _ => Find());
+        _connection = Ui.Choice(connections, 0, _ => Find()).Named(T.Connection);
+        _state = Ui.Choice([T.AllStates, T.StateDone, T.StateFailed, T.StateCanceled], 0, _ => Find()).Named(T.State);
         (_connection.Width, _state.Width) = (160, 160);
         _wait = new(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => { _wait!.Stop(); Find(); });
         _wait.Stop();

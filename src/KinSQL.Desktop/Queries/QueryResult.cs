@@ -16,6 +16,10 @@ public sealed partial class QueryResult(int number, string sql, int start = -1) 
     public int Number { get; } = number;
     public string Sql { get; } = sql;
     public string Title => $"{Number}";
+
+    /// <summary>What a screen reader says.</summary>
+    public override string ToString() => $"{Title} {Summary}".Trim();
+
     /// <summary>The start of the statement, to know which one it is.</summary>
     public string Summary { get; } = string.Join(' ', sql[..Math.Min(sql.Length, 200)].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 

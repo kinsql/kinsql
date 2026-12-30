@@ -1112,4 +1112,8 @@ internal sealed class EnglishTexts : Texts
     public override string CopySearchTables => "Search tables…";
 
     public override string RestoreNote(string file) => $"-- Restored from {file}";
+
+    public override string OpenTabs => "Open tabs";
+
+    public override string ConnectionAddress => "Address of the connection";
 }

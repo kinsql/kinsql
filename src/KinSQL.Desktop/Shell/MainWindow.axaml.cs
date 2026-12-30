@@ -444,7 +444,7 @@ public sealed partial class MainWindow : Window, IDialogs
         Func<IReadOnlyDictionary<string, string>, bool, CancellationToken, Task<string?>> attempt)
     {
         var boxes = needed.Select((secret, i) => new TextBox { Name = i == needed.Count - 1 ? "PasswordBox" : $"PasswordBox{i}", PasswordChar = '●', Text = known.GetValueOrDefault(secret.Name, "") }).ToList();
-        var save = new CheckBox { Content = T.SavePassword, IsChecked = canSave, IsVisible = canSave };
+        var save = new CheckBox { Name = "SavePasswordBox", Content = T.SavePassword, IsChecked = canSave, IsVisible = canSave };
         var content = new StackPanel { Spacing = 8 };
         for (var i = 0; i < boxes.Count; i++)
         {

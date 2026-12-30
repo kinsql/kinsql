@@ -12,6 +12,9 @@ public abstract partial class DocumentTab : ViewModel
     [ObservableProperty] public partial Connection? Connection { get; set; }
     [ObservableProperty] public partial string Schema { get; set; } = "";
 
+    /// <summary>What a screen reader says.</summary>
+    public override string ToString() => Title;
+
     /// <summary>There is something in it that is not saved in the server.</summary>
     [ObservableProperty] public partial bool IsDirty { get; protected set; }
 

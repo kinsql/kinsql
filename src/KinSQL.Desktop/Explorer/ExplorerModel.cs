@@ -17,6 +17,9 @@ public sealed partial class ExplorerRow(ExplorerKind kind, ExplorerRow? parent, 
     public ExplorerRow? Parent { get; } = parent;
     public string Name { get; } = name;
     public string Detail { get; init; } = "";
+
+    /// <summary>What a screen reader says.</summary>
+    public override string ToString() => $"{(Kind == ExplorerKind.Connection ? Connection.Name : Name)} {Detail}".Trim();
     public Connection Connection { get; init; } = parent?.Connection!;
     /// <summary>Only for tables, views and what is in them.</summary>
     public SchemaObject? Object { get; init; } = parent?.Object;

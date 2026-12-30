@@ -37,6 +37,7 @@ public sealed partial class Connection(Profile profile) : ViewModel
 
     public bool IsConnected => State == ConnectionState.Connected;
     public string Name => Profile.Name;
+    public override string ToString() => Name;
 
     /// <summary>In production each change is always confirmed.</summary>
     public bool ConfirmsWrites => Profile.Environment == DatabaseEnvironment.Production || Profile.Options.ConfirmsWrites;

@@ -37,7 +37,7 @@
           <DockPanel Grid.Column="1" Background="{DynamicResource Surface}">
             <Border x:Name="TabBar" DockPanel.Dock="Top" Height="44" Background="{DynamicResource SurfaceApp}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
               <DockPanel LastChildFill="False">
-                <ListBox x:Name="TabList" DockPanel.Dock="Left" Classes="tabs" Margin="0,0,0,-1" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" PointerReleased="OnTabReleased">
+                <ListBox x:Name="TabList" AutomationProperties.Name="{Binding T.OpenTabs}" DockPanel.Dock="Left" Classes="tabs" Margin="0,0,0,-1" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" PointerReleased="OnTabReleased">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="s:DocumentTab">
                       <StackPanel Orientation="Horizontal" Spacing="9" Background="Transparent" ToolTip.Tip="{Binding Connection.Name}">

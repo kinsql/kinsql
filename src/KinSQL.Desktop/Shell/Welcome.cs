@@ -18,7 +18,7 @@ internal sealed class Welcome : UserControl
         var isFirst = model.Connections.Count == 0;
         var title = new TextBlock { Text = isFirst ? T.WelcomeTitle : T.ReadyTitle, FontSize = 30, LineHeight = 42, LetterSpacing = -0.6, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap, Margin = new(0, 32, 0, 5) };
         title[!TextBlock.FontFamilyProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("BrandFont");
-        var address = new TextBox { Name = "AddressBox", PlaceholderText = T.AddressExample, InnerLeftContent = Ui.InnerIcon(IconKind.Link) }.With("mono");
+        var address = new TextBox { Name = "AddressBox", PlaceholderText = T.AddressExample, InnerLeftContent = Ui.InnerIcon(IconKind.Link) }.With("mono").Named(T.ConnectionAddress);
         var problem = Ui.Text("", "small bad");
         problem.IsVisible = false;
         address.KeyDown += (_, e) =>

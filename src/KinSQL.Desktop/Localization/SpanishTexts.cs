@@ -1112,4 +1112,8 @@ internal sealed class SpanishTexts : Texts
     public override string CopySearchTables => "Buscar tablas…";
 
     public override string RestoreNote(string file) => $"-- Restaurada desde {file}";
+
+    public override string OpenTabs => "Pestañas abiertas";
+
+    public override string ConnectionAddress => "Dirección de la conexión";
 }

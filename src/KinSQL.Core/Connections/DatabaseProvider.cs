@@ -10,6 +10,7 @@ public abstract class DatabaseProvider
     /// <summary>Written in saved connections, so it never changes.</summary>
     public abstract string Id { get; }
     public abstract string Name { get; }
+    public sealed override string ToString() => Name;
     /// <summary>Zero if the database is a file.</summary>
     public abstract int DefaultPort { get; }
     public abstract SqlDialect Dialect { get; }

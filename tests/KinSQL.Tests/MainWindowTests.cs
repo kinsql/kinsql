@@ -1,3 +1,5 @@
+using Avalonia.VisualTree;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -71,6 +73,13 @@ public sealed class MainWindowTests : IDisposable
     {
         Dispatcher.UIThread.RunJobs();
         var frame = window.CaptureRenderedFrame();
+        // Whoever uses a screen reader hears what each control is, in all the screens.
+        var unnamed = window.GetVisualDescendants().OfType<Control>()
+            .Where(control => control is ListBoxItem or Button or TextBox or ComboBox or ListBox && control is { IsEffectivelyVisible: true, TemplatedParent: null })
+            .Select(control => (control, name: ControlAutomationPeer.CreatePeerForElement(control).GetName() ?? ""))
+            .Where(found => found.name.Length == 0 || found.name.Contains("KinSQL.") || found.name.Contains(" { "))
+            .Select(found => $"{found.control.GetType().Name} {found.control.Name} «{found.name}»").Distinct().ToList();
+        Assert.True(unnamed.Count == 0, $"{name}: {string.Join(" | ", unnamed)}");
         if (Environment.GetEnvironmentVariable("KINSQL_SHOTS") is { Length: > 0 } folder) frame?.Save(Path.Combine(folder, $"{name}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
