@@ -13,6 +13,8 @@ internal sealed partial class MySqlSession
     /// <summary>Whether it can say the steps as a tree, and measure them. MySQL can since 8.0.18.</summary>
     private bool HasTree => !IsMaria && Version.TryParse(ServerVersion.Split(' ')[^1], out var version) && version >= new Version(8, 0, 18);
 
+    public override bool CanMeasurePlans => IsMaria || HasTree;
+
     protected override async Task<QueryPlan> ReadPlanAsync(string sql, bool measure, CancellationToken cancel)
     {
         if (measure && !IsMaria && !HasTree) throw new NotSupportedException();
@@ -125,9 +127,12 @@ internal sealed partial class MySqlSession
         return nodes;
     }
 
+    /// <summary>MariaDB adds the time of all the loops, and the other servers do not.</summary>
+    private static double? PerLoop(JsonElement step, double? time) => Number(step, "r_loops") is > 1 and var loops ? time / loops : time;
+
     private static PlanNode StepNode(PlanKind kind, string name, JsonElement step) => step.ValueKind != JsonValueKind.Object ? new(kind, name, "") : new(kind, name, Text(step, "sort_key"))
     {
-        Time = Number(step, "r_total_time_ms"),
+        Time = PerLoop(step, Number(step, "r_total_time_ms")),
         Rows = Number(step, "r_output_rows"),
         Loops = Number(step, "r_loops"),
     };
@@ -151,10 +156,10 @@ internal sealed partial class MySqlSession
         double? rows = Number(table, "r_rows"), filtered = Number(table, "r_filtered");
         return new(access is "ALL" or "" ? PlanKind.Scan : PlanKind.IndexScan, operation, index.Length > 0 ? $"{name} · {index}" : name)
         {
-            Time = Number(table, "r_total_time_ms") ?? (Number(table, "r_table_time_ms") is { } read ? read + (Number(table, "r_other_time_ms") ?? 0) : null),
+            Time = PerLoop(table, Number(table, "r_total_time_ms") ?? (Number(table, "r_table_time_ms") is { } read ? read + (Number(table, "r_other_time_ms") ?? 0) : null)),
             // Here the rows are the ones that were read, and after them how many of each hundred were good.
-            Rows = rows is { } all ? all * (filtered ?? 100) / 100 : null,
-            Discarded = rows is { } readRows && filtered is < 100 ? readRows * (100 - filtered) / 100 : null,
+            Rows = rows is { } all ? Math.Round(all * (filtered ?? 100) / 100, 2) : null,
+            Discarded = rows is { } readRows && filtered is < 100 ? Math.Round(readRows * (100 - filtered.Value) / 100, 2) : null,
             EstimatedRows = Number(table, "rows") ?? Number(table, "rows_produced_per_join") ?? Number(table, "rows_examined_per_scan"),
             Loops = Number(table, "r_loops"),
             Cost = Number(table, "cost"),

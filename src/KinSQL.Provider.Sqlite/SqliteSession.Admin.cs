@@ -5,6 +5,8 @@ namespace KinSQL.Provider.Sqlite;
 
 internal sealed partial class SqliteSession
 {
+    public override bool CanMeasurePlans => false;
+
     /// <summary>It says the steps, and never how long they take.</summary>
     protected override async Task<QueryPlan> ReadPlanAsync(string sql, bool measure, CancellationToken cancel)
     {
@@ -33,13 +35,14 @@ internal sealed partial class SqliteSession
     /// <summary>How much each table takes is only known with a part of SQLite that is not in this one.</summary>
     public override async Task<DatabaseStatistics> MeasureAsync(string schema, CancellationToken cancel = default)
     {
-        var pages = await ListAsync("SELECT c.page_count * s.page_size, f.freelist_count * s.page_size FROM pragma_page_count(@p0) c, pragma_page_size(@p0) s, pragma_freelist_count(@p0) f", [schema], cancel);
+        async Task<long?> Ask(string what) => Integer((await ListAsync($"PRAGMA {Dialect.Quote(schema)}.{what}", [], cancel))[0][0]);
+        var page = await Ask("page_size");
         var tables = new List<TableSize>();
         foreach (var table in await ListObjectsAsync(schema, cancel))
         {
             if (table.Kind == ObjectKind.Table) tables.Add(new(table.Name, await EstimateRowsAsync(schema, table.Name, cancel), null, null));
         }
-        return new([.. tables.OrderByDescending(table => table.Rows)]) { TotalBytes = Integer(pages[0][0]), FreeBytes = Integer(pages[0][1]) };
+        return new([.. tables.OrderByDescending(table => table.Rows)]) { TotalBytes = await Ask("page_count") * page, FreeBytes = await Ask("freelist_count") * page };
     }
 
     public override async Task<SchemaModel> ReadModelAsync(string schema, CancellationToken cancel = default)

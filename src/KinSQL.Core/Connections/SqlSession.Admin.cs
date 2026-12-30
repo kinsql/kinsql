@@ -21,6 +21,9 @@ public abstract partial class SqlSession
         return ReadPlanAsync(sql, measure, cancel);
     }
 
+    /// <summary>It can run a query and say how long each step took.</summary>
+    public virtual bool CanMeasurePlans => true;
+
     protected abstract Task<QueryPlan> ReadPlanAsync(string sql, bool measure, CancellationToken cancel);
 
     public abstract Task<DatabaseStatistics> MeasureAsync(string schema, CancellationToken cancel = default);

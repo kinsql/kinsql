@@ -18,6 +18,9 @@ public abstract class DatabaseProvider
 
     public bool IsFile => DefaultPort == 0;
 
+    /// <summary>It has other sessions, that can be seen and stopped.</summary>
+    public bool HasSessions => !IsFile;
+
     /// <exception cref="UnsafeServerException">The server cannot refuse changes.</exception>
     public abstract Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default);
 
