@@ -144,8 +144,7 @@ public sealed partial class MainWindow : Window
         if (_run is not { } run) return;
         CancelButton.IsEnabled = false;
         ShowProgress();
-        // It connects again to stop the server, which can take a moment.
-        Task.Run(run.Cancel);
+        run.Cancel();
     }
 
     private void OnKey(object? sender, KeyEventArgs e)

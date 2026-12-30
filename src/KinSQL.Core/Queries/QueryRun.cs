@@ -46,8 +46,10 @@ public sealed class QueryRun
     public Exception? Error { get; private set; }
     public TimeSpan Elapsed => _elapsed.Elapsed;
 
-    /// <summary>Asks for it to stop. <see cref="Completion"/> says whether it did.</summary>
-    public void Cancel() => _cancel.Cancel();
+    /// <summary>
+    /// Asks for it to stop, and does not wait. <see cref="Completion"/> says whether it did.
+    /// </summary>
+    public void Cancel() => _ = _cancel.CancelAsync();
 
     /// <summary>Lets the rows be read while they arrive.</summary>
     public void HasColumns(ResultStore store) => _store.TrySetResult(store);
