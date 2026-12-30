@@ -80,3 +80,33 @@ jobs:
         run: |
           dotnet publish tests/KinSQL.ProviderTests -p:Aot=true -c Release -r linux-x64 -o artifacts/provider-tests
           artifacts/provider-tests/KinSQL.ProviderTests $SKIP -failSkips
+
+  system:
+    name: ssh and passwords
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: sudo apt-get update -q && sudo apt-get install -qy openssh-server gnome-keyring libsecret-1-0
+      - name: Prepare an SSH server that only exists during this job
+        run: |
+          mkdir keys
+          ssh-keygen -q -t ed25519 -N "" -f keys/user && ssh-keygen -q -t rsa -b 3072 -N kinsql-test -f keys/locked && ssh-keygen -q -t ed25519 -N "" -f keys/other && ssh-keygen -q -t ed25519 -N "" -f keys/host
+          sudo useradd --create-home kinsql && echo "kinsql:kinsql-test" | sudo chpasswd
+          cat keys/user.pub keys/locked.pub | sudo tee /etc/ssh/kinsql_keys >/dev/null
+          printf 'Port 55422\nListenAddress 127.0.0.1\nHostKey %s/keys/host\nAuthorizedKeysFile /etc/ssh/kinsql_keys\nPasswordAuthentication yes\nUsePAM yes\nAllowTcpForwarding yes\n' "$PWD" > sshd_config
+          sudo mkdir -p /run/sshd && sudo chown root keys/host && sudo /usr/sbin/sshd -f "$PWD/sshd_config"
+      - name: Tests
+        env:
+          KINSQL_TEST_SSH_AGENT: "1"
+          KINSQL_TEST_SECRETS: "1"
+        run: |
+          export KINSQL_TEST_SSH="127.0.0.1;55422;kinsql;$PWD/keys;kinsql-test"
+          dotnet build tests/KinSQL.Tests -c Release
+          eval "$(ssh-agent)" && ssh-add keys/user
+          dbus-run-session -- bash -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null && dotnet run --no-build --project tests/KinSQL.Tests -c Release -- -class KinSQL.Tests.SshTunnelTests -class KinSQL.Tests.SecretStoreTests -failSkips'

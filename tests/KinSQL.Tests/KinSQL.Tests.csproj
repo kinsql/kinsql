@@ -6,6 +6,8 @@
     <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Avalonia.Skia" />
     <PackageReference Include="xunit.v3" />
+    <Compile Include="../KinSQL.ProviderTests/FailingProxy.cs" />
+    <Compile Include="../KinSQL.ProviderTests/TestServer.cs" />
     <ProjectReference Include="../../src/KinSQL.Core/KinSQL.Core.csproj" />
     <ProjectReference Include="../../src/KinSQL.Desktop/KinSQL.Desktop.csproj" />
   </ItemGroup>

@@ -18,6 +18,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="SSH.NET" />
     <ProjectReference Include="../KinSQL.Core/KinSQL.Core.csproj" />
     <ProjectReference Include="../KinSQL.Provider.MySql/KinSQL.Provider.MySql.csproj" />
     <ProjectReference Include="../KinSQL.Provider.PostgreSql/KinSQL.Provider.PostgreSql.csproj" />
