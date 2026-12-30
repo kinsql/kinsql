@@ -33,7 +33,7 @@ public class ResultGridTests
 
     private static ResultStore Rows(int count, int columns = 20)
     {
-        var store = new ResultStore([.. Enumerable.Range(0, columns).Select(c => new ResultColumn($"c{c}", "X", false, c % 2 == 0))]);
+        var store = new ResultStore([.. Enumerable.Range(0, columns).Select(c => new ResultColumn($"c{c}", "X", c % 2 == 0))]);
         Add(store, 0, count);
         return store;
     }

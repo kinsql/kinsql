@@ -17,8 +17,7 @@ internal sealed class RowDecoder
         var columns = reader.GetColumnSchema().Cast<MySqlDbColumn>().ToArray();
         _decoders = Array.ConvertAll(columns, c => Decoder(c.ProviderType));
         Columns = Array.ConvertAll(columns, c => new ResultColumn(
-            c.ColumnName, reader.GetDataTypeName(c.ColumnOrdinal ?? 0),
-            _decoders[c.ColumnOrdinal ?? 0] == Bytes, IsNumber(c.ProviderType)));
+            c.ColumnName, reader.GetDataTypeName(c.ColumnOrdinal ?? 0), IsNumber(c.ProviderType)));
     }
 
     public IReadOnlyList<ResultColumn> Columns { get; }

@@ -195,7 +195,7 @@ public sealed class ResultGrid : Grid
 
         private string Shown(in CellReader cell, int column, int maxLength)
         {
-            var text = cell.Text(_store!.Columns[column].IsBinary, maxLength);
+            var text = cell.Text(maxLength);
             foreach (var c in text)
             {
                 // A line break would draw over the next rows.
@@ -433,7 +433,7 @@ public sealed class ResultGrid : Grid
             if (_selectedRow < 0 || _store is not { } store || !store.TryRead(_selectedRow, out var row)) return null;
             var cells = row.Cells();
             for (var c = 0; c <= _selectedColumn; c++) cells.Next();
-            return cells.IsNull ? "" : cells.Text(store.Columns[_selectedColumn].IsBinary, maxLength);
+            return cells.IsNull ? "" : cells.Text(maxLength);
         }
 
         public void Select(long row, int column)

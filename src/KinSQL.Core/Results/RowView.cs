@@ -22,6 +22,7 @@ public ref struct CellReader(ReadOnlySpan<byte> data)
 
     public int Position { get; private set; }
     public bool IsNull { get; private set; }
+    public bool IsBinary { get; private set; }
     public ReadOnlySpan<byte> Value { get; private set; }
 
     public void Next()
@@ -34,15 +35,16 @@ public ref struct CellReader(ReadOnlySpan<byte> data)
             if (part < 0x80) break;
         }
         IsNull = length == 0;
-        Value = IsNull ? default : _data.Slice(Position, (int)length - 1);
+        IsBinary = !IsNull && ((length - 1) & 1) == 1;
+        Value = IsNull ? default : _data.Slice(Position, (int)((length - 1) >> 1));
         Position += Value.Length;
     }
 
     /// <summary>The current cell as text. Bytes are written as 0x… like MySQL reads them.</summary>
     /// <param name="maxLength">The most characters to return. The rest is replaced by an ellipsis.</param>
-    public readonly string Text(bool isBinary, int maxLength = int.MaxValue)
+    public readonly string Text(int maxLength = int.MaxValue)
     {
-        if (isBinary)
+        if (IsBinary)
         {
             var most = maxLength == int.MaxValue ? int.MaxValue : maxLength / 2;
             return Value.Length <= most

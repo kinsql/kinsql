@@ -4,8 +4,8 @@ using System.Text;
 namespace KinSQL.Core.Results;
 
 /// <summary>
-/// Encodes one row. Each cell is its length plus one as a varint, and then its
-/// bytes. A zero is NULL.
+/// Encodes one row. Each cell is a varint and then its bytes. The varint is zero
+/// for NULL, and if not, one plus twice the length, plus one more for a binary value.
 /// </summary>
 public sealed class RowWriter
 {
@@ -23,16 +23,24 @@ public sealed class RowWriter
 
     public void Null() => WriteLength(0);
 
+    /// <summary>A binary value.</summary>
     public void Bytes(ReadOnlySpan<byte> value)
     {
-        WriteLength((uint)value.Length + 1);
+        WriteLength(((uint)value.Length << 1) + 2);
+        _buffer.Write(value);
+    }
+
+    /// <summary>A text that is already in UTF-8.</summary>
+    public void Utf8(ReadOnlySpan<byte> value)
+    {
+        WriteLength(((uint)value.Length << 1) + 1);
         _buffer.Write(value);
     }
 
     public void Text(ReadOnlySpan<char> value)
     {
         var length = Encoding.UTF8.GetByteCount(value);
-        WriteLength((uint)length + 1);
+        WriteLength(((uint)length << 1) + 1);
         _buffer.Advance(Encoding.UTF8.GetBytes(value, _buffer.GetSpan(length)));
     }
 
@@ -41,7 +49,7 @@ public sealed class RowWriter
     {
         Span<byte> text = stackalloc byte[128];
         if (!value.TryFormat(text, out var length, format, null)) throw new FormatException("The value is too long");
-        Bytes(text[..length]);
+        Utf8(text[..length]);
     }
 
     private void WriteLength(uint value)

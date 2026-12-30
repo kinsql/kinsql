@@ -71,7 +71,7 @@ public class MySqlSessionTests : IAsyncLifetime
             for (var c = 0; c < values.Length; c++)
             {
                 cells.Next();
-                values[c] = cells.IsNull ? null : cells.Text(store.Columns[c].IsBinary);
+                values[c] = cells.IsNull ? null : cells.Text();
             }
             rows.Add(values);
         }

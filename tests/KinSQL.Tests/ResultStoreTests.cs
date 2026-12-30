@@ -6,7 +6,7 @@ namespace KinSQL.Tests;
 public class ResultStoreTests
 {
     private static readonly ResultColumn[] Columns =
-        [new("id", "BIGINT", false, true), new("name", "VARCHAR", false, false), new("data", "BLOB", true, false)];
+        [new("id", "BIGINT", true), new("name", "VARCHAR", false), new("data", "BLOB", false)];
 
     private static void Fill(ResultStore store, int from, int count)
     {
@@ -27,12 +27,12 @@ public class ResultStoreTests
         Assert.True(store.TryRead(i, out var row));
         var cells = row.Cells();
         cells.Next();
-        Assert.Equal(i.ToString(), cells.Text(false));
+        Assert.Equal(i.ToString(), cells.Text());
         cells.Next();
         Assert.Equal(i % 3 == 0, cells.IsNull);
-        if (i % 3 != 0) Assert.Equal($"Cúcuta {i}", cells.Text(false));
+        if (i % 3 != 0) Assert.Equal($"Cúcuta {i}", cells.Text());
         cells.Next();
-        Assert.Equal($"0x{(byte)i:X2}FF", cells.Text(true));
+        Assert.Equal($"0x{(byte)i:X2}FF", cells.Text());
     }
 
     [Fact]
@@ -93,8 +93,8 @@ public class ResultStoreTests
         var cells = big.Cells();
         cells.Next();
         cells.Next();
-        Assert.Equal(300_000, cells.Text(false).Length);
-        Assert.Equal(new string('ñ', 20) + "…", cells.Text(false, 20));
+        Assert.Equal(300_000, cells.Text().Length);
+        Assert.Equal(new string('ñ', 20) + "…", cells.Text(20));
     }
 
     [Fact]
@@ -133,9 +133,9 @@ public class ResultStoreTests
         row.Text("abcd");
         var cells = new CellReader(row.Row);
         cells.Next();
-        Assert.Equal("ab…", cells.Text(false, 3));
+        Assert.Equal("ab…", cells.Text(3));
         cells.Next();
-        Assert.Equal("abcd", cells.Text(false, 4));
-        Assert.Equal("abc…", cells.Text(false, 3));
+        Assert.Equal("abcd", cells.Text(4));
+        Assert.Equal("abc…", cells.Text(3));
     }
 }
