@@ -94,7 +94,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         if (info.Commits && Transaction == TransactionState.Open) throw new QueryRefusedException(new(RefusalReason.CommitsTransaction));
         CheckTransaction();
         if (_running is { Completion.IsCompleted: false }) throw new InvalidOperationException("A query is already running");
-        return _running = new QueryRun((run, cancel) => FetchAsync(sql, write ? info : null, maxResultBytes, run, cancel));
+        return _running = new QueryRun((run, cancel) => FetchAsync(sql, write ? info : null, new StoreTarget(maxResultBytes), run, cancel));
     }
 
     private async Task<DbConnection> EnsureOpenAsync(CancellationToken cancel)
@@ -102,7 +102,11 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         if (_connection is { State: ConnectionState.Open } open && await AnswersAsync(open)) return open;
         if (_connection is { } lost) await DiscardAsync(lost);
         // Going on in another connection as if nothing had happened could change other data than the user expects.
-        if (Transaction == TransactionState.Open) throw Lose(null);
+        if (Transaction == TransactionState.Open)
+        {
+            Transaction = TransactionState.Lost;
+            throw new TransactionLostException(TransactionState.Lost);
+        }
         if (_hasState)
         {
             _hasState = false;
@@ -122,7 +126,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
             throw;
         }
         _lastUsed = Environment.TickCount64;
-        return _connection = connection;
+        return _connection = _owner = connection;
     }
 
     /// <summary>
@@ -146,16 +150,16 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
     }
 
     /// <param name="write">What it does, or null if it only reads.</param>
-    private async Task FetchAsync(string sql, StatementInfo? write, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    private async Task FetchAsync(string sql, StatementInfo? write, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         await _busy.WaitAsync(cancel);
         try
         {
             CheckTransaction();
             var connection = await EnsureOpenAsync(cancel);
-            var work = Transaction == TransactionState.Open ? RunInTransactionAsync(connection, sql, write, maxResultBytes, run, cancel)
-                : write != null ? WriteAsync(connection, sql, write, maxResultBytes, run, cancel)
-                : ReadAsync(connection, sql, maxResultBytes, run, cancel);
+            var work = Transaction == TransactionState.Open ? RunInTransactionAsync(connection, sql, write, target, run, cancel)
+                : write != null ? WriteAsync(connection, sql, write, target, run, cancel)
+                : ReadAsync(connection, sql, target, run, cancel);
             if (!await EndsAsync(work, connection, cancel))
                 throw new OutcomeUnknownException(new TimeoutException("The server did not answer to the request to stop"));
             try
@@ -189,7 +193,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         await Task.WhenAny(work, DeadlineAsync(work, cancel));
         if (work.IsCompleted) return true;
         // The driver ends by itself when it finds out.
-        _connection = null;
+        _connection = _owner = null;
         if (Transaction == TransactionState.Open) Transaction = TransactionState.Lost;
         _ = work.ContinueWith(ended => { _ = ended.Exception; return CloseAsync(connection); }, TaskScheduler.Default);
         return false;
@@ -204,12 +208,12 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         if (!query.IsCompleted) await Task.WhenAny(query, Task.Delay(StopTimeout, CancellationToken.None));
     }
 
-    private async Task ReadAsync(DbConnection connection, string sql, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    private async Task ReadAsync(DbConnection connection, string sql, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         await ExecuteAsync(connection, BeginReadOnly, cancel);
         try
         {
-            await ReadRowsAsync(connection, sql, maxResultBytes, run, cancel);
+            await ReadRowsAsync(connection, sql, target, run, cancel);
         }
         catch
         {
@@ -219,7 +223,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         await ExecuteAsync(connection, "ROLLBACK", CancellationToken.None);
     }
 
-    private async Task ReadRowsAsync(DbConnection connection, string sql, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    private async Task ReadRowsAsync(DbConnection connection, string sql, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         await using var command = CreateCommand(connection, sql);
         using var stopping = StopWhenAsked(command, cancel);
@@ -228,8 +232,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         try
         {
             var decoder = CreateDecoder(reader);
-            var store = new ResultStore(decoder.Columns, maxResultBytes);
-            run.HasColumns(store);
+            target.Start(decoder.Columns, run);
             var row = new RowWriter();
             while (await reader.ReadAsync(cancel))
             {
@@ -238,7 +241,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
                 cancel.ThrowIfCancellationRequested();
                 row.Clear();
                 decoder.Read(row);
-                store.Add(row);
+                target.Add(row);
             }
             finished = true;
         }

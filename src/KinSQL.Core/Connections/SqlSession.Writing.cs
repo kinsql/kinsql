@@ -35,24 +35,75 @@ public abstract partial class SqlSession
     /// <summary>Where a table is looked for now, if its schema is not written.</summary>
     protected abstract Task<string> ReadDefaultSchemaAsync(DbConnection connection, CancellationToken cancel);
 
+    /// <summary>
+    /// Says in which schema the server finds a table if its schema is not written, or NULL if it is a temporary one or
+    /// there is none. If it is null, it is always the default one.
+    /// </summary>
+    protected virtual string? FindSchemaSql(string table) => null;
+
+    /// <summary>In which schema this session finds a table now, or null.</summary>
+    public Task<string?> FindSchemaAsync(string table, CancellationToken cancel = default) => AloneAsync(async () =>
+    {
+        if (FindSchemaSql(table) is not { } sql) return DefaultSchema;
+        // Another connection could find another one.
+        if (_connection is not { State: ConnectionState.Open } connection || Transaction is not (TransactionState.None or TransactionState.Open)) return null;
+        await using var command = CreateCommand(connection, sql);
+        return await command.ExecuteScalarAsync(cancel) as string;
+    });
+
     /// <summary>After undoing. Some tables of MySQL cannot undo.</summary>
     protected virtual Task<bool> WasAllUndoneAsync(DbConnection connection) => Task.FromResult(true);
 
     /// <summary>What an edit needs so that no value is changed in silence, and how to leave it as it was.</summary>
     protected virtual (string Before, string After)? StrictEdits => null;
 
+    /// <summary><see cref="Setup"/> without what would end a transaction.</summary>
+    protected virtual string SetupInTransaction => Setup;
+
+    /// <summary>
+    /// Makes the server refuse the changes of what looks like a read, inside a transaction that can write. Null if it
+    /// cannot. The end of the savepoint undoes the first text, and the second one does what is left.
+    /// </summary>
+    protected virtual (string Before, string? After)? ReadOnlyStep => null;
+
+    /// <summary>Whether what a statement did is undone when it fails, whatever it is. In MySQL it depends on the table.</summary>
+    protected virtual bool UndoesFailures => true;
+
     protected virtual async Task<bool> IsInTransactionAsync(DbConnection connection)
     {
-        try
+        for (var isFirst = true; ; isFirst = false)
         {
-            await ExecuteAsync(connection, $"SAVEPOINT {Step}", CancellationToken.None);
-            await ExecuteAsync(connection, $"RELEASE SAVEPOINT {Step}", CancellationToken.None);
-            return true;
+            try
+            {
+                await ExecuteAsync(connection, $"SAVEPOINT {Step}", CancellationToken.None);
+                await ExecuteAsync(connection, $"RELEASE SAVEPOINT {Step}", CancellationToken.None);
+                return true;
+            }
+            catch (Exception e) when (isFirst && IsStopped(e) && connection.State == ConnectionState.Open)
+            {
+                // The request to stop was for the statement before.
+            }
+            catch (Exception e) when (IsAnswer(e) && connection.State == ConnectionState.Open)
+            {
+                return false;
+            }
         }
-        catch (Exception e) when (IsAnswer(e) && connection.State == ConnectionState.Open)
-        {
-            return false;
-        }
+    }
+
+    // The connection that is being used. The work that was given up goes on until the driver finds out, and what it
+    // finds is of another time: it must not change what is known of the new connection.
+    private DbConnection? _owner;
+
+    private bool Owns(DbConnection connection) => _owner == connection;
+
+    private void Set(DbConnection connection, TransactionState state)
+    {
+        if (Owns(connection)) Transaction = state;
+    }
+
+    private void KeepState(DbConnection connection)
+    {
+        if (Owns(connection)) _hasState = true;
     }
 
     private bool Answered(Exception error, DbConnection connection) =>
@@ -63,9 +114,9 @@ public abstract partial class SqlSession
         if (Transaction is TransactionState.Lost or TransactionState.Ended) throw new TransactionLostException(Transaction);
     }
 
-    private TransactionLostException Lose(Exception? cause)
+    private TransactionLostException Lose(DbConnection connection, Exception? cause)
     {
-        Transaction = TransactionState.Lost;
+        Set(connection, TransactionState.Lost);
         return new TransactionLostException(TransactionState.Lost, cause);
     }
 
@@ -81,7 +132,7 @@ public abstract partial class SqlSession
         try
         {
             await ExecuteAsync(connection, Setup, CancellationToken.None);
-            if (_hasState) DefaultSchema = await ReadDefaultSchemaAsync(connection, CancellationToken.None);
+            if (_hasState) await ReadSchemaAgainAsync(connection);
         }
         catch (Exception)
         {
@@ -90,8 +141,14 @@ public abstract partial class SqlSession
         }
     }
 
+    private async Task ReadSchemaAgainAsync(DbConnection connection)
+    {
+        var schema = await ReadDefaultSchemaAsync(connection, CancellationToken.None);
+        if (Owns(connection)) DefaultSchema = schema;
+    }
+
     /// <summary>One statement that is saved when it ends.</summary>
-    private async Task WriteAsync(DbConnection connection, string sql, StatementInfo info, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    private async Task WriteAsync(DbConnection connection, string sql, StatementInfo info, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         await ExecuteAsync(connection, AllowWrites, CancellationToken.None);
         if (cancel.IsCancellationRequested)
@@ -101,8 +158,7 @@ public abstract partial class SqlSession
         }
         try
         {
-            await ReadWrittenAsync(connection, sql, maxResultBytes, run, cancel);
-            _hasState |= info.LeavesState;
+            await ReadWrittenAsync(connection, sql, target, run, cancel);
         }
         catch (Exception e)
         {
@@ -111,16 +167,45 @@ public abstract partial class SqlSession
                 await DiscardAsync(connection);
                 throw new OutcomeUnknownException(e);
             }
-            // A procedure can have changed settings before it failed.
-            _hasState |= info.LeavesState;
-            await ProtectAsync(connection);
+            // What is called can have saved something before it failed.
+            run.WasUndone = info.LeavesState ? false : UndoesFailures ? true : null;
+            // It can also have changed settings, or have left a transaction open. The next one would save it.
+            if (info.LeavesState)
+            {
+                KeepState(connection);
+                await UndoWritesAsync(connection, cancel);
+            }
+            else await ProtectAsync(connection);
             throw;
+        }
+        if (info.LeavesState)
+        {
+            KeepState(connection);
+            if (await LeftTransactionAsync(connection)) return;
         }
         await ProtectAsync(connection);
     }
 
+    /// <summary>Whether what was called started a transaction and did not end it. Then the user decides how it ends.</summary>
+    private async Task<bool> LeftTransactionAsync(DbConnection connection)
+    {
+        try
+        {
+            if (!await IsInTransactionAsync(connection)) return false;
+        }
+        catch (Exception e)
+        {
+            // It is not known whether what it did needs to be saved.
+            await DiscardAsync(connection);
+            throw new OutcomeUnknownException(e);
+        }
+        Set(connection, TransactionState.Open);
+        await SetUpInTransactionAsync(connection);
+        return true;
+    }
+
     /// <summary>One statement inside the transaction of the user. If it fails, only what it did is undone.</summary>
-    private async Task RunInTransactionAsync(DbConnection connection, string sql, StatementInfo? write, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    private async Task RunInTransactionAsync(DbConnection connection, string sql, StatementInfo? write, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         try
         {
@@ -129,59 +214,94 @@ public abstract partial class SqlSession
         catch (Exception e)
         {
             await DiscardAsync(connection);
-            throw Lose(e);
+            throw Lose(connection, e);
         }
+        var readOnly = write == null ? ReadOnlyStep : null;
         try
         {
-            if (write == null) await ReadRowsAsync(connection, sql, maxResultBytes, run, cancel);
-            else await ReadWrittenAsync(connection, sql, maxResultBytes, run, cancel);
+            if (readOnly is { } step) await ExecuteAsync(connection, step.Before, CancellationToken.None);
+            if (write == null) await ReadRowsAsync(connection, sql, target, run, cancel);
+            else await ReadWrittenAsync(connection, sql, target, run, cancel);
         }
         catch (Exception e)
         {
             if (await UndoStepAsync(connection))
             {
+                run.WasUndone = write is not { LeavesState: true } && await SaysAllUndoneAsync(connection);
                 if (write is { LeavesState: true }) await SetUpInTransactionAsync(connection);
+                await AllowAgainAsync();
                 throw;
             }
             await DiscardAsync(connection);
-            var lost = Lose(e);
+            var lost = Lose(connection, e);
             // What is called could have saved something by itself.
             if (write is { LeavesState: true }) throw new OutcomeUnknownException(e);
             throw lost;
         }
-        if (!await TryAsync(connection, $"RELEASE SAVEPOINT {Step}"))
+        try
+        {
+            if (readOnly != null) await ExecuteAsync(connection, $"ROLLBACK TO SAVEPOINT {Step}", CancellationToken.None);
+            await ExecuteAsync(connection, $"RELEASE SAVEPOINT {Step}", CancellationToken.None);
+        }
+        catch (Exception e)
         {
             if (connection.State != ConnectionState.Open)
             {
                 await DiscardAsync(connection);
-                if (write is { LeavesState: true })
-                {
-                    Transaction = TransactionState.Lost;
-                    throw new OutcomeUnknownException(null);
-                }
-                throw Lose(null);
+                var lost = Lose(connection, e);
+                if (write is { LeavesState: true }) throw new OutcomeUnknownException(e);
+                throw lost;
             }
-            Transaction = TransactionState.Ended;
-            _hasState = true;
-            await ProtectAsync(connection);
+            // The request to stop arrived late, and found this.
+            if (IsStopped(e) && await UndoStepAsync(connection))
+            {
+                run.WasUndone = write is not { LeavesState: true } && await SaysAllUndoneAsync(connection);
+                if (write is { LeavesState: true }) await SetUpInTransactionAsync(connection);
+                await AllowAgainAsync();
+                throw;
+            }
+            Set(connection, TransactionState.Ended);
+            KeepState(connection);
+            // There can be another transaction open. It is undone when the user knows it.
+            if (!await TryAsync(connection, SetupInTransaction)) await DiscardAsync(connection);
             return;
         }
         if (write is { LeavesState: true }) await SetUpInTransactionAsync(connection);
+        await AllowAgainAsync();
+
+        async Task AllowAgainAsync()
+        {
+            if (readOnly is not { After: { } after } || await TryAsync(connection, after)) return;
+            await DiscardAsync(connection);
+            throw Lose(connection, null);
+        }
+    }
+
+    private async Task<bool> SaysAllUndoneAsync(DbConnection connection)
+    {
+        try
+        {
+            return await WasAllUndoneAsync(connection);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>Like <see cref="ProtectAsync"/>, for the settings that matter while the transaction goes on.</summary>
     private async Task SetUpInTransactionAsync(DbConnection connection)
     {
-        _hasState = true;
+        KeepState(connection);
         try
         {
-            await ExecuteAsync(connection, Setup, CancellationToken.None);
-            DefaultSchema = await ReadDefaultSchemaAsync(connection, CancellationToken.None);
+            await ExecuteAsync(connection, SetupInTransaction, CancellationToken.None);
+            await ReadSchemaAgainAsync(connection);
         }
         catch (Exception e)
         {
             await DiscardAsync(connection);
-            throw Lose(e);
+            throw Lose(connection, e);
         }
     }
 
@@ -210,20 +330,20 @@ public abstract partial class SqlSession
     /// Runs something that writes until the server says how it ended. Being too large or closing the result does not
     /// stop it, because then it would not be known whether it was saved.
     /// </summary>
-    private async Task ReadWrittenAsync(DbConnection connection, string sql, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    private async Task ReadWrittenAsync(DbConnection connection, string sql, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         await using var command = CreateCommand(connection, sql);
         using var stopping = StopWhenAsked(command, cancel);
         await using var asking = AskToStop(command, cancel);
         await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
-        ResultStore? store = null;
+        var hasResult = false;
         do
         {
             if (reader.FieldCount == 0) continue;
-            var isFirst = store == null;
-            if (!isFirst) run.MoreResults++;
-            var decoder = isFirst ? CreateDecoder(reader) : null;
-            if (decoder != null) run.HasColumns(store = new ResultStore(decoder.Columns, maxResultBytes));
+            if (hasResult) run.MoreResults++;
+            var decoder = hasResult ? null : CreateDecoder(reader);
+            hasResult = true;
+            if (decoder != null) target.Start(decoder.Columns, run);
             var row = new RowWriter();
             while (await reader.ReadAsync(CancellationToken.None))
             {
@@ -232,7 +352,7 @@ public abstract partial class SqlSession
                 decoder.Read(row);
                 try
                 {
-                    store!.Add(row);
+                    target.Add(row);
                 }
                 catch (Exception)
                 {
@@ -268,7 +388,7 @@ public abstract partial class SqlSession
         var beginning = BeginWriteAsync(connection);
         if (!await EndsAsync(beginning, connection, cancel)) throw new OperationCanceledException(cancel);
         await beginning;
-        Transaction = TransactionState.Open;
+        Set(connection, TransactionState.Open);
     });
 
     private async Task BeginWriteAsync(DbConnection connection)
@@ -304,7 +424,7 @@ public abstract partial class SqlSession
         var checking = IsInTransactionAsync(connection);
         var isOpen = false;
         Exception? problem = null;
-        if (!await EndsAsync(checking, connection, cancel)) throw Lose(new TimeoutException("The server did not answer"));
+        if (!await EndsAsync(checking, connection, cancel)) throw Lose(connection, new TimeoutException("The server did not answer"));
         try
         {
             isOpen = await checking;
@@ -316,7 +436,7 @@ public abstract partial class SqlSession
         if (!isOpen)
         {
             await DiscardAsync(connection);
-            throw Lose(problem);
+            throw Lose(connection, problem);
         }
         var saving = ExecuteAsync(connection, "COMMIT", CancellationToken.None);
         if (!await EndsAsync(saving, connection, cancel))
@@ -333,7 +453,7 @@ public abstract partial class SqlSession
             if (!Answered(e, connection))
             {
                 await DiscardAsync(connection);
-                Transaction = TransactionState.None;
+                Set(connection, TransactionState.None);
                 throw new OutcomeUnknownException(e);
             }
             var isStillOpen = false;
@@ -345,11 +465,11 @@ public abstract partial class SqlSession
             {
                 await DiscardAsync(connection);
             }
-            Transaction = isStillOpen ? TransactionState.Open : TransactionState.None;
+            Set(connection, isStillOpen ? TransactionState.Open : TransactionState.None);
             if (!isStillOpen && _connection != null) await ProtectAsync(connection);
             throw new CommitFailedException(isStillOpen, e);
         }
-        Transaction = TransactionState.None;
+        Set(connection, TransactionState.None);
         await ProtectAsync(connection);
     }
 
@@ -359,7 +479,8 @@ public abstract partial class SqlSession
     {
         var state = Transaction;
         Transaction = TransactionState.None;
-        if (state != TransactionState.Open || _connection is not { } connection) return true;
+        // Also if it is lost or ended: what is left in the connection is not known.
+        if (state == TransactionState.None || _connection is not { } connection) return true;
         return await UndoWritesAsync(connection, cancel);
     });
 
@@ -375,6 +496,7 @@ public abstract partial class SqlSession
             {
                 await ExecuteAsync(connection, "ROLLBACK", CancellationToken.None);
                 var all = await WasAllUndoneAsync(connection);
+                if (StrictEdits is { } strict) await ExecuteAsync(connection, strict.After, CancellationToken.None);
                 await ProtectAsync(connection);
                 return all;
             }
@@ -390,16 +512,18 @@ public abstract partial class SqlSession
     /// Makes all the edits or none. Before each one, the row is locked and compared with what the user saw. Without an open
     /// transaction they are saved at the end. With one, they stay in it.
     /// </summary>
+    /// <returns>The values that the server keeps in another way than they were written, like a number that it rounds.</returns>
     /// <exception cref="EditConflictException">A row is not like the user saw it. Nothing was changed.</exception>
     /// <exception cref="OutcomeUnknownException">The connection was lost while saving.</exception>
-    public Task ApplyAsync(IReadOnlyList<RowEdit> edits, CancellationToken cancel = default) => AloneAsync(async () =>
+    public Task<IReadOnlyList<KeptValue>> ApplyAsync(IReadOnlyList<RowEdit> edits, CancellationToken cancel = default) => AloneAsync(async () =>
     {
+        var kept = new List<KeptValue>();
         if (!settings.CanWrite) throw new QueryRefusedException(new(RefusalReason.ReadOnlyConnection));
         CheckTransaction();
         var connection = await EnsureOpenAsync(cancel);
         var isInside = Transaction == TransactionState.Open;
-        var editing = EditAllAsync(connection, edits, isInside, cancel);
-        if (!await EndsAsync(editing, connection, cancel)) throw isInside ? Lose(null) : new OperationCanceledException(cancel);
+        var editing = EditAllAsync(connection, edits, kept, isInside, cancel);
+        if (!await EndsAsync(editing, connection, cancel)) throw isInside ? new TransactionLostException(TransactionState.Lost) : new OperationCanceledException(cancel);
         try
         {
             await editing;
@@ -407,22 +531,30 @@ public abstract partial class SqlSession
         catch (Exception e)
         {
             var isOpen = connection.State == ConnectionState.Open;
+            var isUndone = true;
             if (!isInside)
             {
                 // Saving was not asked for, so without a connection it is undone as well.
-                if (isOpen) await UndoWritesAsync(connection, cancel);
+                if (isOpen) isUndone = await UndoWritesAsync(connection, cancel);
                 else await DiscardAsync(connection);
             }
-            else if (!await UndoStepAsync(connection))
+            else if (await UndoStepAsync(connection))
+            {
+                isUndone = await SaysAllUndoneAsync(connection);
+                if (StrictEdits is { } strict) await TryAsync(connection, strict.After);
+            }
+            else
             {
                 await DiscardAsync(connection);
-                throw Lose(e);
+                throw Lose(connection, e);
             }
+            // A trigger can write to a table that cannot undo.
+            if (!isUndone) throw new NotUndoneException(e);
             if (cancel.IsCancellationRequested && isOpen && (e is OperationCanceledException || IsStopped(e))) throw new OperationCanceledException(cancel);
             throw;
         }
-        if (isInside) return;
-        Transaction = TransactionState.Open;
+        if (isInside) return (IReadOnlyList<KeptValue>)kept;
+        Set(connection, TransactionState.Open);
         try
         {
             await SaveAsync(connection, cancel);
@@ -439,31 +571,27 @@ public abstract partial class SqlSession
             Transaction = TransactionState.None;
             throw new CommitFailedException(false, e.InnerException ?? e);
         }
+        return kept;
     });
 
-    private async Task EditAllAsync(DbConnection connection, IReadOnlyList<RowEdit> edits, bool isInside, CancellationToken cancel)
+    private async Task EditAllAsync(DbConnection connection, IReadOnlyList<RowEdit> edits, List<KeptValue> kept, bool isInside, CancellationToken cancel)
     {
         await ExecuteAsync(connection, isInside ? $"SAVEPOINT {Step}" : BeginWrite, CancellationToken.None);
         if (StrictEdits is not { } strict)
         {
-            await EditEachAsync(connection, edits, cancel);
+            await EditEachAsync(connection, edits, kept, cancel);
         }
         else
         {
             await ExecuteAsync(connection, strict.Before, CancellationToken.None);
-            try
-            {
-                await EditEachAsync(connection, edits, cancel);
-            }
-            finally
-            {
-                await TryAsync(connection, strict.After);
-            }
+            // If it fails, this is done after undoing, because it would hide the warnings of what could not be undone.
+            await EditEachAsync(connection, edits, kept, cancel);
+            await ExecuteAsync(connection, strict.After, CancellationToken.None);
         }
         if (isInside) await ExecuteAsync(connection, $"RELEASE SAVEPOINT {Step}", CancellationToken.None);
     }
 
-    private async Task EditEachAsync(DbConnection connection, IReadOnlyList<RowEdit> edits, CancellationToken cancel)
+    private async Task EditEachAsync(DbConnection connection, IReadOnlyList<RowEdit> edits, List<KeptValue> kept, CancellationToken cancel)
     {
         for (var i = 0; i < edits.Count; i++)
         {
@@ -474,7 +602,36 @@ public abstract partial class SqlSession
             await using var asking = AskToStop(command, cancel);
             var affected = await command.ExecuteNonQueryAsync(CancellationToken.None);
             if (affected != 1) throw new EditConflictException(i, ConflictReason.NotOneRow, affected.ToString());
+            if (edits[i].Written is { } written) await CompareAsync(connection, i, written, kept, cancel);
         }
+    }
+
+    /// <summary>Servers round numbers and cut dates without an error.</summary>
+    private async Task CompareAsync(DbConnection connection, int index, WrittenRow written, List<KeptValue> kept, CancellationToken cancel)
+    {
+        await using var command = CreateCommand(connection, written.Read);
+        using var stopping = StopWhenAsked(command, cancel);
+        await using var asking = AskToStop(command, cancel);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
+        var decoder = CreateDecoder(reader);
+        // A trigger can have changed the key, and then the row is not here.
+        if (!await reader.ReadAsync(CancellationToken.None)) return;
+        var row = new RowWriter();
+        decoder.Read(row);
+        kept.AddRange(FindKept(row.Row, index, written));
+    }
+
+    private static List<KeptValue> FindKept(ReadOnlySpan<byte> row, int index, WrittenRow written)
+    {
+        var kept = new List<KeptValue>();
+        var cells = new CellReader(row);
+        foreach (var (column, value) in written.Values)
+        {
+            cells.Next();
+            var now = cells.IsNull ? null : cells.Text();
+            if (!KeptValue.IsSame(value, now)) kept.Add(new(index, column, value, now));
+        }
+        return kept;
     }
 
     private async Task CheckRowAsync(DbConnection connection, int index, string check, RowEdit edit, CancellationToken cancel)

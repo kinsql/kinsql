@@ -1,5 +1,6 @@
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
+using KinSQL.Core.Transfer;
 using KinSQL.Provider.PostgreSql;
 using Npgsql;
 using Xunit;
@@ -133,5 +134,73 @@ public class PostgreSqlTests : ServerTests
         Assert.Throws<QueryRefusedException>(() => session.Start("SELECT pg_catalog.\"pg_cancel_backend\"(1)"));
         Assert.Throws<QueryRefusedException>(() => session.Start("COPY t TO '/tmp/x'"));
         Assert.Equal(QueryOutcome.Failed, (await Run(session, "SELECT * INTO u FROM t")).Outcome);
+    }
+
+    [Fact]
+    public async Task RunsAFileOfPgDump()
+    {
+        const string dump = """
+            --
+            -- PostgreSQL database dump
+            --
+
+            \restrict abc
+
+            SET statement_timeout = 0;
+            SET transaction_timeout = 0;
+            SET default_transaction_read_only = off;
+            SET client_encoding = 'UTF8';
+            SELECT pg_catalog.set_config('search_path', '', false);
+            CREATE TABLE public.dumped (id integer NOT NULL, name text);
+            COPY public.dumped (id, name) FROM stdin;
+            1	it's; "one"
+            2	\N
+            3	a\nb; DROP TABLE t;
+            \.
+            ALTER TABLE ONLY public.dumped ADD CONSTRAINT dumped_pkey PRIMARY KEY (id);
+            CREATE FUNCTION public.two() RETURNS integer LANGUAGE sql AS $$ SELECT 1; SELECT 2; $$;
+            \unrestrict abc
+            """;
+        await using var session = await Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
+        ScriptReader Script(string text) => new(new StringReader(text), session.Dialect.Syntax, hasClientCommands: true);
+        // transaction_timeout is of version 17.
+        var text = dump.ReplaceLineEndings("\n").Replace("SET transaction_timeout = 0;\n", "");
+        Assert.Equal(new ScriptSummary(7, 0, 0), ScriptSummary.Read(Script(text), session.Dialect, Timeout));
+        var result = await session.ImportAsync(Script(text), ImportPolicy.AllOrNothing, new(), Timeout);
+        Assert.True(result.Outcome == ImportOutcome.Complete, result.ToString());
+        Assert.Equal(3, await Count("SELECT count(*) FROM dumped"));
+        Assert.Equal(1, await Count("SELECT count(*) FROM dumped WHERE name = E'a\\nb; DROP TABLE t;'"));
+        Assert.Equal(2, await Count("SELECT two()"));
+
+        result = await session.ImportAsync(Script("COPY t FROM stdin;\n5\t5\nwrong\n\\.\n"), ImportPolicy.KeepGood, new(), Timeout);
+        Assert.Equal((ImportOutcome.Failed, 0L), (result.Outcome, result.Saved));
+        Assert.Equal(1, await Count("SELECT count(*) FROM t"));
+        await Assert.ThrowsAsync<ScriptException>(() => Task.FromResult(ScriptSummary.Read(Script("\\connect other\n"), session.Dialect, Timeout)));
+    }
+
+    [Fact]
+    public async Task EditsOnlyTheTableThatWasRead()
+    {
+        await Admin("CREATE SCHEMA a; CREATE SCHEMA b; CREATE TABLE b.t (id INT PRIMARY KEY, n INT)");
+        await using var session = await OpenToWrite();
+        Assert.Equal("public", (await FindTable(session, "SELECT * FROM t"))!.Schema);
+        await WriteOne(session, "SET search_path = a, b, public");
+        Assert.Equal("b", (await FindTable(session, "SELECT * FROM t"))!.Schema);
+        await WriteOne(session, "CREATE TEMP TABLE t AS SELECT * FROM public.t");
+        Assert.Null(await FindTable(session, "SELECT * FROM t"));
+        Assert.NotNull(await FindTable(session, "SELECT * FROM public.t"));
+        // A name without schema can be found also inside a transaction.
+        await session.BeginAsync(Timeout);
+        Assert.Null(await session.FindSchemaAsync("t", Timeout));
+        Assert.Equal(TransactionState.Open, session.Transaction);
+    }
+
+    [Fact]
+    public async Task DoesNotRoundAWholeNumber()
+    {
+        await using var session = await OpenToWrite();
+        var table = (await FindTable(session, "SELECT * FROM t"))!;
+        await Assert.ThrowsAsync<PostgresException>(() => session.ApplyAsync([table.Insert(new Dictionary<int, string?> { [0] = "9", [1] = "1.5" })], Timeout));
+        Assert.Equal(1, await Count("SELECT count(*) FROM t"));
     }
 }

@@ -50,12 +50,22 @@ public sealed class PostgreSqlDialect : SqlDialect
     // The rows of COPY … FROM STDIN are not SQL.
     protected override bool IsNotFollowed(IReadOnlyList<string> words) => words[0] == "copy" && (words.Contains("stdin") || words.Contains("stdout"));
 
-    public override string? SharedSchema => "public";
+    public override bool IsCopyFromFile(string sql)
+    {
+        var words = new List<string>();
+        var scanner = new SqlScanner(sql, Syntax);
+        while (scanner.Next())
+        {
+            if (scanner.Kind == TokenKind.Word) words.Add(scanner.Text.ToString().ToLowerInvariant());
+        }
+        return words is ["copy", ..] && words.IndexOf("stdin") is > 0 and var at && words[at - 1] == "from" && !words.Contains("binary");
+    }
+
     public override bool ColumnsIgnoreCase => false;
     public override string Resolve(string name, bool isQuoted) => isQuoted ? name : name.ToLowerInvariant();
 
-    // The other ones are written as texts, because a number would first turn into another type.
-    protected override bool IsNumeric(string type) => type is "integer" or "bigint" or "smallint" || type.StartsWith("numeric", StringComparison.Ordinal);
+    // As a text, 1.5 is refused by a column of integers. As a number, it is rounded.
+    protected override bool IsNumeric(string type, string text) => type is "integer" or "bigint" or "smallint" && !text.Contains('.');
     public override bool IsBinary(string type, string value) => type == "bytea";
     protected override string BytesLiteral(ReadOnlySpan<char> hex) => $@"'\x{hex}'";
 

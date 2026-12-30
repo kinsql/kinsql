@@ -37,9 +37,10 @@ public sealed class FailingProxy : IDisposable
     public void CutAt(int request, bool arrives) => (_dropsAnswer, _cutsAtAnswer, _requests) = (arrives, false, request);
 
     /// <summary>Whether the last <see cref="CutAt"/> is still waiting.</summary>
-    public bool IsWaitingToCut => Volatile.Read(ref _requests) > 0;
+    public bool IsWaitingToCut => Volatile.Read(ref _requests) > 0 || _cutsAtAnswer;
 
-    public void DoNotCut() => _requests = 0;
+    /// <summary>The goodbye of a connection has no answer, so the cut could be left for the next one.</summary>
+    public void DoNotCut() => (_requests, _cutsAtAnswer) = (0, false);
 
     /// <summary>Closes all the connections. Later ones work.</summary>
     public void Cut()

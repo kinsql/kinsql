@@ -46,6 +46,11 @@ public sealed class QueryRun
     public Exception? Error { get; private set; }
     /// <summary>The rows that it changed, if the server said it.</summary>
     public long? Affected { get; internal set; }
+    /// <summary>
+    /// After it failed or was stopped, whether what it had done was undone. It is false if something may have stayed, and
+    /// null if it depends on the tables, like in MySQL.
+    /// </summary>
+    public bool? WasUndone { get; internal set; }
     /// <summary>It ended well, but not all of its rows were kept.</summary>
     public bool IsTruncated { get; internal set; }
     /// <summary>The results that it gave after the first one, which are not kept.</summary>

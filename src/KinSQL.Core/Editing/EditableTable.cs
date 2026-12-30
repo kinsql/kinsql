@@ -37,16 +37,16 @@ public sealed class EditableTable
     /// <summary>The columns of the result that say which row it is.</summary>
     public IReadOnlyList<int> Key { get; }
 
-    /// <param name="defaultSchema">Where the server looked for the table if its schema is not written.</param>
+    /// <param name="findSchema">Says where the server finds a table if its schema is not written. Null is for a temporary one, that other connections do not see.</param>
     /// <param name="describe">Gives a table without columns if there is none.</param>
     public static async Task<(EditableTable? Table, NotEditableReason Reason)> FindAsync(
-        string sql, SqlDialect dialect, string defaultSchema, IReadOnlyList<ResultColumn> result, Func<string, string, Task<TableInfo>> describe)
+        string sql, SqlDialect dialect, Func<string, Task<string?>> findSchema, IReadOnlyList<ResultColumn> result, Func<string, string, Task<TableInfo>> describe)
     {
         if (TableQuery.Read(sql, dialect.Syntax) is not { } query) return (null, NotEditableReason.NotOneTable);
-        var schema = query.Schema.Length > 0 ? dialect.Resolve(query.Schema, query.IsSchemaQuoted) : defaultSchema;
         var name = dialect.Resolve(query.Table, query.IsTableQuoted);
+        var schema = query.Schema.Length > 0 ? dialect.Resolve(query.Schema, query.IsSchemaQuoted) : await findSchema(name);
+        if (schema == null) return (null, NotEditableReason.NotOneTable);
         var info = await describe(schema, name);
-        if (info.Columns.Count == 0 && query.Schema.Length == 0 && dialect.SharedSchema is { } shared) info = await describe(schema = shared, name);
         if (info.Columns.Count == 0 || Match(query, info, dialect, result) is not { } columns) return (null, NotEditableReason.NotOneTable);
         if (info.Keys.Count == 0) return (null, NotEditableReason.NoKey);
         if (!info.CanUndo) return (null, NotEditableReason.CannotUndo);
@@ -114,7 +114,21 @@ public sealed class EditableTable
     {
         var binary = BinaryCells(row);
         var sets = values.OrderBy(value => value.Key).Select(value => $"{NameOf(value.Key)} = {New(value.Key, value.Value, binary[value.Key])}");
-        return Edit(row, $"UPDATE {Name} SET {string.Join(", ", sets)} WHERE {Where(row)}");
+        var key = KeyOf(row);
+        foreach (var i in Key)
+        {
+            if (values.TryGetValue(i, out var value)) key[i] = New(i, value, binary[i]);
+        }
+        return Edit(row, $"UPDATE {Name} SET {string.Join(", ", sets)} WHERE {Where(row)}") with { Written = Written(values, key) };
+    }
+
+    private WrittenRow? Written(IReadOnlyDictionary<int, string?> values, Dictionary<int, string> key)
+    {
+        // These have many ways to write the same.
+        var compared = values.Where(value => Columns[value.Key]!.Type is not ("boolean" or "jsonb")).OrderBy(value => value.Key).ToList();
+        if (compared.Count == 0 || Key.Any(i => !key.TryGetValue(i, out var value) || value == "NULL")) return null;
+        return new($"SELECT {string.Join(", ", compared.Select(value => NameOf(value.Key)))} FROM {Name} WHERE {Where(key)}",
+            compared.ConvertAll(value => (Columns[value.Key]!.Name, value.Value)));
     }
 
     public RowEdit Delete(RowView row) => Edit(row, $"DELETE FROM {Name} WHERE {Where(row)}");
@@ -126,7 +140,7 @@ public sealed class EditableTable
         var sql = given.Count == 0
             ? $"INSERT INTO {Name} {_dialect.DefaultRow}"
             : $"INSERT INTO {Name} ({string.Join(", ", given.Select(value => NameOf(value.Key)))}) VALUES ({string.Join(", ", given.Select(value => New(value.Key, value.Value, false)))})";
-        return new(sql, null, default, []);
+        return new(sql, null, default, []) { Written = Written(values, given.Where(value => Key.Contains(value.Key)).ToDictionary(value => value.Key, value => New(value.Key, value.Value, false))) };
     }
 
     private RowEdit Edit(RowView row, string sql)
@@ -146,9 +160,12 @@ public sealed class EditableTable
         return new(sql, check, original.Row.ToArray(), [.. _shown.Select(i => Columns[i]!.Name)]);
     }
 
-    private string Where(RowView row)
+    private string Where(RowView row) => Where(KeyOf(row));
+
+    private string Where(Dictionary<int, string> key) => string.Join(" AND ", Key.Select(i => $"{NameOf(i)} = {key[i]}"));
+
+    private Dictionary<int, string> KeyOf(RowView row)
     {
-        var parts = new List<string>();
         var values = new Dictionary<int, string>();
         var cells = row.Cells();
         for (var i = 0; i < Columns.Count; i++)
@@ -158,8 +175,7 @@ public sealed class EditableTable
             if (cells.IsNull) throw new InvalidOperationException("The key of the row has a NULL");
             values[i] = _dialect.Literal(cells.Text(), cells.IsBinary, Columns[i]!.Type);
         }
-        foreach (var i in Key) parts.Add($"{NameOf(i)} = {values[i]}");
-        return string.Join(" AND ", parts);
+        return values;
     }
 
     private string New(int column, string? value, bool wasBinary)

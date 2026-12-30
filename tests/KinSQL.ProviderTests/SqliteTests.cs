@@ -90,4 +90,26 @@ public class SqliteTests : ProviderTests
         try { await Assert.ThrowsAsync<SqliteException>(() => Provider.OpenAsync(new() { Database = _file + "x" }, Timeout)); }
         finally { File.Delete(_file + "x"); }
     }
+
+    [Fact]
+    public async Task DoesNotEditTheTableThatATemporaryOneHides()
+    {
+        await using var session = await OpenToWrite();
+        Assert.NotNull(await FindTable(session, "SELECT * FROM t"));
+        await WriteOne(session, "CREATE TEMP TABLE T AS SELECT * FROM t");
+        Assert.Null(await FindTable(session, "SELECT * FROM t"));
+        Assert.NotNull(await FindTable(session, "SELECT * FROM main.t"));
+    }
+
+    [Fact]
+    public async Task KeepsATextThatLooksLikeANumber()
+    {
+        await Admin("CREATE TABLE free (id INTEGER PRIMARY KEY, a)");
+        await using var session = await OpenToWrite();
+        var table = (await FindTable(session, "SELECT * FROM free"))!;
+        string[] values = ["007", "12345678901234567890", "1.50", "5", "1.5", "-2.0"];
+        Assert.Empty(await session.ApplyAsync([.. values.Select((value, i) => table.Insert(new Dictionary<int, string?> { [0] = $"{i}", [1] = value }))], Timeout));
+        Assert.Equal([["text"], ["text"], ["text"], ["integer"], ["real"], ["real"]], (await Run(session, "SELECT typeof(a) FROM free ORDER BY id")).Rows);
+        Assert.Equal(values, (await Run(session, "SELECT a FROM free ORDER BY id")).Rows.Select(row => row[0]));
+    }
 }

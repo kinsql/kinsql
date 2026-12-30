@@ -17,6 +17,14 @@ internal sealed class PostgreSqlSession : SqlSession
     protected override string AllowWrites => "SET default_transaction_read_only = off";
     protected override string BeginWrite => "BEGIN TRANSACTION READ WRITE";
 
+    protected override (string Before, string? After)? ReadOnlyStep => ("SET LOCAL transaction_read_only = on", null);
+
+    // The user can have changed where names are looked for, or have a temporary table with the same name.
+    protected override string? FindSchemaSql(string table) => $"""
+        SELECT n.nspname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.oid = pg_catalog.to_regclass({Dialect.Literal(Dialect.Quote(table), false, "text")}) AND c.relpersistence <> 't'
+        """;
+
     public override bool NeedsWriting(Exception error) => error is PostgresException { SqlState: PostgresErrorCodes.ReadOnlySqlTransaction };
 
     protected override async Task<string> ReadDefaultSchemaAsync(DbConnection connection, CancellationToken cancel)
@@ -81,6 +89,30 @@ internal sealed class PostgreSqlSession : SqlSession
     protected override RowDecoder CreateDecoder(DbDataReader reader) => new PostgreSqlRowDecoder(reader);
 
     protected override bool IsStopped(Exception error) => error is PostgresException { SqlState: PostgresErrorCodes.QueryCanceled };
+
+    protected override async Task<long> CopyAsync(DbConnection connection, string sql, Func<string?> next, CancellationToken cancel)
+    {
+        var rows = 0L;
+        // If it is left without being closed, the server undoes it.
+        var writer = await ((NpgsqlConnection)connection).BeginTextImportAsync(sql, CancellationToken.None);
+        try
+        {
+            while (next() is { } line)
+            {
+                cancel.ThrowIfCancellationRequested();
+                await writer.WriteAsync(line);
+                await writer.WriteAsync('\n');
+                rows++;
+            }
+        }
+        catch
+        {
+            await writer.CancelAsync();
+            throw;
+        }
+        await writer.DisposeAsync();
+        return rows;
+    }
 
     protected override async Task PrepareAsync(DbConnection connection, CancellationToken cancel)
     {

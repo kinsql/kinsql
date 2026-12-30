@@ -1,5 +1,6 @@
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
+using KinSQL.Core.Transfer;
 using KinSQL.Provider.MySql;
 using MySqlConnector;
 using Xunit;
@@ -175,5 +176,125 @@ public class MySqlTests : ServerTests
         await Assert.ThrowsAsync<TransactionLostException>(() => loser.CommitAsync(Timeout));
         await winner.CommitAsync(Timeout);
         Assert.Equal(winner == one ? 2 : 4, await Count("SELECT SUM(n) FROM t"));
+    }
+
+    [Fact]
+    public async Task RunsAFileOfMySqlDump()
+    {
+        const string dump = """
+            -- MySQL dump 10.13
+            /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+            /*!40101 SET NAMES utf8 */;
+            /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
+            /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
+            SET AUTOCOMMIT = 0;
+            DROP TABLE IF EXISTS `dumped`;
+            CREATE TABLE `dumped` (`id` int NOT NULL AUTO_INCREMENT, `name` varchar(50), PRIMARY KEY (`id`)) ENGINE=InnoDB;
+            LOCK TABLES `dumped` WRITE;
+            /*!40000 ALTER TABLE `dumped` DISABLE KEYS */;
+            INSERT INTO `dumped` VALUES (0,'zero'),(2,'it\'s; ñ');
+            /*!40000 ALTER TABLE `dumped` ENABLE KEYS */;
+            UNLOCK TABLES;
+            DELIMITER ;;
+            CREATE PROCEDURE two() BEGIN SELECT 1; SELECT 2; END ;;
+            DELIMITER ;
+            /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
+            COMMIT;
+            """;
+        await using var session = await Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
+        ScriptReader Script() => new(new StringReader(dump), session.Dialect.Syntax, false);
+        var summary = ScriptSummary.Read(Script(), session.Dialect, Timeout);
+        Assert.True(summary is { Statements: 12, Committing: > 0 }, summary.ToString());
+        Assert.Equal(ImportOutcome.Failed, (await session.ImportAsync(Script(), ImportPolicy.AllOrNothing, new(), Timeout)).Outcome);
+        var result = await session.ImportAsync(Script(), ImportPolicy.KeepGood, new(), Timeout);
+        Assert.True(result.Outcome == ImportOutcome.Complete, result.ToString());
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM dumped WHERE id = 0"));
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM dumped WHERE name = 'it''s; ñ'"));
+    }
+
+    [Fact]
+    public async Task DoesNotSaveWhatAProcedureLeftHalfDone()
+    {
+        await Admin("CREATE PROCEDURE fails() BEGIN START TRANSACTION; INSERT INTO t VALUES (50, 1); INSERT INTO t VALUES (1, 1); COMMIT; END");
+        await Admin("CREATE PROCEDURE turns_off() BEGIN SET autocommit = 0; INSERT INTO t VALUES (51, 1); INSERT INTO t VALUES (1, 1); END");
+        await Admin("CREATE PROCEDURE leaves() BEGIN START TRANSACTION; INSERT INTO t VALUES (52, 1); END");
+        await using var session = await OpenToWrite();
+        foreach (var name in (string[])["fails", "turns_off"])
+        {
+            var run = session.Start($"CALL {name}()", write: true);
+            Assert.Equal(QueryOutcome.Failed, await run.Completion);
+            Assert.False(run.WasUndone);
+            Assert.Equal(TransactionState.None, session.Transaction);
+            await StillWorks(session);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM t"));
+        }
+
+        // It is not saved yet, so the user decides.
+        Assert.Equal(QueryOutcome.Complete, await WriteOne(session, "CALL leaves()"));
+        Assert.Equal(TransactionState.Open, session.Transaction);
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM t"));
+        await session.RollbackAsync(Timeout);
+        await WriteOne(session, "CALL leaves()");
+        await session.CommitAsync(Timeout);
+        Assert.Equal(2, await Count("SELECT COUNT(*) FROM t"));
+        Assert.Equal(QueryOutcome.Failed, (await Run(session, HiddenChange)).Outcome);
+    }
+
+    [Fact]
+    public async Task DoesNotSaveTheTransactionByItself()
+    {
+        await Admin("CREATE PROCEDURE turns_off() SET autocommit = 0");
+        await Admin("CREATE PROCEDURE another() BEGIN COMMIT; START TRANSACTION READ WRITE; INSERT INTO t VALUES (60, 1); END");
+        await using var session = await OpenToWrite();
+        await session.BeginAsync(Timeout);
+        await WriteOne(session, "DELETE FROM t");
+        Assert.Equal(QueryOutcome.Complete, await WriteOne(session, "CALL turns_off()"));
+        Assert.Equal(TransactionState.Open, session.Transaction);
+        Assert.True(await session.RollbackAsync(Timeout));
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM t"));
+        Assert.Equal([["1"]], (await Run(session, "SELECT @@autocommit")).Rows);
+
+        // The one that the procedure left open is undone when the user knows it.
+        await session.BeginAsync(Timeout);
+        await WriteOne(session, "CALL another()");
+        Assert.Equal(TransactionState.Ended, session.Transaction);
+        await session.RollbackAsync(Timeout);
+        await StillWorks(session);
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM t"));
+    }
+
+    [Fact]
+    public async Task KeepsTheLettersThatWereWritten()
+    {
+        await Admin("CREATE TABLE names (id INT PRIMARY KEY, name VARCHAR(20)) CHARACTER SET utf8mb4");
+        await using var session = await OpenToWrite();
+        foreach (var name in (string[])["latin1", "utf8", "utf8mb4"])
+        {
+            Assert.Equal(QueryOutcome.Complete, await WriteOne(session, $"SET NAMES {name}"));
+            await WriteOne(session, "REPLACE INTO names VALUES (1, 'José 😀')");
+            Assert.Equal([["José 😀"]], (await Run(session, "SELECT name FROM names")).Rows);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM names WHERE HEX(name) = '4A6F73C3A920F09F9880'"));
+        }
+    }
+
+    [Fact]
+    public async Task DoesNotSayThatItWasUndoneIfItIsNotKnown()
+    {
+        await Admin("CREATE TABLE old (id INT PRIMARY KEY) ENGINE = MyISAM");
+        await Admin("CREATE TRIGGER logs AFTER INSERT ON t FOR EACH ROW INSERT INTO old VALUES (NEW.id)");
+        await using var session = await OpenToWrite();
+        var run = session.Start("INSERT INTO old VALUES (1), (2), (2)", write: true);
+        Assert.Equal(QueryOutcome.Failed, await run.Completion);
+        Assert.Null(run.WasUndone);
+
+        await session.BeginAsync(Timeout);
+        run = session.Start("UPDATE t SET id = NULL", write: true);
+        await run.Completion;
+        Assert.True(run.WasUndone);
+        run = session.Start("INSERT INTO t VALUES (7, 1), (1, 1)", write: true);
+        Assert.Equal(QueryOutcome.Failed, await run.Completion);
+        Assert.False(run.WasUndone);
+        await session.RollbackAsync(Timeout);
+        await Assert.ThrowsAsync<NotUndoneException>(() => session.ApplyAsync([new("INSERT INTO t VALUES (8, 1)", null, default, []), new("INSERT INTO t VALUES (1, 1)", null, default, [])], Timeout));
     }
 }

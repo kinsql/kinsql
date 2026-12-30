@@ -12,16 +12,24 @@ internal sealed class MySqlSession : SqlSession
     // the later ones wait too, and by default for a day or a year.
     // A connection of an account with init_connect could start without autocommit.
     // sql_mode: with NO_BACKSLASH_ESCAPES a text would have other statements than the ones that KinSQL sees.
-    protected override string Setup =>
-        "SET SESSION TRANSACTION READ ONLY; SET SESSION autocommit = 1, lock_wait_timeout = 10, net_write_timeout = 600, " +
-        "sql_mode = REPLACE(@@sql_mode, 'NO_BACKSLASH_ESCAPES', '')";
+    // The driver always sends texts in utf8mb4. After something like SET NAMES latin1 the server would read them wrong.
+    protected override string SetupInTransaction =>
+        "SET SESSION TRANSACTION READ ONLY; SET SESSION lock_wait_timeout = 10, net_write_timeout = 600, " +
+        "sql_mode = REPLACE(@@sql_mode, 'NO_BACKSLASH_ESCAPES', ''), character_set_client = utf8mb4, character_set_results = utf8mb4, " +
+        "collation_connection = IF(LEFT(@@collation_connection, 8) = 'utf8mb4_', @@collation_connection, 'utf8mb4_general_ci')";
+
+    // Turning it on saves an open transaction.
+    protected override string Setup => $"SET SESSION autocommit = 1; {SetupInTransaction}";
+
+    // A table without transactions keeps what a statement had done, and nothing says so.
+    protected override bool UndoesFailures => false;
 
     protected override string AllowWrites => "SET SESSION TRANSACTION READ WRITE";
     protected override string BeginWrite => "START TRANSACTION READ WRITE";
 
     // Without the strict mode, the server cuts what does not fit and only gives a warning.
     protected override (string Before, string After)? StrictEdits =>
-        ("SET @kinsql_mode = @@sql_mode; SET SESSION sql_mode = CONCAT(@@sql_mode, ',STRICT_ALL_TABLES')", "SET SESSION sql_mode = @kinsql_mode");
+        ("SET @kinsql_mode = @@sql_mode; SET SESSION sql_mode = CONCAT(@@sql_mode, ',STRICT_ALL_TABLES')", "SET SESSION sql_mode = COALESCE(@kinsql_mode, @@sql_mode); SET @kinsql_mode = NULL");
 
     /// <summary>
     /// MySQL 5.7 has no cipher in common with what .NET uses in Linux. The last two are for it, and

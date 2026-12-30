@@ -48,8 +48,15 @@ public sealed class SqliteDialect : SqlDialect
         return false;
     }
 
-    // A column without type keeps what it is given, and there a number is more likely.
-    protected override bool IsNumeric(string type) => !Has(type, ["CHAR", "CLOB", "TEXT", "BLOB"]);
+    // A column without type keeps what it is given, and there a number is more likely. But not if it would change, like 007.
+    protected override bool IsNumeric(string type, string text) => !Has(type, ["CHAR", "CLOB", "TEXT", "BLOB"]) && IsKept(text);
+
+    private static bool IsKept(string text)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        if (long.TryParse(text, culture, out var whole)) return whole.ToString(culture) == text;
+        return double.TryParse(text, culture, out var real) && real.ToString("R", culture) is var shown && (shown == text || shown + ".0" == text);
+    }
 
     // A column of bytes can also have texts.
     public override bool IsBinary(string type, string value) => Has(type, ["BLOB"]) && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase);

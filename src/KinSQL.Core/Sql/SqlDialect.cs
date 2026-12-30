@@ -46,9 +46,6 @@ public abstract class SqlDialect
     /// <summary>What follows the name of a table to insert a row with only default values.</summary>
     public virtual string DefaultRow => "DEFAULT VALUES";
 
-    /// <summary>Where a table is also looked for if its schema is not written.</summary>
-    public virtual string? SharedSchema => null;
-
     public virtual bool ColumnsIgnoreCase => true;
 
     /// <summary>The name that the server understands.</summary>
@@ -57,7 +54,8 @@ public abstract class SqlDialect
     /// <summary>Whether a value of this type is written as bytes, like 0x00FF.</summary>
     public abstract bool IsBinary(string type, string value);
 
-    protected abstract bool IsNumeric(string type);
+    /// <summary>Whether a number is written without quotes. The text has only digits, a point and a sign.</summary>
+    protected abstract bool IsNumeric(string type, string text);
     protected abstract string BytesLiteral(ReadOnlySpan<char> hex);
     protected virtual string TextLiteral(string text) => $"'{text.Replace("'", "''")}'";
 
@@ -75,7 +73,7 @@ public abstract class SqlDialect
             if (hex.Length % 2 != 0 || hex.ContainsAnyExcept(HexDigits)) throw new FormatException("Bytes are written like 0x00FF");
             return BytesLiteral(hex);
         }
-        return IsNumeric(type) && IsPlainNumber(text) ? text : TextLiteral(text);
+        return IsPlainNumber(text) && IsNumeric(type, text) ? text : TextLiteral(text);
     }
 
     private static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
@@ -152,6 +150,41 @@ public abstract class SqlDialect
         ["set", "reset", "use", "pragma", "attach", "detach", "call", "do", "prepare", "execute", "deallocate", "listen", "unlisten", "declare", "begin", "handler", "discard"],
         StringComparer.Ordinal);
 
+    private static readonly HashSet<string> TransactionSettings =
+    [
+        "transaction", "autocommit", "completion_type", "tx_read_only", "tx_isolation", "transaction_read_only", "transaction_isolation",
+        "default_transaction_read_only", "default_transaction_isolation", "default_transaction_deferrable",
+    ];
+
+    /// <summary>Whether it loads rows that follow it in the file, and that are not SQL.</summary>
+    public virtual bool IsCopyFromFile(string sql) => false;
+
+    /// <summary>The settings that change whether a backslash is a normal character. KinSQL needs to know where each text ends.</summary>
+    internal bool ChangesHowTextsAreRead(string sql)
+    {
+        var text = WithoutComment(sql).TrimStart();
+        return text.StartsWith("SET", StringComparison.OrdinalIgnoreCase)
+            && (text.Contains("NO_BACKSLASH_ESCAPES", StringComparison.OrdinalIgnoreCase)
+                || (text.Contains("standard_conforming_strings", StringComparison.OrdinalIgnoreCase) && text.Contains("off", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>What a statement like /*!40101 SET … */ runs, or the same text if it has anything else.</summary>
+    internal string WithoutComment(string sql)
+    {
+        var scanner = new SqlScanner(sql, Syntax);
+        string? inside = null;
+        while (scanner.Next())
+        {
+            if (scanner.Kind is TokenKind.Space or TokenKind.Comment) continue;
+            if (inside != null || scanner.Kind != TokenKind.ExecutableComment || !scanner.Text.StartsWith("/*!") || !scanner.Text.EndsWith("*/")) return sql;
+            inside = scanner.Text[3..^2].TrimStart("0123456789").ToString();
+        }
+        return inside ?? sql;
+    }
+
+    /// <summary>What is refused in the editor, and a script can go without.</summary>
+    internal bool IsSkippedInScripts(Refusal refusal) => refusal is { Reason: RefusalReason.TransactionControl, Word: "SET" } or { Reason: RefusalReason.NotSupported, Word: "LOCK" or "UNLOCK" };
+
     /// <summary>Whether the server ends the open transaction to run it.</summary>
     protected virtual bool Commits(IReadOnlyList<string> words) => false;
 
@@ -203,15 +236,16 @@ public abstract class SqlDialect
                 case "commit" or "end" or "rollback" or "abort" or "savepoint" or "release" or "xa":
                 case "begin" when words.Count == 1 || words[1] != "not":
                 case "start" or "prepare" when words.Count > 1 && words[1] == "transaction":
-                case "set" when words.Any(word => word.Contains("transaction") || word is "autocommit" or "completion_type" or "tx_read_only" or "tx_isolation"):
+                case "set" when words.Any(TransactionSettings.Contains):
                     return new(StatementKind.Write) { Refusal = new(RefusalReason.TransactionControl, first.ToUpperInvariant()) };
             }
         if (IsNotFollowed(words)) return new(StatementKind.Write) { Refusal = new(RefusalReason.NotSupported, first.ToUpperInvariant()) };
         // Something like WITH … DELETE looks like a read, and it is the server that refuses it.
         return new(refusal == null ? StatementKind.Read : StatementKind.Write)
         {
-            IsBroad = runsComment || first is "drop" or "truncate" || (first == "alter" && words.Contains("drop")) || (changesRows && !hasWhere),
-            LeavesState = runsComment || StateWords.Contains(first) || words.Contains("temporary") || words.Contains("temp"),
+            IsBroad = runsComment || first is "drop" or "truncate" || (first == "alter" && words.Any(word => word is "drop" or "truncate" or "discard"))
+                || (first == "create" && HasSequence(words, "or", "replace", "table")) || (changesRows && !hasWhere),
+            LeavesState = runsComment || refusal?.Reason == RefusalReason.HasEffects || StateWords.Contains(first) || words.Contains("temporary") || words.Contains("temp"),
             Commits = runsComment || Commits(words),
         };
     }

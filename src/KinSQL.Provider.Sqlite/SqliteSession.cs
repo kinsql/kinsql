@@ -39,6 +39,12 @@ internal sealed class SqliteSession : SqlSession
     // Nobody else can write from the start, so what is compared cannot change before it is written.
     protected override string BeginWrite => "PRAGMA query_only = 0; BEGIN IMMEDIATE";
 
+    protected override (string Before, string? After)? ReadOnlyStep => ("PRAGMA query_only = 1", "PRAGMA query_only = 0");
+
+    // A temporary table hides the one of the file.
+    protected override string? FindSchemaSql(string table) =>
+        $"SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM temp.sqlite_schema WHERE name = {Dialect.Literal(table, false, "TEXT")} COLLATE NOCASE) THEN 'main' END";
+
     // There is no network in the middle.
     protected override bool IsAnswer(Exception error) => error is SqliteException;
 

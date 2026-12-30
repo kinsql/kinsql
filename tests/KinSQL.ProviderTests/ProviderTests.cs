@@ -8,7 +8,7 @@ using Xunit;
 namespace KinSQL.ProviderTests;
 
 /// <summary>What every database has to do. Each test has its own database, with a table t that has the row (1, 0).</summary>
-public abstract class ProviderTests : IAsyncLifetime
+public abstract partial class ProviderTests : IAsyncLifetime
 {
     protected const string CreateTable = "CREATE TABLE t (id INT PRIMARY KEY, n INT); INSERT INTO t VALUES (1, 0)";
     protected const string Mark = "kinsql_cancel_mark";
@@ -61,8 +61,12 @@ public abstract class ProviderTests : IAsyncLifetime
         Assert.True(outcome == expected, $"Expected {expected}, but it ended as {outcome}: {run.Error}");
     }
 
-    protected static async Task StillWorks(SqlSession session) =>
-        Assert.Equal("1", (await Run(session, "SELECT id FROM t")).Rows[0][0]);
+    protected static async Task StillWorks(SqlSession session)
+    {
+        var (outcome, rows, run) = await Run(session, "SELECT id FROM t ORDER BY id");
+        Assert.True(outcome == QueryOutcome.Complete, run.Error?.ToString());
+        Assert.Equal("1", rows[0][0]);
+    }
 
     [Fact]
     public async Task TheServerRefusesChanges()
@@ -88,7 +92,7 @@ public abstract class ProviderTests : IAsyncLifetime
         return row.Row.ToArray();
     }
 
-    private Task<SqlSession> OpenToWrite() => Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
+    protected Task<SqlSession> OpenToWrite() => Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
 
     private static async Task<QueryRun> Writes(SqlSession session, string sql, QueryOutcome expected = QueryOutcome.Complete)
     {
@@ -209,7 +213,7 @@ public abstract class ProviderTests : IAsyncLifetime
             var run = session.Start(sql);
             var store = (await run.Store)!;
             await Ends(run, QueryOutcome.Complete);
-            var (table, reason) = await EditableTable.FindAsync(sql, session.Dialect, session.DefaultSchema, store.Columns, (schema, name) => session.DescribeAsync(schema, name, Timeout));
+            var (table, reason) = await EditableTable.FindAsync(sql, session.Dialect, name => session.FindSchemaAsync(name, Timeout), store.Columns, (schema, name) => session.DescribeAsync(schema, name, Timeout));
             Assert.True(table != null, reason.ToString());
             return (store, table);
         }
@@ -346,4 +350,43 @@ public abstract class ProviderTests : IAsyncLifetime
 
     /// <summary>Where the tables of the test are.</summary>
     protected abstract string Schema { get; }
+
+    protected static async Task<QueryOutcome> WriteOne(SqlSession session, string sql) => await session.Start(sql, write: true).Completion;
+
+    protected async Task<EditableTable?> FindTable(SqlSession session, string sql)
+    {
+        var (_, _, run) = await Run(session, sql);
+        Assert.Null(run.Error);
+        return (await EditableTable.FindAsync(sql, session.Dialect, name => session.FindSchemaAsync(name, Timeout), (await run.Store)!.Columns, (schema, name) => session.DescribeAsync(schema, name, Timeout))).Table;
+    }
+
+    [Fact]
+    public async Task ReadsDoNotChangeAnythingInsideATransaction()
+    {
+        await using var session = await OpenToWrite();
+        await session.BeginAsync(Timeout);
+        Assert.Equal(QueryOutcome.Complete, await WriteOne(session, "INSERT INTO t VALUES (2, 2)"));
+        const string hidden = "WITH a AS (SELECT 1) DELETE FROM t WHERE id = 1";
+        if (session.Dialect.RefuseToRead(hidden) == null)
+        {
+            var (outcome, _, run) = await Run(session, hidden);
+            Assert.True(outcome == QueryOutcome.Failed && session.NeedsWriting(run.Error!), run.Error?.Message);
+        }
+        // The rest of the transaction goes on, and can still write.
+        Assert.Equal([["2"]], (await Run(session, "SELECT COUNT(*) FROM t")).Rows);
+        Assert.Equal(QueryOutcome.Complete, await WriteOne(session, "INSERT INTO t VALUES (3, 3)"));
+        await session.CommitAsync(Timeout);
+        Assert.Equal(3, await Count("SELECT COUNT(*) FROM t"));
+    }
+
+    [Fact]
+    public async Task SaysWhichValuesTheServerKeepsInAnotherWay()
+    {
+        await Admin("CREATE TABLE prices (id INT PRIMARY KEY, price NUMERIC(9,2), name VARCHAR(20))");
+        await using var session = await OpenToWrite();
+        var table = (await FindTable(session, "SELECT * FROM prices"))!;
+        var kept = await session.ApplyAsync([table.Insert(new Dictionary<int, string?> { [0] = "1", [1] = "1.50", [2] = "a" }), table.Insert(new Dictionary<int, string?> { [0] = "2", [1] = "1.239" })], Timeout);
+        if (Provider.IsFile) Assert.Empty(kept);
+        else Assert.Equal([new(1, "price", "1.239", "1.24")], kept);
+    }
 }

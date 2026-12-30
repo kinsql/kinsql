@@ -64,7 +64,7 @@ public sealed class MySqlDialect : SqlDialect
     }
 
     // Compared with a text, a number of MySQL turns into a floating one, and two different keys could look the same.
-    protected override bool IsNumeric(string type) =>
+    protected override bool IsNumeric(string type, string text) =>
         StartsWithAny(type, ["tinyint", "smallint", "mediumint", "int", "bigint", "decimal", "numeric", "float", "double", "real", "year", "bit"]);
 
     public override bool IsBinary(string type, string value) =>
@@ -87,6 +87,18 @@ public sealed class MySqlDialect : SqlDialect
         if (words.Contains("outfile") || words.Contains("dumpfile")) return new(RefusalReason.WritesFile);
         if (HasSequence(words, "for", "update") || HasSequence(words, "for", "share") || HasSequence(words, "lock", "in", "share", "mode"))
             return new(RefusalReason.LocksRows);
+        // They stay in the connection.
+        if (words.FirstOrDefault(word => word is "get_lock" or "release_lock" or "release_all_locks") is { } name) return new(RefusalReason.HasEffects, name);
+        // Inside a transaction that can write, the server would not refuse it.
+        if (words[0] == "with")
+        {
+            for (var i = 1; i < words.Count; i++)
+            {
+                // There are functions with the last two names.
+                if (words[i] is "update" or "delete" || (words[i] is "insert" or "replace" && (i + 1 == words.Count || words[i + 1] != "(")))
+                    return new(RefusalReason.NotARead, $"WITH … {words[i].ToUpperInvariant()}");
+            }
+        }
         return null;
     }
 }

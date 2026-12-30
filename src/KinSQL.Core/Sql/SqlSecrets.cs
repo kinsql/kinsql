@@ -34,10 +34,26 @@ public static class SqlSecrets
                 continue;
             }
             near = scanner.Kind == TokenKind.Semicolon ? 0
-                : scanner.Kind == TokenKind.Word && IsSecretWord(scanner.Text) ? Reach
+                : scanner.Kind is TokenKind.Word or TokenKind.QuotedName && IsSecretWord(scanner.Text) ? Reach
                 : Math.Max(0, near - 1);
         }
         return result == null ? sql : result.Append(sql, copied, sql.Length - copied).ToString();
+    }
+
+    /// <summary>
+    /// The same text, without any string if there is a name like PASSWORD. For statements that KinSQL writes, where the
+    /// value can be far from its name.
+    /// </summary>
+    public static string HideValues(string sql, SqlSyntax syntax)
+    {
+        var scanner = new SqlScanner(sql, syntax);
+        var isSecret = false;
+        while (scanner.Next()) isSecret |= scanner.Kind is TokenKind.Word or TokenKind.QuotedName && IsSecretWord(scanner.Text);
+        if (!isSecret) return Hide(sql, syntax);
+        var result = new StringBuilder(sql.Length);
+        scanner = new SqlScanner(sql, syntax);
+        while (scanner.Next()) result.Append(scanner.Kind is TokenKind.String or TokenKind.Number ? Hidden : scanner.Text);
+        return result.ToString();
     }
 
     private static bool IsSecretWord(ReadOnlySpan<char> word) =>

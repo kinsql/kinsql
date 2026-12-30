@@ -1,5 +1,6 @@
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
+using KinSQL.Core.Transfer;
 using Xunit;
 
 namespace KinSQL.ProviderTests;
@@ -127,6 +128,25 @@ public abstract class ServerTests : ProviderTests
                 new($"UPDATE t SET n = 5 WHERE id = {id}", $"SELECT id, n FROM t WHERE id = {id} FOR UPDATE", Cells($"{id}", "0"), ["id", "n"]),
                 new($"INSERT INTO t VALUES ({id + 1}, 1)", null, default, []),
             ], Timeout));
+    }, 2);
+
+    [Theory]
+    [InlineData(ImportPolicy.AllOrNothing)]
+    [InlineData(ImportPolicy.KeepGood)]
+    public Task TellsTheTruthWhenAnImportIsCut(ImportPolicy policy) => CutsEverywhere(async (session, id) =>
+    {
+        var script = new ScriptReader(new StringReader($"INSERT INTO t VALUES ({id}, 1); INSERT INTO t VALUES ({id + 1}, 1);"), session.Dialect.Syntax, false);
+        var result = await session.ImportAsync(script, policy, new(), Timeout);
+        var found = await Count($"SELECT COUNT(*) FROM t WHERE id BETWEEN {id} AND {id + 1}");
+        Assert.InRange(found, result.Saved, result.Saved + result.Doubtful);
+        if (policy == ImportPolicy.AllOrNothing) Assert.True(found is 0 or 2, $"{found} rows");
+        else if (result.Outcome != ImportOutcome.Complete)
+        {
+            // What was saved is known, and the test counts all or none.
+            await Admin($"DELETE FROM t WHERE id BETWEEN {id} AND {id + 1}");
+            return result.Outcome == ImportOutcome.Unknown ? Told.Unknown : Told.NotSaved;
+        }
+        return result.Outcome switch { ImportOutcome.Complete => Told.Saved, ImportOutcome.Unknown => Told.Unknown, _ => Told.NotSaved };
     }, 2);
 
     [Fact]
