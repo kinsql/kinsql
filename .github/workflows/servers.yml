@@ -38,6 +38,7 @@ jobs:
           POSTGRES_PASSWORD: kinsql-test
         ports: ["3306:3306", "5432:5432"]
     env:
+      KINSQL_TEST_TRANSFER_GB: 1
       KINSQL_TEST_MYSQL: ${{ !startsWith(matrix.image, 'postgres') && '127.0.0.1;3306;root;kinsql-test' || '' }}
       KINSQL_TEST_POSTGRESQL: ${{ startsWith(matrix.image, 'postgres') && '127.0.0.1;5432;postgres;kinsql-test' || '' }}
       PGPASSWORD: kinsql-test

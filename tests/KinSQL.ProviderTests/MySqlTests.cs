@@ -299,6 +299,12 @@ public class MySqlTests : ServerTests
         await Assert.ThrowsAsync<NotUndoneException>(() => session.ApplyAsync([new("INSERT INTO t VALUES (8, 1)", null, default, []), new("INSERT INTO t VALUES (1, 1)", null, default, [])], Timeout));
     }
 
-    protected override string ManyRows(long count) =>
-        $"WITH RECURSIVE a(k) AS (SELECT 0 UNION ALL SELECT k + 1 FROM a WHERE k < 999) SELECT x.k * 1000000 + y.k * 1000 + z.k AS k, REPEAT(MD5(z.k), 31) AS a FROM a x, a y, a z LIMIT {count}";
+    // MySQL 5.7 has no WITH RECURSIVE.
+    protected override string ManyRows(long count)
+    {
+        var digits = string.Join(" UNION ALL ", Enumerable.Range(1, 9).Select(i => $"SELECT {i}").Prepend("SELECT 0 AS d"));
+        var number = string.Join(" + ", Enumerable.Range(0, 8).Select(i => $"t{i}.d * {(long)Math.Pow(10, i)}"));
+        var tables = string.Join(", ", Enumerable.Range(0, 8).Select(i => $"({digits}) t{i}"));
+        return $"SELECT {number} AS k, REPEAT(MD5(t0.d), 31) AS a FROM {tables} LIMIT {count}";
+    }
 }

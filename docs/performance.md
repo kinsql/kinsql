@@ -28,6 +28,9 @@ Numbers without the way to repeat them are worth nothing, so here are both.
 | Private memory with ten tabs, measured once | 101 MB | |
 | Private memory with a script of 10 MB open, measured once | 194 MB | |
 
+2026-12-30, with the parts to change data and to move files: 78 MB when started, 104 MB the highest with the result, and 7.8 s
+for the whole result.
+
 Closing the window in the middle of the query left no query in the server and no temporary file.
 
 On battery, Windows limited the processor of this computer to 75 % and the whole result took 18 to 19 s. The `mariadb`
