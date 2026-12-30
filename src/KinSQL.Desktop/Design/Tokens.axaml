@@ -1,0 +1,193 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- The colors of the design system, for a light and a dark theme. The last part gives them to the controls of Avalonia. -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="Night" Color="#15182C" />
+      <SolidColorBrush x:Key="Slate" Color="#40485D" />
+      <SolidColorBrush x:Key="SurfaceApp" Color="#F3F4FA" />
+      <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="SurfaceSubtle" Color="#FAFAFE" />
+      <SolidColorBrush x:Key="SurfaceLine" Color="#F7F7FF" />
+      <SolidColorBrush x:Key="NeutralSoft" Color="#EAEDF4" />
+      <SolidColorBrush x:Key="Ink" Color="#15182C" />
+      <SolidColorBrush x:Key="Ink2" Color="#40485D" />
+      <SolidColorBrush x:Key="InkMuted" Color="#5F6A80" />
+      <SolidColorBrush x:Key="Accent" Color="#5157D6" />
+      <SolidColorBrush x:Key="AccentHover" Color="#3E44B6" />
+      <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AccentInk" Color="#4C52CF" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#ECEDFF" />
+      <SolidColorBrush x:Key="NavSelected" Color="#E6E9FC" />
+      <SolidColorBrush x:Key="Focus" Color="#5157D6" />
+      <SolidColorBrush x:Key="Mark" Color="#5157D6" />
+      <SolidColorBrush x:Key="Line" Color="#D8DAE6" />
+      <SolidColorBrush x:Key="LineSoft" Color="#E8E9F2" />
+      <SolidColorBrush x:Key="PositiveInk" Color="#217A5E" />
+      <SolidColorBrush x:Key="PositiveSoft" Color="#E8F5EE" />
+      <SolidColorBrush x:Key="WarningInk" Color="#77521D" />
+      <SolidColorBrush x:Key="WarningSoft" Color="#FAF1E2" />
+      <SolidColorBrush x:Key="Danger" Color="#B3304A" />
+      <SolidColorBrush x:Key="DangerInk" Color="#A32A43" />
+      <SolidColorBrush x:Key="DangerSoft" Color="#FBECEF" />
+      <SolidColorBrush x:Key="CodeString" Color="#8A3E64" />
+      <SolidColorBrush x:Key="Chart1" Color="#5157D6" />
+      <SolidColorBrush x:Key="Chart2" Color="#858BED" />
+      <SolidColorBrush x:Key="Chart3" Color="#DDE0F3" />
+      <SolidColorBrush x:Key="PatternStrong" Color="#B9BEF0" />
+      <SolidColorBrush x:Key="PatternSoft" Color="#DFE1F4" />
+      <SolidColorBrush x:Key="Scrim" Color="#6115182C" />
+      <BoxShadows x:Key="Shadow">0 12 32 -6 #4015182C</BoxShadows>
+      <StaticResource x:Key="TextControlBackground" ResourceKey="Surface" />
+      <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="Surface" />
+      <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="Surface" />
+      <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="SurfaceApp" />
+      <StaticResource x:Key="TextControlBorderBrush" ResourceKey="Line" />
+      <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="Focus" />
+      <StaticResource x:Key="TextControlBorderBrushDisabled" ResourceKey="Line" />
+      <StaticResource x:Key="TextControlForeground" ResourceKey="Ink" />
+      <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="Ink" />
+      <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="Ink" />
+      <StaticResource x:Key="TextControlForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlPlaceholderForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ComboBoxBackground" ResourceKey="Surface" />
+      <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="SurfaceApp" />
+      <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="SurfaceApp" />
+      <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="SurfaceApp" />
+      <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxBorderBrushDisabled" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxForeground" ResourceKey="Ink" />
+      <StaticResource x:Key="ComboBoxForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ComboBoxPlaceHolderForeground" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ComboBoxDropDownGlyphForeground" ResourceKey="Ink2" />
+      <StaticResource x:Key="ComboBoxDropDownGlyphForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="Surface" />
+      <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="NeutralSoft" />
+      <StaticResource x:Key="ComboBoxItemBackgroundPressed" ResourceKey="NeutralSoft" />
+      <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="ComboBoxItemForegroundSelected" ResourceKey="AccentInk" />
+      <StaticResource x:Key="ComboBoxItemForegroundSelectedPointerOver" ResourceKey="AccentInk" />
+      <StaticResource x:Key="ComboBoxItemForegroundSelectedPressed" ResourceKey="AccentInk" />
+      <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="Surface" />
+      <StaticResource x:Key="MenuFlyoutPresenterBorderBrush" ResourceKey="Line" />
+      <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="MenuFlyoutItemBackgroundPressed" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="MenuFlyoutItemForeground" ResourceKey="Ink" />
+      <StaticResource x:Key="MenuFlyoutItemForegroundPointerOver" ResourceKey="Ink" />
+      <StaticResource x:Key="MenuFlyoutItemForegroundPressed" ResourceKey="Ink" />
+      <StaticResource x:Key="MenuFlyoutItemForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ToolTipBackground" ResourceKey="Night" />
+      <StaticResource x:Key="ToolTipForeground" ResourceKey="OnAccent" />
+      <StaticResource x:Key="ToolTipBorderBrush" ResourceKey="Slate" />
+      <StaticResource x:Key="ScrollBarThumbFill" ResourceKey="Line" />
+      <StaticResource x:Key="ScrollBarThumbBackgroundColor" ResourceKey="InkMuted" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="Night" Color="#15182C" />
+      <SolidColorBrush x:Key="Slate" Color="#40485D" />
+      <SolidColorBrush x:Key="SurfaceApp" Color="#15182C" />
+      <SolidColorBrush x:Key="Surface" Color="#1C2038" />
+      <SolidColorBrush x:Key="SurfaceSubtle" Color="#191D33" />
+      <SolidColorBrush x:Key="SurfaceLine" Color="#232845" />
+      <SolidColorBrush x:Key="NeutralSoft" Color="#2B3050" />
+      <SolidColorBrush x:Key="Ink" Color="#F3F4FA" />
+      <SolidColorBrush x:Key="Ink2" Color="#C2C8DD" />
+      <SolidColorBrush x:Key="InkMuted" Color="#99A2BE" />
+      <SolidColorBrush x:Key="Accent" Color="#5157D6" />
+      <SolidColorBrush x:Key="AccentHover" Color="#3E44B6" />
+      <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AccentInk" Color="#B0B9FF" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#2B3160" />
+      <SolidColorBrush x:Key="NavSelected" Color="#2B3160" />
+      <SolidColorBrush x:Key="Focus" Color="#B0B9FF" />
+      <SolidColorBrush x:Key="Mark" Color="#B0B9FF" />
+      <SolidColorBrush x:Key="Line" Color="#383E5E" />
+      <SolidColorBrush x:Key="LineSoft" Color="#2B3050" />
+      <SolidColorBrush x:Key="PositiveInk" Color="#6FD0AB" />
+      <SolidColorBrush x:Key="PositiveSoft" Color="#1B3B3A" />
+      <SolidColorBrush x:Key="WarningInk" Color="#EBC07C" />
+      <SolidColorBrush x:Key="WarningSoft" Color="#3B3228" />
+      <SolidColorBrush x:Key="Danger" Color="#B3304A" />
+      <SolidColorBrush x:Key="DangerInk" Color="#FF9FB0" />
+      <SolidColorBrush x:Key="DangerSoft" Color="#43253A" />
+      <SolidColorBrush x:Key="CodeString" Color="#F0A8C9" />
+      <SolidColorBrush x:Key="Chart1" Color="#8A91F2" />
+      <SolidColorBrush x:Key="Chart2" Color="#5A61C9" />
+      <SolidColorBrush x:Key="Chart3" Color="#40476E" />
+      <SolidColorBrush x:Key="PatternStrong" Color="#363D7E" />
+      <SolidColorBrush x:Key="PatternSoft" Color="#262C54" />
+      <SolidColorBrush x:Key="Scrim" Color="#A6080A15" />
+      <BoxShadows x:Key="Shadow">0 12 32 -6 #B3000000</BoxShadows>
+      <StaticResource x:Key="TextControlBackground" ResourceKey="Surface" />
+      <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="Surface" />
+      <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="Surface" />
+      <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="SurfaceApp" />
+      <StaticResource x:Key="TextControlBorderBrush" ResourceKey="Line" />
+      <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="Focus" />
+      <StaticResource x:Key="TextControlBorderBrushDisabled" ResourceKey="Line" />
+      <StaticResource x:Key="TextControlForeground" ResourceKey="Ink" />
+      <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="Ink" />
+      <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="Ink" />
+      <StaticResource x:Key="TextControlForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="InkMuted" />
+      <StaticResource x:Key="TextControlPlaceholderForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ComboBoxBackground" ResourceKey="Surface" />
+      <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="SurfaceApp" />
+      <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="SurfaceApp" />
+      <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="SurfaceApp" />
+      <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxBorderBrushDisabled" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxForeground" ResourceKey="Ink" />
+      <StaticResource x:Key="ComboBoxForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ComboBoxPlaceHolderForeground" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ComboBoxDropDownGlyphForeground" ResourceKey="Ink2" />
+      <StaticResource x:Key="ComboBoxDropDownGlyphForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="Surface" />
+      <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="Line" />
+      <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="NeutralSoft" />
+      <StaticResource x:Key="ComboBoxItemBackgroundPressed" ResourceKey="NeutralSoft" />
+      <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="ComboBoxItemForegroundSelected" ResourceKey="AccentInk" />
+      <StaticResource x:Key="ComboBoxItemForegroundSelectedPointerOver" ResourceKey="AccentInk" />
+      <StaticResource x:Key="ComboBoxItemForegroundSelectedPressed" ResourceKey="AccentInk" />
+      <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="Surface" />
+      <StaticResource x:Key="MenuFlyoutPresenterBorderBrush" ResourceKey="Line" />
+      <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="MenuFlyoutItemBackgroundPressed" ResourceKey="AccentSoft" />
+      <StaticResource x:Key="MenuFlyoutItemForeground" ResourceKey="Ink" />
+      <StaticResource x:Key="MenuFlyoutItemForegroundPointerOver" ResourceKey="Ink" />
+      <StaticResource x:Key="MenuFlyoutItemForegroundPressed" ResourceKey="Ink" />
+      <StaticResource x:Key="MenuFlyoutItemForegroundDisabled" ResourceKey="InkMuted" />
+      <StaticResource x:Key="ToolTipBackground" ResourceKey="Night" />
+      <StaticResource x:Key="ToolTipForeground" ResourceKey="OnAccent" />
+      <StaticResource x:Key="ToolTipBorderBrush" ResourceKey="Slate" />
+      <StaticResource x:Key="ScrollBarThumbFill" ResourceKey="Line" />
+      <StaticResource x:Key="ScrollBarThumbBackgroundColor" ResourceKey="InkMuted" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+  <FontFamily x:Key="CodeFont">avares://KinSQL/Assets/Fonts#DM Mono</FontFamily>
+  <FontFamily x:Key="BrandFont">avares://KinSQL/Assets/Fonts#Manrope</FontFamily>
+  <CornerRadius x:Key="ControlCornerRadius">5</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">5</CornerRadius>
+  <x:Double x:Key="ControlContentThemeFontSize">12</x:Double>
+  <x:Double x:Key="TextControlThemeMinHeight">33</x:Double>
+  <Thickness x:Key="TextControlThemePadding">10,7,10,7</Thickness>
+  <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+  <x:Double x:Key="ComboBoxMinHeight">33</x:Double>
+  <Thickness x:Key="ComboBoxPadding">10,0,0,0</Thickness>
+</ResourceDictionary>

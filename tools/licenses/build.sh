@@ -36,6 +36,8 @@ package() {
   github "Velopack" velopack/velopack LICENSE
   github "Inter" rsms/inter LICENSE.txt
   part "DM Mono"; clean < src/KinSQL.Desktop/Assets/Fonts/DMMono-OFL.txt
+  part "Manrope"; clean < src/KinSQL.Desktop/Assets/Fonts/Manrope-OFL.txt
+  part "Lucide"; clean < src/KinSQL.Desktop/Assets/Icons/Lucide-LICENSE.txt
 } > "$out.new"
 mv "$out.new" "$out"
 wc "$out"

@@ -23,6 +23,8 @@ The application includes these components. Exact versions are in `src/KinSQL.Des
 | [Velopack](https://github.com/velopack/velopack) | Installer and updates | MIT |
 | [Inter](https://github.com/rsms/inter) | Font of the interface | OFL 1.1 |
 | [DM Mono](https://github.com/googlefonts/dm-mono) | Font of the editor | OFL 1.1, in `src/KinSQL.Desktop/Assets/Fonts/DMMono-OFL.txt` |
+| [Manrope](https://github.com/sharanda/manrope) | Font of the name and the titles | OFL 1.1, in `src/KinSQL.Desktop/Assets/Fonts/Manrope-OFL.txt` |
+| [Lucide](https://lucide.dev) | Icons | ISC, and MIT for the ones of Feather, in `src/KinSQL.Desktop/Assets/Icons/Lucide-LICENSE.txt` |
 
 Only for tests: [xUnit.net](https://github.com/xunit/xunit), Apache 2.0.
 
