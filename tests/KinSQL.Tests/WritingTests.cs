@@ -332,11 +332,14 @@ public sealed class WritingTests : IDisposable
         var policy = window.AskPolicyAsync("dump.sql has 12 statements.", canUndo: false, isDanger: false);
         await Accept(window, "script");
         Assert.Equal(ImportPolicy.KeepGood, await policy);
-        _ = window.AskExportAsync("orders", "main.orders");
+        var export = window.AskExportAsync("orders", "main.orders");
         await Task.Delay(100);
         Dispatcher.UIThread.RunJobs();
         MainWindowTests.Shoot(window.OwnedWindows[0], "export");
         window.OwnedWindows[0].Close();
+        Assert.Null(await export);
+        window.FindControl<Button>("AboutButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Accept(window, "about");
         await window.Model.CloseAsync();
         return true;
     }, TestContext.Current.CancellationToken);

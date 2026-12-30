@@ -51,6 +51,7 @@ public class PostgreSqlTests : ServerTests
     {
         if (_admin == null) return;
         await _admin.DisposeAsync();
+        DeleteFiles();
         await InPostgres($"DROP DATABASE IF EXISTS {_database}");
         GC.SuppressFinalize(this);
     }

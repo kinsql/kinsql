@@ -367,7 +367,8 @@
           "KinSQL.Provider.PostgreSql": "[0.1.0, )",
           "KinSQL.Provider.Sqlite": "[0.1.0, )",
           "Microsoft.Data.Sqlite": "[10.0.16, )",
-          "SSH.NET": "[2026.0.1, )"
+          "SSH.NET": "[2026.0.1, )",
+          "Velopack": "[1.2.161, )"
         }
       },
       "kinsql.core": {
@@ -479,6 +480,12 @@
           "BouncyCastle.Cryptography": "2.7.0",
           "Microsoft.Extensions.Logging.Abstractions": "8.0.3"
         }
+      },
+      "Velopack": {
+        "type": "CentralTransitive",
+        "requested": "[1.2.161, )",
+        "resolved": "1.2.161",
+        "contentHash": "OpHNacIumnkhaaX3ZlQ/TCR4YPOJvud2/PAOoWb6o+mIrLwIVA275I5wAgt4q/1O2VrJeDwR1qFQyqzG4lUArg=="
       }
     }
   }

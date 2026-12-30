@@ -61,6 +61,7 @@ public class MySqlTests : ServerTests
         if (_admin == null) return;
         await Admin($"DROP DATABASE IF EXISTS {_database}");
         await _admin.DisposeAsync();
+        DeleteFiles();
         GC.SuppressFinalize(this);
     }
 

@@ -41,6 +41,7 @@ public class SqliteTests : ProviderTests
     public override async ValueTask DisposeAsync()
     {
         await _admin.DisposeAsync();
+        DeleteFiles();
         foreach (var end in new[] { "", "-wal", "-shm" }) File.Delete(_file + end);
         GC.SuppressFinalize(this);
     }

@@ -55,9 +55,9 @@ public abstract partial class ProviderTests : IAsyncLifetime
         return (outcome, [.. rows], run);
     }
 
-    protected static async Task Ends(QueryRun run, QueryOutcome expected)
+    protected static async Task Ends(QueryRun run, QueryOutcome expected, int seconds = 25)
     {
-        var outcome = await run.Completion.WaitAsync(TimeSpan.FromSeconds(25), Timeout);
+        var outcome = await run.Completion.WaitAsync(TimeSpan.FromSeconds(seconds), Timeout);
         Assert.True(outcome == expected, $"Expected {expected}, but it ended as {outcome}: {run.Error}");
     }
 

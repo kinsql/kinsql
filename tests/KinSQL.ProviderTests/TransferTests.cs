@@ -49,7 +49,7 @@ public abstract partial class ProviderTests
     private async Task Export(string sql, RowFile file, QueryOutcome expected = QueryOutcome.Complete)
     {
         await using var session = await Open();
-        await Ends(session.Export(sql, file), expected);
+        await Ends(session.Export(sql, file), expected, LargeSize == null ? 25 : 3600);
     }
 
     private async Task<string> Content(string table)
@@ -90,7 +90,6 @@ public abstract partial class ProviderTests
         using var json = System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(File("one.json"), Timeout));
         Assert.Equal(2, json.RootElement.GetArrayLength());
         Assert.Equal(3, Directory.GetFiles(_files).Length);
-        DeleteFiles();
     }
 
     [Fact]
@@ -107,7 +106,6 @@ public abstract partial class ProviderTests
         Assert.Equal("before", await System.IO.File.ReadAllTextAsync(File("a.csv"), Timeout));
         Assert.Single(Directory.GetFiles(_files));
         await StillWorks(session);
-        DeleteFiles();
     }
 
     [Fact]
@@ -200,7 +198,6 @@ public abstract partial class ProviderTests
             Show("import SQL");
         }
         Assert.Equal(count / 10, await Count("SELECT COUNT(*) FROM large"));
-        DeleteFiles();
 
         void Show(string what)
         {
