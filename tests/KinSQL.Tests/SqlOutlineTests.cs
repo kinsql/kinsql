@@ -45,6 +45,7 @@ public class SqlOutlineTests
     }
 
     [Theory]
+    [InlineData("update users set `UserPassword` = 'x1' where id = 1", "update users set `UserPassword` = '***' where id = 1")]
     [InlineData("alter user a identified by 'x1'", "alter user a identified by '***'")]
     [InlineData("alter user a identified with sha2 by 'x1' require ssl", "alter user a identified with sha2 by '***' require ssl")]
     [InlineData("set password for a = password('x1')", "set password for a = password('***')")]
@@ -70,5 +71,14 @@ public class SqlOutlineTests
         outline.Move(0, 0, 1);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"{clock.Elapsed}");
         Assert.Equal(sql.Length / 55, outline.Statements.Count);
+    }
+
+    [Fact]
+    public void HidesTheValuesOfARowWithAPassword()
+    {
+        var syntax = MySqlDialect.Instance.Syntax;
+        Assert.Equal("INSERT INTO users (id, a, b, c, d, e, f, `Password`) VALUES ('***', '***', '***')",
+            SqlSecrets.HideValues("INSERT INTO users (id, a, b, c, d, e, f, `Password`) VALUES (1, 'a', 'x1')", syntax));
+        Assert.Equal("INSERT INTO users (id) VALUES (1)", SqlSecrets.HideValues("INSERT INTO users (id) VALUES (1)", syntax));
     }
 }

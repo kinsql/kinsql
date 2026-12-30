@@ -89,7 +89,8 @@ public abstract class Texts
     public abstract string SaveQuery { get; }
     public abstract string OpenFile { get; }
     public abstract string CloseTab { get; }
-    public abstract string CloseRunningTab { get; }
+    public abstract string RunningQuestion(string tab);
+    public abstract string Stopped { get; }
     public abstract string DefaultSchema { get; }
     public abstract string NoConnection { get; }
     public abstract string NoTabs { get; }
@@ -162,6 +163,9 @@ public abstract class Texts
     public abstract string CommitFailed(bool isOpen, string error);
     public abstract string LostTransaction(TransactionState state, string error);
     public abstract string EditsFailed(string error);
+    public abstract string EditsNotUndone(string error);
+    public abstract string KeptInAnotherWay(IReadOnlyList<KeptValue> values);
+    public abstract string RunAgainToEdit { get; }
     public abstract string EditsSaved(int count);
     public abstract string EditsInTransaction(int count);
     public abstract string PendingEdits(int count);

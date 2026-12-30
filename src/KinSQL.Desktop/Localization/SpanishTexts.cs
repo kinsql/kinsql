@@ -106,7 +106,8 @@ internal sealed class SpanishTexts : Texts
     public override string SaveQuery => "Guardar consulta";
     public override string OpenFile => "Abrir archivo…";
     public override string CloseTab => "Cerrar pestaña";
-    public override string CloseRunningTab => "Una consulta sigue en marcha en esta pestaña. Se cancelará.";
+    public override string RunningQuestion(string tab) => $"{tab} sigue en marcha. Se cancelará.";
+    public override string Stopped => "Cancelado.";
     public override string DefaultSchema => "Esquema por defecto";
     public override string NoConnection => "Sin conexión";
     public override string NoTabs => "No hay consultas abiertas";
@@ -178,8 +179,12 @@ internal sealed class SpanishTexts : Texts
     public override string EditsCanceled => "Cancelado. No se guardó ningún cambio.";
     public override string CommitUnknown(string error) => $"SE PERDIÓ LA CONEXIÓN AL GUARDAR. No se sabe si los cambios quedaron guardados. Compruébalo antes de intentarlo de nuevo.\n{error}";
     public override string CommitFailed(bool isOpen, string error) => isOpen ? $"El servidor no guardó la transacción, y sigue abierta: {error}" : $"El servidor se negó a guardar, y deshizo todo: {error}";
-    public override string LostTransaction(TransactionState state, string error) => (state == TransactionState.Ended ? "Una sentencia terminó la transacción desde dentro. Lo anterior puede haber quedado guardado: compruébalo." : "La transacción se perdió antes de confirmarla, así que no se guardó nada de ella.") + (error.Length > 0 ? $"\n{error}" : "");
+    public override string LostTransaction(TransactionState state, string error) => (state == TransactionState.Ended ? "Una sentencia terminó la transacción desde dentro. Lo anterior puede haber quedado guardado: compruébalo." : "La transacción se perdió antes de confirmarla. El servidor la deshace, salvo en tablas que no pueden deshacer, como las MyISAM.") + (error.Length > 0 ? $"\n{error}" : "");
     public override string EditsFailed(string error) => $"No se guardó ningún cambio: {error}";
+    public override string EditsNotUndone(string error) => $"Los cambios se deshicieron, pero alguna tabla no puede deshacer, y ahí quedaron GUARDADOS. Compruébalo.\n{error}";
+    public override string KeptInAnotherWay(IReadOnlyList<KeptValue> values) =>
+        "El servidor guarda algunos valores de otra forma: " + string.Join(", ", values.Take(5).Select(value => $"{value.Column} {value.Written ?? "NULL"} → {value.Kept ?? "NULL"}")) + (values.Count > 5 ? $" y {values.Count - 5} más." : ".");
+    public override string RunAgainToEdit => "La conexión de estas filas se cerró. Para editarlas hay que ejecutar la consulta de nuevo.";
     public override string EditsSaved(int count) => count == 1 ? "1 cambio guardado." : $"{Number(count)} cambios guardados.";
     public override string EditsInTransaction(int count) => $"{Number(count)} cambios hechos en la transacción abierta. Se guardan al confirmarla.";
     public override string PendingEdits(int count) => count == 1 ? "1 cambio sin guardar" : $"{Number(count)} cambios sin guardar";
@@ -191,6 +196,8 @@ internal sealed class SpanishTexts : Texts
     public override string HiddenWrite(string name) => $"Esta consulta cambia datos en {name}, y el servidor la rechazó como lectura. Todavía no se hizo nada.";
     public override string Conflict(ConflictReason reason, long row, string detail) => "No se guardó ningún cambio. " + reason switch { ConflictReason.Gone => $"La fila {Number(row)} ya no está en el servidor, o su clave cambió.", ConflictReason.Changed => $"Alguien cambió {detail} de la fila {Number(row)} después de leerla. Ejecuta la consulta otra vez para verlo.", _ => $"El cambio de la fila {Number(row)} afectaría a {detail} filas y no a 1." };
     public override string NotEditable(NotEditableReason reason) => "Estas filas no se pueden editar: " + reason switch { NotEditableReason.NoKey => "la tabla no tiene clave primaria ni única.", NotEditableReason.KeyNotShown => "la clave de la tabla no está en el resultado.", NotEditableReason.CannotUndo => "el motor de la tabla no puede deshacer cambios.", _ => "no son directamente las de una tabla." };
+    private const string MayRemain = "Parte de lo que hizo la sentencia puede haber quedado GUARDADA: compruébalo.";
+
     public override string WriteOutcome(QueryOutcome outcome, QueryRun run, long? rows, TransactionState transaction, string error)
     {
         var done = (run.Affected is { } affected ? $"{Number(affected)} filas cambiadas" : "Hecho") + $" en {Seconds(run.Elapsed)}"
@@ -204,7 +211,13 @@ internal sealed class SpanishTexts : Texts
                 TransactionState.Ended => $"{done}. {LostTransaction(transaction, "")}",
                 _ => $"{done}. Guardado.",
             },
-            QueryOutcome.Canceled => "Cancelada. El servidor confirmó que se detuvo, y deshizo lo que la sentencia había hecho.",
+            QueryOutcome.Canceled => "Cancelada. El servidor confirmó que se detuvo" + run.WasUndone switch
+            {
+                true => ", y deshizo lo que la sentencia había hecho.",
+                false => $". {MayRemain}",
+                null => ". Lo que la sentencia había hecho se deshizo, salvo en tablas que no pueden deshacer, como las MyISAM.",
+            },
+            QueryOutcome.Failed when run.WasUndone == false => $"Error: {error}\n{MayRemain}",
             QueryOutcome.Unknown => CommitUnknown(error),
             _ => $"Error: {error}",
         };

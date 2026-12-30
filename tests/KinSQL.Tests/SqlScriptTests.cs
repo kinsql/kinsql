@@ -99,4 +99,37 @@ public class SqlScriptTests
         Assert.InRange(statements.Count, 100_000, 200_000);
         Assert.InRange(clock.ElapsedMilliseconds, 0, 10_000);
     }
+
+    [Fact]
+    public void DoesNotTakeATableForARoutine()
+    {
+        const string table = "create table calendar (id int, event text, begin timestamptz, finish timestamptz)";
+        Assert.Equal([table, "drop table old"], Split(table + "; drop table old;", Postgres));
+        Assert.Equal(["alter table t add event int, add begin int", "select 1"], Split("alter table t add event int, add begin int; select 1", MySql));
+    }
+
+    [Fact]
+    public void ReadsAFileInPieces()
+    {
+        const string sql = "select 1; -- a; b\nselect ';';;\nDELIMITER $$\ncreate procedure p() begin select 'a''b'; select 2; end$$\ndelimiter ;\n/*!40101 set a = 1 */;\ninsert into t values ('x\\'y');\nselect 5";
+        var expected = Split(sql, MySql);
+        Assert.Equal(6, expected.Length);
+        for (var size = 1; size < sql.Length; size++)
+        {
+            string delimiter = ";", rest = sql[size..];
+            var (text, position) = (sql[..size], 0);
+            var found = new List<string>();
+            while (true)
+            {
+                if (SqlScript.TryNext(text, MySql, ref delimiter, ref position, rest.Length == 0, out var statement)) found.Add(statement.In(text));
+                else if (rest.Length == 0) break;
+                else
+                {
+                    var next = Math.Min(size, rest.Length);
+                    (text, position, rest) = (text[position..] + rest[..next], 0, rest[next..]);
+                }
+            }
+            Assert.Equal(expected, found);
+        }
+    }
 }

@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using KinSQL.Core.Connections;
+using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Results;
 using KinSQL.Desktop.Shell;
@@ -147,6 +148,54 @@ public sealed class WritingTests : IDisposable
         person.Accepts = true;
         await model.CloseTabCommand.ExecuteAsync(tab);
         Assert.Equal("2:-:3.0 3:Luis:7.0", Data());
+    });
+
+    [Fact]
+    public Task RunsNothingAfterItsTabWasClosed() => WithModel(DatabaseEnvironment.Development, async (model, _) =>
+    {
+        await model.AllowWritingAsync(model.Connections[0], true);
+        // It is still connecting when the tab is closed, or when the connection is.
+        foreach (var close in (Func<QueryTab, Task>[])[tab => model.CloseTabCommand.ExecuteAsync(tab), _ => model.DisconnectAsync(model.Connections[0])])
+        {
+            var tab = model.Open(model.Connections[0]);
+            var running = tab.RunAsync(0, "delete from orders where id = 1");
+            Assert.True(tab.IsRunning);
+            await close(tab);
+            await running;
+            Assert.Equal(Start, Data());
+            Assert.Equal(KinSQL.Desktop.Localization.Texts.Current.Stopped, tab.Status);
+            await model.DisconnectAsync(model.Connections[0]);
+            Assert.False(model.Connections[0].IsConnected);
+        }
+    });
+
+    [Fact]
+    public Task DoesNotTakeTheEditsToAnotherConnection() => WithModel(DatabaseEnvironment.Development, async (model, person) =>
+    {
+        var connection = model.Connections[0];
+        var other = new Connection(connection.Profile with { Id = "other", Name = "Other" });
+        model.Connections.Add(other);
+        await model.AllowWritingAsync(connection, true);
+        var tab = model.Open(connection);
+        await tab.RunAsync(0, "select * from orders");
+        tab.Results[0].Edits!.Set(0, 1, "Eva");
+        person.Accepts = false;
+        await tab.MoveAsync(other, "");
+        Assert.Same(connection, tab.Connection);
+        Assert.Equal(1, tab.EditCount);
+        person.Accepts = true;
+        await tab.MoveAsync(other, "");
+        Assert.Same(other, tab.Connection);
+        Assert.Null(tab.Results[0].Edits);
+        await tab.SaveEditsAsync();
+
+        await tab.MoveAsync(connection, "");
+        await tab.RunAsync(0, "begin; delete from orders");
+        person.Accepts = false;
+        await tab.MoveAsync(other, "");
+        Assert.True(tab.IsTransactionOpen);
+        Assert.Same(connection, tab.Connection);
+        Assert.Equal(Start, Data());
     });
 
     [Fact]

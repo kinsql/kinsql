@@ -107,6 +107,8 @@ public sealed partial class QueryView : UserControl
     private void ShowEdits()
     {
         var t = Localization.Texts.Current;
+        // What is written while the edits are being saved would be lost.
+        Results.CanEdit = _tab is { IsIdle: true };
         EditBar.IsVisible = _tab?.Connection is { CanWrite: true } && (_edits != null || _result is { EditProblem.Length: > 0 });
         EditButtons.IsVisible = _edits != null;
         SaveEditsButton.IsEnabled = DiscardEditsButton.IsEnabled = _edits is { Count: > 0 } && _tab is { IsIdle: true };
@@ -171,12 +173,12 @@ public sealed partial class QueryView : UserControl
 
     private void OnConnectionChosen(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_changing && _tab is { } tab && ConnectionBox.SelectedItem is Connection connection) tab.Connection = connection;
+        if (!_changing && _tab is { } tab && ConnectionBox.SelectedItem is Connection connection && connection != tab.Connection) _ = tab.MoveAsync(connection, "");
     }
 
     private void OnSchemaChosen(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_changing && _tab is { } tab && SchemaBox.SelectedItem is string schema) tab.Schema = schema;
+        if (!_changing && _tab is { } tab && SchemaBox.SelectedItem is string schema && schema != tab.Schema) _ = tab.MoveAsync(tab.Connection, schema);
     }
 
     private async void OnSchemasOpened(object? sender, EventArgs e)
@@ -204,8 +206,17 @@ public sealed partial class QueryView : UserControl
     private void OnRun(object? sender, RoutedEventArgs e) => Run();
     private void OnRunAll(object? sender, RoutedEventArgs e) => RunAll();
 
-    public void Run() => _ = _tab?.RunAsync(Editor.CaretOffset, Editor.SelectedText);
-    public void RunAll() => _ = _tab?.RunAllAsync();
+    public void Run()
+    {
+        Results.CloseEditor(true);
+        _ = _tab?.RunAsync(Editor.CaretOffset, Editor.SelectedText);
+    }
+
+    public void RunAll()
+    {
+        Results.CloseEditor(true);
+        _ = _tab?.RunAllAsync();
+    }
 
     public void FocusEditor() => Editor.TextArea.Focus();
 

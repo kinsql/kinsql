@@ -106,7 +106,8 @@ internal sealed class EnglishTexts : Texts
     public override string SaveQuery => "Save query";
     public override string OpenFile => "Open file…";
     public override string CloseTab => "Close tab";
-    public override string CloseRunningTab => "A query is still running in this tab. It will be canceled.";
+    public override string RunningQuestion(string tab) => $"{tab} is still running. It will be canceled.";
+    public override string Stopped => "Canceled.";
     public override string DefaultSchema => "Default schema";
     public override string NoConnection => "No connection";
     public override string NoTabs => "No open queries";
@@ -178,8 +179,12 @@ internal sealed class EnglishTexts : Texts
     public override string EditsCanceled => "Canceled. No change was saved.";
     public override string CommitUnknown(string error) => $"THE CONNECTION WAS LOST WHILE SAVING. It is not known whether the changes were saved. Check it before trying again.\n{error}";
     public override string CommitFailed(bool isOpen, string error) => isOpen ? $"The server did not save the transaction, and it is still open: {error}" : $"The server refused to save, and undid everything: {error}";
-    public override string LostTransaction(TransactionState state, string error) => (state == TransactionState.Ended ? "A statement ended the transaction from inside. What was done before it may be saved: check it." : "The transaction was lost before being committed, so nothing of it was saved.") + (error.Length > 0 ? $"\n{error}" : "");
+    public override string LostTransaction(TransactionState state, string error) => (state == TransactionState.Ended ? "A statement ended the transaction from inside. What was done before it may be saved: check it." : "The transaction was lost before being committed. The server undoes it, except in tables that cannot undo, like MyISAM.") + (error.Length > 0 ? $"\n{error}" : "");
     public override string EditsFailed(string error) => $"No change was saved: {error}";
+    public override string EditsNotUndone(string error) => $"The changes were undone, but some table cannot undo, and there they are SAVED. Check it.\n{error}";
+    public override string KeptInAnotherWay(IReadOnlyList<KeptValue> values) =>
+        "The server keeps some values in another way: " + string.Join(", ", values.Take(5).Select(value => $"{value.Column} {value.Written ?? "NULL"} → {value.Kept ?? "NULL"}")) + (values.Count > 5 ? $" and {values.Count - 5} more." : ".");
+    public override string RunAgainToEdit => "The connection of these rows was closed. To edit them, the query has to run again.";
     public override string EditsSaved(int count) => count == 1 ? "1 change saved." : $"{Number(count)} changes saved.";
     public override string EditsInTransaction(int count) => $"{Number(count)} changes made in the open transaction. They are saved when it is committed.";
     public override string PendingEdits(int count) => count == 1 ? "1 change not saved" : $"{Number(count)} changes not saved";
@@ -191,6 +196,8 @@ internal sealed class EnglishTexts : Texts
     public override string HiddenWrite(string name) => $"This query changes data in {name}, and the server refused it as a read. Nothing was done yet.";
     public override string Conflict(ConflictReason reason, long row, string detail) => "No change was saved. " + reason switch { ConflictReason.Gone => $"Row {Number(row)} is not in the server any more, or its key changed.", ConflictReason.Changed => $"Somebody changed {detail} of row {Number(row)} after it was read. Run the query again to see it.", _ => $"The change of row {Number(row)} would affect {detail} rows and not 1." };
     public override string NotEditable(NotEditableReason reason) => "These rows cannot be edited: " + reason switch { NotEditableReason.NoKey => "the table has no primary or unique key.", NotEditableReason.KeyNotShown => "the key of the table is not in the result.", NotEditableReason.CannotUndo => "the engine of the table cannot undo changes.", _ => "they are not directly the ones of one table." };
+    private const string MayRemain = "Part of what the statement did may be SAVED: check it.";
+
     public override string WriteOutcome(QueryOutcome outcome, QueryRun run, long? rows, TransactionState transaction, string error)
     {
         var done = (run.Affected is { } affected ? $"{Number(affected)} rows changed" : "Done") + $" in {Seconds(run.Elapsed)}"
@@ -204,7 +211,13 @@ internal sealed class EnglishTexts : Texts
                 TransactionState.Ended => $"{done}. {LostTransaction(transaction, "")}",
                 _ => $"{done}. Saved.",
             },
-            QueryOutcome.Canceled => "Canceled. The server confirmed that it stopped, and undid what the statement had done.",
+            QueryOutcome.Canceled => "Canceled. The server confirmed that it stopped" + run.WasUndone switch
+            {
+                true => ", and undid what the statement had done.",
+                false => $". {MayRemain}",
+                null => ". What the statement had done was undone, except in tables that cannot undo, like MyISAM.",
+            },
+            QueryOutcome.Failed when run.WasUndone == false => $"Error: {error}\n{MayRemain}",
             QueryOutcome.Unknown => CommitUnknown(error),
             _ => $"Error: {error}",
         };

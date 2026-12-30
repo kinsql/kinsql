@@ -61,6 +61,9 @@ public class StatementInfoTests
     [InlineData("alter table t drop column a", true)]
     [InlineData("alter table t add column a int", false)]
     [InlineData("/*! delete from t where 1 */", true)]
+    [InlineData("create or replace table t (a int)", true)]
+    [InlineData("create or replace view t as select 1", false)]
+    [InlineData("alter table t truncate partition p", true)]
     public void WarnsAboutBroadChanges(string sql, bool isBroad) => Assert.Equal(isBroad, MySqlDialect.Instance.Classify(sql).IsBroad);
 
     [Theory]
@@ -73,9 +76,17 @@ public class StatementInfoTests
     [InlineData("my", "/*!40101 set names utf8 */", true, true)]
     [InlineData("pg", "create table t (a int)", false, false)]
     [InlineData("pg", "set search_path = a", false, true)]
+    [InlineData("pg", "select set_config('search_path', 'a', false)", false, true)]
+    [InlineData("my", "select get_lock('a', 1)", false, true)]
     public void KnowsWhatItLeaves(string dialect, string sql, bool commits, bool leavesState)
     {
         var info = Dialect(dialect).Classify(sql);
         Assert.Equal((commits, leavesState), (info.Commits, info.LeavesState));
     }
+
+    [Theory]
+    [InlineData("with a as (select 1) delete from t", StatementKind.Write)]
+    [InlineData("with a as (select 1) update t set b = 1", StatementKind.Write)]
+    [InlineData("with a as (select replace(b, 'x', 'y') from t) select insert(b, 1, 1, 'z') from a", StatementKind.Read)]
+    public void KnowsWhatStartsLikeARead(string sql, StatementKind kind) => Assert.Equal(kind, MySqlDialect.Instance.Classify(sql).Kind);
 }

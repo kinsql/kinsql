@@ -54,6 +54,9 @@ public sealed class ResultGrid : Grid
     }
 
     /// <summary>The changes that are not saved. If it is null, nothing can be edited.</summary>
+    /// <summary>Whether the user can change the rows now.</summary>
+    public bool CanEdit { get; set; } = true;
+
     public RowEdits? Edits
     {
         get => _cells.Edits;
@@ -69,7 +72,7 @@ public sealed class ResultGrid : Grid
     /// <summary>Adds a row at the end and starts to write in it.</summary>
     public void AddRow()
     {
-        if (Edits is not { } edits) return;
+        if (!CanEdit || Edits is not { } edits) return;
         CloseEditor(true);
         var row = edits.Add();
         var column = Enumerable.Range(0, edits.Table.Columns.Count).FirstOrDefault(edits.Table.CanEdit);
@@ -80,14 +83,14 @@ public sealed class ResultGrid : Grid
     public void DeleteRow()
     {
         CloseEditor(false);
-        if (Edits is { } edits && _cells.SelectedRow >= 0) edits.Delete(_cells.SelectedRow);
+        if (CanEdit && Edits is { } edits && _cells.SelectedRow >= 0) edits.Delete(_cells.SelectedRow);
     }
 
     /// <param name="typed">What the user wrote to start, which takes the place of the value.</param>
     private void BeginEdit(string? typed)
     {
         var (row, column) = (_cells.SelectedRow, _cells.SelectedColumn);
-        if (Edits is not { } edits || row < 0 || !edits.CanEdit(row, column) || _cells.CellBounds(row, column) is not { } bounds) return;
+        if (!CanEdit || Edits is not { } edits || row < 0 || !edits.CanEdit(row, column) || _cells.CellBounds(row, column) is not { } bounds) return;
         var text = _cells.CurrentText(row, column) ?? "";
         if (text.Length > MaxEditedText) return;
         _editing = (row, column);

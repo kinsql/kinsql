@@ -15,6 +15,8 @@ public sealed partial class Connection(Profile profile) : ViewModel
 
     private SqlSession? _session;
     private SshTunnel? _tunnel;
+    private CancellationTokenSource? _stop;
+    private Task _connecting = Task.CompletedTask;
     // Only while it is connected, to open the sessions of the tabs.
     private string _password = "";
 
@@ -60,13 +62,16 @@ public sealed partial class Connection(Profile profile) : ViewModel
     {
         if (State != ConnectionState.Disconnected) return;
         State = ConnectionState.Connecting;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var ended = new TaskCompletionSource();
+        (_stop, _connecting) = (stop, ended.Task);
         try
         {
             _password = secrets.GetValueOrDefault(Password, "");
             var hops = Profile.Options.Hops;
             if (hops.Count > 0) _tunnel = new SshTunnel(hops, [.. hops.Select((_, i) => secrets.GetValueOrDefault($"ssh{i}", ""))], hosts, Profile.Host, Profile.Port);
             // The one of the explorer never writes.
-            _session = await OpenSessionAsync("", false, cancel);
+            _session = await OpenSessionAsync("", false, stop.Token);
             Catalog = new Catalog(_session);
             State = ConnectionState.Connected;
         }
@@ -75,6 +80,11 @@ public sealed partial class Connection(Profile profile) : ViewModel
             await ForgetAsync();
             throw;
         }
+        finally
+        {
+            _stop = null;
+            ended.SetResult();
+        }
     }
 
     /// <summary>A connection to the server of its own, for a tab.</summary>
@@ -82,26 +92,27 @@ public sealed partial class Connection(Profile profile) : ViewModel
 
     private async Task<SqlSession> OpenSessionAsync(string schema, bool canWrite, CancellationToken cancel)
     {
-        var tunnel = _tunnel;
+        // While the tunnel opens, the profile could be changed to another server.
+        var (profile, password, provider, tunnel) = (Profile, _password, Provider, _tunnel);
         if (tunnel != null) await tunnel.EnsureAsync(cancel);
         var settings = new ConnectionSettings
         {
-            Host = tunnel?.LocalHost ?? Profile.Host,
-            Port = tunnel?.LocalPort ?? Profile.Port,
+            Host = tunnel?.LocalHost ?? profile.Host,
+            Port = tunnel?.LocalPort ?? profile.Port,
             // The certificate has the name of the server, not the one of the tunnel.
-            ServerName = Profile.Host,
-            User = Profile.User,
-            Password = _password,
-            Database = Profile.Database,
+            ServerName = profile.Host,
+            User = profile.User,
+            Password = password,
+            Database = profile.Database,
             Schema = schema,
             CanWrite = canWrite,
-            Encryption = Profile.Encryption,
-            AuthorityFile = Profile.Options.AuthorityFile,
-            CertificateFile = Profile.Options.CertificateFile,
-            KeyFile = Profile.Options.KeyFile,
+            Encryption = profile.Encryption,
+            AuthorityFile = profile.Options.AuthorityFile,
+            CertificateFile = profile.Options.CertificateFile,
+            KeyFile = profile.Options.KeyFile,
             BeforeOpen = tunnel == null ? null : tunnel.EnsureAsync,
         };
-        return await Task.Run(() => Provider.OpenAsync(settings, cancel), cancel);
+        return await Task.Run(() => provider.OpenAsync(settings, cancel), cancel);
     }
 
     private async Task ForgetAsync()
@@ -115,7 +126,13 @@ public sealed partial class Connection(Profile profile) : ViewModel
         if (tunnel != null) await tunnel.DisposeAsync();
     }
 
-    public Task DisconnectAsync() => State == ConnectionState.Connected ? ForgetAsync() : Task.CompletedTask;
+    /// <summary>Also stops it if it is still connecting.</summary>
+    public async Task DisconnectAsync()
+    {
+        _stop?.Cancel();
+        await _connecting;
+        if (State == ConnectionState.Connected) await ForgetAsync();
+    }
 }
 
 /// <param name="Name">What it is, inside the connection.</param>

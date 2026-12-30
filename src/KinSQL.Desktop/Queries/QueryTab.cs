@@ -150,7 +150,20 @@ public sealed partial class QueryTab : ViewModel
         }
     }
 
-    private async Task<SqlSession> SessionAsync(Connection connection) => _session ??= await connection.OpenSessionAsync(Schema);
+    private async Task<SqlSession> SessionAsync(Connection connection)
+    {
+        if (_session is { } open) return open;
+        var stop = _waiting!.Token;
+        stop.ThrowIfCancellationRequested();
+        var session = await connection.OpenSessionAsync(Schema, stop);
+        if (_stop)
+        {
+            // The tab was closed, or its connection was changed, while it was opening. It must not run anything.
+            await Task.Run(async () => await session.DisposeAsync());
+            throw new OperationCanceledException(stop);
+        }
+        return _session = session;
+    }
 
     private sealed record Ready(string Sql, StatementInfo Info);
 
@@ -319,7 +332,7 @@ public sealed partial class QueryTab : ViewModel
         if (!connection.CanWrite || result.Store is not { } store || connection.Catalog is not { } catalog) return;
         try
         {
-            var (table, reason) = await EditableTable.FindAsync(result.Sql, session.Dialect, session.DefaultSchema, store.Columns, catalog.TableAsync);
+            var (table, reason) = await EditableTable.FindAsync(result.Sql, session.Dialect, name => session.FindSchemaAsync(name), store.Columns, catalog.TableAsync);
             if (table == null) result.EditProblem = T.NotEditable(reason);
             else result.Edits = new RowEdits(table, store);
         }
@@ -344,8 +357,9 @@ public sealed partial class QueryTab : ViewModel
         Status = T.SavingEdits;
         try
         {
-            await session.ApplyAsync([.. changes.Select(change => change.Edit)], _waiting!.Token);
+            var kept = await session.ApplyAsync([.. changes.Select(change => change.Edit)], _waiting!.Token);
             message = session.Transaction == TransactionState.Open ? T.EditsInTransaction(changes.Count) : T.EditsSaved(changes.Count);
+            if (kept.Count > 0) message += $"\n{T.KeptInAnotherWay(kept)}";
         }
         catch (EditConflictException conflict)
         {
@@ -362,13 +376,19 @@ public sealed partial class QueryTab : ViewModel
             outcome = QueryOutcome.Unknown;
             message = T.CommitUnknown(Errors.Describe(error));
         }
+        catch (NotUndoneException error)
+        {
+            outcome = QueryOutcome.Failed;
+            message = T.EditsNotUndone(Errors.Describe(error));
+        }
         catch (Exception error)
         {
             outcome = QueryOutcome.Failed;
             message = T.EditsFailed(Errors.Describe(error));
         }
         ShowTransaction();
-        _host.Ran(new(connection.Profile.Id, connection.Name, Schema, sql, started, clock.Elapsed, outcome == QueryOutcome.Complete ? changes.Count : 0, outcome.ToString()), session.Dialect.Syntax);
+        var hidden = Join(changes.Select(change => SqlSecrets.HideValues(change.Edit.Sql, session.Dialect.Syntax)));
+        _host.Ran(new(connection.Profile.Id, connection.Name, Schema, hidden, started, clock.Elapsed, outcome == QueryOutcome.Complete ? changes.Count : 0, outcome.ToString()), session.Dialect.Syntax);
         // If it is not known, a second attempt could insert twice. The rows of the server say what happened.
         if (outcome is QueryOutcome.Complete or QueryOutcome.Unknown) await ReadAgainAsync(session, connection, result);
         result.Message = Status = message;
@@ -402,7 +422,7 @@ public sealed partial class QueryTab : ViewModel
 
     /// <summary>What would be lost by closing the connection of this tab, or null.</summary>
     public string? UnsavedWork() =>
-        IsTransactionOpen ? T.OpenTransactionQuestion(Title) : HasEdits ? T.DiscardEditsQuestion(EditCount) : null;
+        IsTransactionOpen ? T.OpenTransactionQuestion(Title) : IsRunning ? T.RunningQuestion(Title) : HasEdits ? T.DiscardEditsQuestion(EditCount) : null;
 
     /// <summary>Has to be called now and then while it runs.</summary>
     public void ShowProgress()
@@ -436,12 +456,33 @@ public sealed partial class QueryTab : ViewModel
         HasSeveralResults = false;
     }
 
+    /// <summary>Uses another connection or schema, if what is not saved can be lost.</summary>
+    public async Task MoveAsync(Connection? connection, string schema)
+    {
+        if (IsRunning || (UnsavedWork() is { } work && !await _host.Dialogs.ConfirmAsync(work, T.GoOn)))
+        {
+            // The boxes show again what it was.
+            OnPropertyChanged(nameof(Connection));
+            return;
+        }
+        Connection = connection;
+        Schema = schema;
+    }
+
     /// <summary>The next query opens another one.</summary>
     public async Task CloseSessionAsync()
     {
+        // Also while it is opening, so nothing runs later.
+        if (IsRunning) Cancel();
+        // They are of the rows that this session read.
+        foreach (var result in Results)
+        {
+            if (result.Edits == null) continue;
+            result.Edits = null;
+            result.EditProblem = T.RunAgainToEdit;
+        }
         if (_session is not { } session) return;
         _session = null;
-        if (IsRunning) Cancel();
         await Task.Run(async () => await session.DisposeAsync());
         ShowTransaction();
     }

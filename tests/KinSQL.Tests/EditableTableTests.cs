@@ -19,7 +19,7 @@ public class EditableTableTests
     private static ResultColumn[] Header(string names) => [.. names.Split(',').Select(name => new ResultColumn(name, "", false))];
 
     private static Task<(EditableTable? Table, NotEditableReason Reason)> Find(string sql, string header, SqlDialect? dialect = null, TableInfo? table = null) =>
-        EditableTable.FindAsync(sql, dialect ?? PostgreSqlDialect.Instance, "shop", Header(header),
+        EditableTable.FindAsync(sql, dialect ?? PostgreSqlDialect.Instance, _ => Task.FromResult<string?>("shop"), Header(header),
             (schema, name) => Task.FromResult(name == "users" && schema is "shop" or "public" ? table ?? Users : new TableInfo([], [])));
 
     [Theory]

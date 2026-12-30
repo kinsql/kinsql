@@ -255,7 +255,6 @@ public sealed partial class MainModel : ViewModel, ITabHost
         if (tab == null) return;
         var at = Tabs.IndexOf(tab);
         if (at < 0) return;
-        if (tab.IsRunning && !await _dialogs.ConfirmAsync(T.CloseRunningTab, T.CloseTab)) return;
         if (!await CanLoseWorkAsync([tab], T.CloseTab)) return;
         if (SelectedTab == tab) SelectedTab = at + 1 < Tabs.Count ? Tabs[at + 1] : at > 0 ? Tabs[at - 1] : null;
         Tabs.Remove(tab);
