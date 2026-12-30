@@ -49,6 +49,10 @@ Closing the window in the middle of the query, after answering its question, lef
 On battery, Windows limited the processor of this computer to 75 % and the whole result took 18 to 19 s. The `mariadb`
 client took 23 s to write the same number of similar rows to a file in those conditions.
 
+2026-12-30, the same window plugged in, with Npgsql 11.0.0 and Microsoft.Data.Sqlite 11.0.1, measured twice: 111 MB the highest
+with the result, 7.5 s for the whole result and 0.4 s for the 200 jumps. With the versions before them, also twice: 112 MB, and
+7.8 and 9.4 s. Exporting 3 GB from SQLite and importing 0.3 GB, three times each, took the same.
+
 ## Repeat it
 
 In Windows, with a test server that has no real data:
