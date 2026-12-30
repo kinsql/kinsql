@@ -182,6 +182,22 @@ public abstract class Texts
     public abstract string WriteOutcome(QueryOutcome outcome, QueryRun run, long? rows, TransactionState transaction, string error);
     public abstract string Kind(SuggestionKind kind);
 
+    // About
+    public abstract string About { get; }
+    public abstract string AboutText { get; }
+    public abstract string Licenses { get; }
+    public abstract string FindUpdate { get; }
+    public abstract string UpdateNote { get; }
+    public abstract string NotInstalled(string address);
+    public abstract string UpdateFailed(string error);
+    public abstract string FindingUpdate { get; }
+    public abstract string IsLastVersion { get; }
+    public abstract string UpdateFound(string version);
+    public abstract string DownloadUpdate { get; }
+    public abstract string DownloadingUpdate(int percent);
+    public abstract string UpdateReady { get; }
+    public abstract string RestartNow { get; }
+
     // Files
     public abstract string ExportResult { get; }
     public abstract string Export { get; }

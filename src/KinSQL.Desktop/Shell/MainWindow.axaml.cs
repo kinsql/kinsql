@@ -158,6 +158,22 @@ public sealed partial class MainWindow : Window, IDialogs
         if (e.Key == Key.Enter) OpenHistory();
     }
 
+    // Runs when everything is closed and saved.
+    private Action? _afterClosing;
+
+    private async void OnAbout(object? sender, RoutedEventArgs e)
+    {
+        Dialog? dialog = null;
+        dialog = new Dialog(T.About, new AboutForm(run =>
+        {
+            _afterClosing = run;
+            dialog!.Close(true);
+        }), "OK", width: 640);
+        await ShowAsync(dialog);
+        if (_afterClosing == null) return;
+        Close();
+    }
+
     // What is asked
 
     public async Task<Profile?> EditProfileAsync(Profile? profile)
@@ -276,7 +292,11 @@ public sealed partial class MainWindow : Window, IDialogs
         if (_model.UnsavedWork() is { } work)
         {
             e.Cancel = true;
-            if (_dialogs.Count > 0 || !await ConfirmAsync(work, T.CloseAnyway)) return;
+            if (_dialogs.Count > 0 || !await ConfirmAsync(work, T.CloseAnyway))
+            {
+                _afterClosing = null;
+                return;
+            }
         }
         // What is written has to be saved, and the servers told to stop, before the window goes away.
         e.Cancel = true;
@@ -284,6 +304,7 @@ public sealed partial class MainWindow : Window, IDialogs
         Query.SavePlace();
         Hide();
         await _model.CloseAsync();
+        _afterClosing?.Invoke();
         Close();
     }
 }

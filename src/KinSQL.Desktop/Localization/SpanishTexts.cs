@@ -294,4 +294,19 @@ internal sealed class SpanishTexts : Texts
         } + (rejected > 0 ? $"\n{Number(rejected)} filas no se aceptaron. Están en {rejectedPath}, con el motivo de cada una." : "");
 
     private string SavedPart(bool isRows, ImportResult result) => result.Saved == 0 ? "No se guardó nada." : $"{Things(isRows, result.Saved)} quedaron GUARDADAS.";
+
+    public override string About => "Acerca de KinSQL";
+    public override string AboutText => "Libre y de código abierto, con la Mozilla Public License 2.0. Sin cuenta y sin telemetría.";
+    public override string Licenses => "Licencias:";
+    public override string FindUpdate => "Buscar una versión más reciente";
+    public override string UpdateNote => "Buscar una versión conecta con github.com. Nunca ocurre por sí solo.";
+    public override string NotInstalled(string address) => $"Esta copia no se instaló con el instalador, así que se actualiza a mano desde {address}";
+    public override string UpdateFailed(string error) => $"La actualización no funcionó, y nada cambió: {error}";
+    public override string FindingUpdate => "Buscando…";
+    public override string IsLastVersion => "Esta es la última versión.";
+    public override string UpdateFound(string version) => $"La versión {version} está disponible.";
+    public override string DownloadUpdate => "Descargarla";
+    public override string DownloadingUpdate(int percent) => $"Descargando: {percent} %";
+    public override string UpdateReady => "Está descargada. Se instala al reiniciar KinSQL.";
+    public override string RestartNow => "Reiniciar ahora";
 }

@@ -11,6 +11,8 @@
     <Border Grid.ColumnSpan="3" Classes="badge" CornerRadius="0" IsVisible="{Binding HasProblem}"><TextBlock Text="{Binding Problem}" TextWrapping="Wrap" /></Border>
 
     <Border Grid.Row="1" Background="{DynamicResource SideBrush}">
+      <DockPanel>
+      <Button x:Name="AboutButton" DockPanel.Dock="Bottom" Classes="mode" Margin="6" HorizontalAlignment="Left" Click="OnAbout" Content="{Binding T.About}" />
       <TabControl x:Name="Side" Padding="0" SelectionChanged="OnSideChanged">
         <TabControl.Styles><Style Selector="TabItem"><Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="34" /><Setter Property="Padding" Value="10,0" /></Style></TabControl.Styles>
         <TabItem Header="{Binding T.Explorer}"><x2:ExplorerView /></TabItem>
@@ -38,6 +40,7 @@
           </DockPanel>
         </TabItem>
       </TabControl>
+      </DockPanel>
     </Border>
 
     <GridSplitter Grid.Row="1" Grid.Column="1" ResizeDirection="Columns" />

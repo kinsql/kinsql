@@ -20,9 +20,11 @@ The application includes these components. Exact versions are in `src/KinSQL.Des
 | [HarfBuzz](https://github.com/harfbuzz/harfbuzz) | Included by HarfBuzzSharp | MIT (old style) |
 | [ANGLE](https://chromium.googlesource.com/angle/angle) | Graphics in Windows | BSD 3-Clause |
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | Desktop in Linux | MIT |
+| [Velopack](https://github.com/velopack/velopack) | Installer and updates | MIT |
 | [Inter](https://github.com/rsms/inter) | Font of the interface | OFL 1.1 |
 | [DM Mono](https://github.com/googlefonts/dm-mono) | Font of the editor | OFL 1.1, in `src/KinSQL.Desktop/Assets/Fonts/DMMono-OFL.txt` |
 
 Only for tests: [xUnit.net](https://github.com/xunit/xunit), Apache 2.0.
 
-Before the first release, the full texts of these licenses have to be included with the application.
+The full texts are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), that `tools/licenses/build.sh` writes. The application
+includes it and shows it.
