@@ -319,11 +319,11 @@ public sealed class ToolTests : IDisposable
             Assert.Contains(await window.Model.ReadHistoryAsync(""), entry => entry.Text.Contains(person) && !entry.Text.Contains("a good secret"));
 
             // What the group gives is not changed from here.
-            Press("clientes/SELECT");
+            await PressAsync("clientes/SELECT");
             Assert.False(Find<Button>(page, "ApplyAccessButton").IsVisible);
-            Press("pedidos/UPDATE");
-            Press("pedidos/SELECT");
-            Press("pedidos/SELECT");
+            await PressAsync("pedidos/UPDATE");
+            await PressAsync("pedidos/SELECT");
+            await PressAsync("pedidos/SELECT");
             await Until(() => Has(page, "AccessSql") && Find<SqlText>(page, "AccessSql").Sql.Contains("GRANT UPDATE ON") == true);
             Assert.True(window.Model.SelectedTab!.IsDirty);
             Shoot(window, $"f-roles-{engine}");
@@ -336,7 +336,7 @@ public sealed class ToolTests : IDisposable
             Assert.True(access.CanEnter);
 
             // And it is removed again.
-            Press("pedidos/UPDATE");
+            await PressAsync("pedidos/UPDATE");
             await Until(() => Find<SqlText>(page, "AccessSql").Sql.StartsWith("REVOKE UPDATE") == true);
             Click(page, "ApplyAccessButton");
             await Until(() => Cell("pedidos/UPDATE") is { Content: TextBlock } && !window.Model.SelectedTab!.IsDirty, string.Join(" | ", Texts(page)));
@@ -348,8 +348,10 @@ public sealed class ToolTests : IDisposable
 
             Button? Cell(string name) => page.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => Equals(button.Tag, name));
 
-            void Press(string name)
+            // The list is made again after each reading.
+            async Task PressAsync(string name)
             {
+                await Until(() => Cell(name) != null, name);
                 Cell(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
             }

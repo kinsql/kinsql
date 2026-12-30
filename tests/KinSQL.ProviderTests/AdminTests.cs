@@ -151,7 +151,8 @@ public abstract partial class ServerTests
         await first.BeginAsync(Timeout);
         await Write(first, "UPDATE t SET n = 5 WHERE id = 1");
         var waits = Write(second, "UPDATE t SET n = 6 WHERE id = 1");
-        var blocked = await Find(session, process => process.Id == second.ProcessId && process.IsBlocked);
+        // The server knows who blocks it a moment before it says that it waits.
+        var blocked = await Find(session, process => process.Id == second.ProcessId && process is { IsBlocked: true, WaitType.Length: > 0 });
         Assert.Equal([first.ProcessId], blocked.BlockedBy);
         Assert.Equal("Lock", blocked.WaitType);
         Assert.NotEqual("", blocked.Wait);
