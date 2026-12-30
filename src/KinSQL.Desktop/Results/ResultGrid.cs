@@ -9,10 +9,11 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using KinSQL.Core.Results;
+using KinSQL.Desktop.Design;
 using KinSQL.Desktop.Localization;
+using KinSQL.Desktop.Storage;
 
 namespace KinSQL.Desktop.Results;
 
@@ -29,7 +30,7 @@ public sealed class ResultGrid : Grid
     private readonly ScrollBar _vertical = new() { Orientation = Orientation.Vertical, AllowAutoHide = false };
     private readonly ScrollBar _horizontal = new() { Orientation = Orientation.Horizontal, AllowAutoHide = false };
 
-    private readonly TextBox _editor = new() { IsVisible = false, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, MinHeight = 0, Padding = new(7, 3), FontSize = 12.5 };
+    private readonly TextBox _editor = new() { IsVisible = false, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, MinHeight = 0, Padding = new(11, 0), VerticalContentAlignment = VerticalAlignment.Center, CornerRadius = default };
     private (long Row, int Column) _editing;
 
     /// <summary>Longer values are not edited in a cell.</summary>
@@ -45,7 +46,7 @@ public sealed class ResultGrid : Grid
         AutomationProperties.SetName(_editor, Texts.Current.EditCell);
         _vertical.ValueChanged += (_, e) => _cells.Top = e.NewValue;
         _horizontal.ValueChanged += (_, e) => _cells.Left = e.NewValue;
-        _cells.Scrolled += UpdateBars;
+        _cells.Scrolled += () => { UpdateBars(); Seen?.Invoke(); };
         _cells.Moved += () => CloseEditor(true);
         _cells.EditAsked += BeginEdit;
         _editor.AddHandler(KeyDownEvent, OnEditorKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -53,10 +54,30 @@ public sealed class ResultGrid : Grid
         _cells.ContextRequested += OnMenu;
     }
 
-    /// <summary>The changes that are not saved. If it is null, nothing can be edited.</summary>
+    /// <summary>Other rows are seen, or there are more.</summary>
+    public event Action? Seen;
+
+    /// <summary>The first and the last row that are seen, and how many there are.</summary>
+    public (long First, long Last, long All) Range => _cells.Range;
+
+    /// <summary>Only the rows that have this text are shown. It only looks in the ones that were read.</summary>
+    public string Filter { get => _cells.Filter; set => _cells.Filter = value; }
+
+    /// <summary>There are too many rows with the text, and only the first ones are shown.</summary>
+    public bool IsFilterCut => _cells.IsFilterCut;
+
+    public void MovePage(int by) => _cells.Top += by * Math.Max(1, Math.Floor(_cells.VisibleRows));
+
+    internal void Apply(Settings settings)
+    {
+        CloseEditor(true);
+        _cells.RowHeight = settings.Density switch { Density.Compact => 25, Density.Wide => 38, _ => 31 };
+    }
+
     /// <summary>Whether the user can change the rows now.</summary>
     public bool CanEdit { get; set; } = true;
 
+    /// <summary>The changes that are not saved. If it is null, nothing can be edited.</summary>
     public RowEdits? Edits
     {
         get => _cells.Edits;
@@ -69,7 +90,7 @@ public sealed class ResultGrid : Grid
 
     public long SelectedRow => _cells.SelectedRow;
 
-    /// <summary>Adds a row at the end and starts to write in it.</summary>
+    /// <summary>Adds a row over the others, where the user can write.</summary>
     public void AddRow()
     {
         if (!CanEdit || Edits is not { } edits) return;
@@ -78,6 +99,14 @@ public sealed class ResultGrid : Grid
         var column = Enumerable.Range(0, edits.Table.Columns.Count).FirstOrDefault(edits.Table.CanEdit);
         _cells.Select(row, column);
         _cells.Focus();
+    }
+
+    /// <summary>Takes the value of the selected cell away.</summary>
+    public void SetNull()
+    {
+        CloseEditor(false);
+        var (row, column) = (_cells.SelectedRow, _cells.SelectedColumn);
+        if (CanEdit && row >= 0 && Edits is { } edits && edits.CanEdit(row, column) && edits.Table.Columns[column]!.IsNullable) edits.Set(row, column, null);
     }
 
     public void DeleteRow()
@@ -188,6 +217,8 @@ public sealed class ResultGrid : Grid
         _vertical.SmallChange = 1;
         _vertical.LargeChange = Math.Max(1, _cells.VisibleRows - 1);
         _vertical.Value = _cells.Top;
+        _vertical.IsVisible = _cells.MaxTop > 0;
+        _horizontal.IsVisible = _cells.MaxLeft > 0;
         _horizontal.Maximum = _cells.MaxLeft;
         _horizontal.ViewportSize = _cells.Bounds.Width;
         _horizontal.SmallChange = 40;
@@ -197,24 +228,30 @@ public sealed class ResultGrid : Grid
 
     internal sealed class Cells : Control
     {
-        private const double RowHeight = 24;
-        private const double HeaderHeight = 28;
-        private const double CellPadding = 8;
+        private const double HeaderHeight = 33;
+        private const double CellPadding = 12;
         private const double MinColumnWidth = 48;
+        // More would take what is in one column too far from the next one.
+        private const double MostStretch = 2.5;
         private const double FirstMaxWidth = 360;
         private const double GripWidth = 5;
         private const int SampleRows = 60;
-        private const double FontSize = 12.5;
+        private const double FontSize = 12;
+        /// <summary>The room for the icon of a key.</summary>
+        private const double KeyWidth = 24;
+        private const int MaxMatches = 1_000_000;
         // Enough to fill the widest column that fits in a screen.
         private const int MaxShownText = 600;
 
         private static readonly Typeface Regular = new(FontFamily.Default);
-        private static readonly Typeface Bold = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
+        private static readonly Typeface Mono = new(new FontFamily("avares://KinSQL/Assets/Fonts#DM Mono"));
         private static readonly Typeface Italic = new(FontFamily.Default, FontStyle.Italic);
         private static readonly Cursor Resize = new(StandardCursorType.SizeWestEast);
 
         private ResultStore? _store;
         private double[] _widths = [];
+        // The same, or more if there is room left.
+        private double[] _shown = [];
         private bool[] _setByUser = [];
         private bool _sized;
         private bool _grew;
@@ -228,13 +265,13 @@ public sealed class ResultGrid : Grid
         // The texts of the last frame, to be used again in the next one.
         private Dictionary<(long Row, int Column), FormattedText> _texts = [];
         private Dictionary<(long Row, int Column), FormattedText> _nextTexts = [];
-        private Palette _palette = Palette.Light;
+        private Palette? _palette;
 
         public Cells()
         {
             Focusable = true;
             ClipToBounds = true;
-            ActualThemeVariantChanged += (_, _) => { _texts.Clear(); InvalidateVisual(); };
+            ActualThemeVariantChanged += (_, _) => { _palette = null; _texts.Clear(); InvalidateVisual(); };
         }
 
         public event Action? Scrolled;
@@ -243,6 +280,119 @@ public sealed class ResultGrid : Grid
         public event Action<string?>? EditAsked;
 
         private RowEdits? _edits;
+        private double _rowHeight = 31;
+
+        public double RowHeight
+        {
+            get => _rowHeight;
+            set
+            {
+                // The texts can be shown in another way too.
+                _rowHeight = value;
+                _texts.Clear();
+                Refresh();
+            }
+        }
+
+        // Where each row is. The new ones are over the others, and with a filter only some are shown.
+
+        private string _filter = "";
+        private List<long>? _matches;
+        private long _looked;
+        private CancellationTokenSource? _looking;
+
+        public bool IsFilterCut => _matches is { Count: >= MaxMatches };
+
+        public string Filter
+        {
+            get => _filter;
+            set
+            {
+                if (_filter == value) return;
+                _filter = value;
+                LookAgain();
+                _top = 0;
+                Refresh();
+            }
+        }
+
+        private void LookAgain()
+        {
+            _looking?.Cancel();
+            _looking = null;
+            _looked = 0;
+            _matches = _filter.Length > 0 ? [] : null;
+        }
+
+        /// <summary>Looks for the text in the rows that it has not seen yet, without making the window wait.</summary>
+        private async void Look()
+        {
+            if (_matches is not { } matches || _looking != null || _store is not { } store || _looked >= store.RowCount || IsFilterCut) return;
+            var stop = _looking = new CancellationTokenSource();
+            var text = _filter;
+            try
+            {
+                while (_looked < store.RowCount && matches.Count < MaxMatches)
+                {
+                    var from = _looked;
+                    var (found, next) = await Task.Run(() => Find(store, text, from, stop.Token));
+                    if (stop.IsCancellationRequested) return;
+                    matches.AddRange(found);
+                    _looked = next;
+                    ShowMore();
+                }
+            }
+            catch (Exception)
+            {
+                // The result was closed while it was being read.
+            }
+            finally
+            {
+                if (_looking == stop) _looking = null;
+            }
+        }
+
+        private static (List<long> Found, long Next) Find(ResultStore store, string text, long from, CancellationToken stop)
+        {
+            var found = new List<long>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var row = from;
+            for (; store.TryRead(row, out var view) && !stop.IsCancellationRequested; row++)
+            {
+                var cells = view.Cells();
+                for (var c = 0; c < store.Columns.Count; c++)
+                {
+                    cells.Next();
+                    if (cells.IsNull || !cells.Text(MaxFilteredText).Contains(text, StringComparison.CurrentCultureIgnoreCase)) continue;
+                    found.Add(row);
+                    break;
+                }
+                if (clock.ElapsedMilliseconds > 100) return (found, row + 1);
+            }
+            return (found, row);
+        }
+
+        private const int MaxFilteredText = 100_000;
+
+        private long RowAt(long at)
+        {
+            var added = _edits?.Added ?? 0;
+            return at < added ? _store!.RowCount + at : _matches is { } matches ? matches[(int)(at - added)] : at - added;
+        }
+
+        /// <returns>-1 if it is not shown.</returns>
+        private long PlaceOf(long row)
+        {
+            if (row < 0 || _store is not { } store) return -1;
+            if (row >= store.RowCount) return row - store.RowCount;
+            var added = _edits?.Added ?? 0;
+            if (_matches is not { } matches) return row + added;
+            var at = matches.BinarySearch(row);
+            return at < 0 ? -1 : at + added;
+        }
+
+        public (long First, long Last, long All) Range =>
+            _rows == 0 ? (0, 0, 0) : ((long)_top + 1, Math.Min(_rows, (long)Math.Floor(_top + Math.Max(1, VisibleRows))), _rows);
 
         public RowEdits? Edits
         {
@@ -251,7 +401,11 @@ public sealed class ResultGrid : Grid
             {
                 if (_edits != null) _edits.Changed -= OnEdited;
                 _edits = value;
-                if (_edits != null) _edits.Changed += OnEdited;
+                if (_edits != null)
+                {
+                    _edits.Changed += OnEdited;
+                    foreach (var key in _edits.Table.Key) _widths[key] = Math.Max(_widths[key], WidthOf(_store!.Columns[key].Name, Mono) + KeyWidth);
+                }
                 OnEdited();
             }
         }
@@ -263,15 +417,17 @@ public sealed class ResultGrid : Grid
         {
             _texts.Clear();
             Refresh();
-            if (_selectedRow >= _rows) _selectedRow = _rows - 1;
+            var count = (_store?.RowCount ?? 0) + (_edits?.Added ?? 0);
+            if (_selectedRow >= count) _selectedRow = count - 1;
         }
 
         /// <summary>Where a cell is, if it can be seen.</summary>
         public Rect? CellBounds(long row, int column)
         {
-            var x = GutterWidth - _left + _widths.Take(column).Sum();
-            var y = HeaderHeight + (row - _top) * RowHeight;
-            return y < HeaderHeight - 1 || y > Bounds.Height - RowHeight / 2 || x > Bounds.Width ? null : new Rect(Math.Max(x, GutterWidth), y, _widths[column], RowHeight);
+            var x = GutterWidth - _left + _shown.Take(column).Sum();
+            var at = PlaceOf(row);
+            var y = HeaderHeight + (at - _top) * RowHeight;
+            return at < 0 || y < HeaderHeight - 1 || y > Bounds.Height - RowHeight / 2 || x > Bounds.Width ? null : new Rect(Math.Max(x, GutterWidth), y, _shown[column], RowHeight);
         }
 
         /// <summary>The value of a cell with its changes. Null is NULL, or the default of a new row.</summary>
@@ -298,9 +454,11 @@ public sealed class ResultGrid : Grid
             {
                 _store = value;
                 _texts.Clear();
-                _widths = value == null ? [] : [.. value.Columns.Select(c => WidthOf(c.Name, Bold))];
+                _widths = value == null ? [] : [.. value.Columns.Select(c => WidthOf(c.Name, Mono))];
                 _setByUser = new bool[_widths.Length];
+                _shown = [.. _widths];
                 _sized = false;
+                LookAgain();
                 _rows = 0;
                 _top = _left = 0;
                 _selectedRow = -1;
@@ -324,7 +482,7 @@ public sealed class ResultGrid : Grid
 
         public double VisibleRows => Math.Max(0, (Bounds.Height - HeaderHeight) / RowHeight);
         public double MaxTop => Math.Max(0, _rows - Math.Floor(VisibleRows));
-        public double MaxLeft => Math.Max(0, GutterWidth + _widths.Sum() - Bounds.Width);
+        public double MaxLeft => Math.Max(0, GutterWidth + _shown.Sum() - Bounds.Width);
 
         public double Top
         {
@@ -338,12 +496,19 @@ public sealed class ResultGrid : Grid
             set => ScrollTo(_top, value);
         }
 
-        private double GutterWidth => Math.Max(3, _rows.ToString(CultureInfo.InvariantCulture).Length) * 7.5 + 2 * CellPadding;
+        private double GutterWidth => Math.Max(3, _rows.ToString(CultureInfo.InvariantCulture).Length) * 7.3 + 2 * CellPadding + 2;
 
         public void Refresh()
         {
-            _rows = (_store?.RowCount ?? 0) + (_edits?.Added ?? 0);
+            Look();
+            ShowMore();
+        }
+
+        private void ShowMore()
+        {
+            _rows = (_matches?.Count ?? _store?.RowCount ?? 0) + (_edits?.Added ?? 0);
             if (!_sized && _store is { RowCount: > 0 }) SizeColumns();
+            Stretch();
             ScrollTo(_top, _left);
             Scrolled?.Invoke();
             InvalidateVisual();
@@ -366,6 +531,16 @@ public sealed class ResultGrid : Grid
             Refresh();
         }
 
+        /// <summary>Shares the room that is left among the columns, the wide ones more.</summary>
+        private void Stretch()
+        {
+            var (total, room) = (_widths.Sum(), Bounds.Width - GutterWidth);
+            double[] shown = total <= 0 || total >= room || _setByUser.Contains(true) ? [.. _widths] : [.. _widths.Select(width => Math.Floor(width * Math.Min(MostStretch, room / total)))];
+            if (shown.AsSpan().SequenceEqual(_shown)) return;
+            _shown = shown;
+            _texts.Clear();
+        }
+
         /// <summary>Makes the columns as wide as what the first rows need.</summary>
         private void SizeColumns()
         {
@@ -378,7 +553,7 @@ public sealed class ResultGrid : Grid
                 {
                     cells.Next();
                     if (cells.IsNull || _setByUser[c] || _widths[c] >= FirstMaxWidth) continue;
-                    _widths[c] = Math.Min(FirstMaxWidth, Math.Max(_widths[c], WidthOf(Shown(cells, 80), Regular)));
+                    _widths[c] = Math.Min(FirstMaxWidth, Math.Max(_widths[c], WidthOf(Shown(c, cells, 80), FaceOf(c))));
                 }
             }
             // With less, the later rows may need more.
@@ -391,7 +566,14 @@ public sealed class ResultGrid : Grid
         private static FormattedText Layout(string text, Typeface typeface, IBrush brush) =>
             new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, brush);
 
-        private static string Shown(in CellReader cell, int maxLength) => OneLine(cell.Text(maxLength));
+        private string Shown(int column, in CellReader cell, int maxLength)
+        {
+            var text = OneLine(cell.Text(maxLength));
+            return _store!.Columns[column].IsNumber ? Numbers.Show(text, Settings.Current.Numbers) : text;
+        }
+
+        /// <summary>Numbers and dates are read better if all their digits are as wide.</summary>
+        private Typeface FaceOf(int column) => _store!.Columns[column] is { IsNumber: true } or { IsDate: true } ? Mono : Regular;
 
         private static string OneLine(string text)
         {
@@ -408,23 +590,24 @@ public sealed class ResultGrid : Grid
 
         public override void Render(DrawingContext context)
         {
-            _palette = ActualThemeVariant == ThemeVariant.Dark ? Palette.Dark : Palette.Light;
+            _palette ??= Palette.Of(this);
             context.FillRectangle(_palette.Background, new Rect(Bounds.Size));
             if (_store is not { } store) return;
 
             var gutter = GutterWidth;
             var (firstColumn, firstX) = (0, gutter - _left);
-            while (firstColumn < _widths.Length && firstX + _widths[firstColumn] <= gutter) firstX += _widths[firstColumn++];
+            while (firstColumn < _shown.Length && firstX + _shown[firstColumn] <= gutter) firstX += _shown[firstColumn++];
             var firstRow = (long)_top;
 
             using (context.PushClip(new Rect(0, HeaderHeight, Bounds.Width, Math.Max(0, Bounds.Height - HeaderHeight))))
             {
                 var y = HeaderHeight - (_top - firstRow) * RowHeight;
-                for (var r = firstRow; r < _rows && y < Bounds.Height; r++, y += RowHeight)
+                for (var at = firstRow; at < _rows && y < Bounds.Height; at++, y += RowHeight)
                 {
+                    var r = RowAt(at);
                     RowView row = default;
                     if (r < store.RowCount && !store.TryRead(r, out row)) break;
-                    DrawRow(context, r, row, y, gutter, firstColumn, firstX);
+                    DrawRow(context, at, r, row, y, gutter, firstColumn, firstX);
                 }
             }
             DrawHeader(context, store, gutter, firstColumn, firstX);
@@ -437,35 +620,44 @@ public sealed class ResultGrid : Grid
             Dispatcher.UIThread.Post(() => { _texts.Clear(); Refresh(); });
         }
 
-        private void DrawRow(DrawingContext context, long r, RowView row, double y, double gutter, int firstColumn, double firstX)
+        private void DrawRow(DrawingContext context, long at, long r, RowView row, double y, double gutter, int firstColumn, double firstX)
         {
             var state = _edits?.State(r) ?? RowState.Same;
             var isStored = r < _store!.RowCount;
-            if (r % 2 == 1) context.FillRectangle(_palette.Stripe, new Rect(0, y, Bounds.Width, RowHeight));
-            if (state is RowState.Added or RowState.Deleted) context.FillRectangle(state == RowState.Added ? _palette.Added : _palette.Deleted, new Rect(0, y, Bounds.Width, RowHeight));
+            var end = Math.Min(Bounds.Width, firstX + _shown.Skip(firstColumn).Sum());
+            var back = state == RowState.Added ? _palette!.Added : state == RowState.Deleted ? _palette!.Deleted : r == _selectedRow ? _palette!.Selection : at % 2 == 1 ? _palette!.Stripe : null;
+            if (back != null) context.FillRectangle(back, new Rect(0, y, Bounds.Width, RowHeight));
+            context.FillRectangle(_palette!.SoftLine, new Rect(0, y + RowHeight - 1, Bounds.Width, 1));
             using (context.PushClip(new Rect(gutter, y, Math.Max(0, Bounds.Width - gutter), RowHeight)))
             {
                 var cells = row.Cells();
                 for (var c = 0; c < firstColumn && isStored; c++) cells.Next();
                 var x = firstX;
-                for (var c = firstColumn; c < _widths.Length && x < Bounds.Width; x += _widths[c++])
+                for (var c = firstColumn; c < _shown.Length && x < Bounds.Width; x += _shown[c++])
                 {
                     if (isStored) cells.Next();
                     string? changed = null;
                     var isChanged = _edits != null && _edits.TryGet(r, c, out changed);
-                    if (isChanged && isStored) context.FillRectangle(_palette.Changed, new Rect(x, y, _widths[c], RowHeight));
-                    if (r == _selectedRow && c == _selectedColumn)
-                        context.FillRectangle(_palette.Selection, new Rect(x, y, _widths[c], RowHeight));
+                    if (isChanged && isStored) context.FillRectangle(_palette.Changed, new Rect(x, y, _shown[c] - 1, RowHeight - 1));
                     var text = isChanged || !isStored ? NewText(r, c, isChanged, changed) : Text(r, c, cells);
                     var isNumber = _store.Columns[c].IsNumber && (isChanged ? changed != null : isStored && !cells.IsNull);
-                    var at = isNumber ? x + _widths[c] - CellPadding - text.Width : x + CellPadding;
-                    context.DrawText(text, new Point(at, y + (RowHeight - text.Height) / 2));
-                    context.FillRectangle(_palette.Line, new Rect(x + _widths[c] - 1, y, 1, RowHeight));
+                    var from = isNumber ? x + _shown[c] - CellPadding - text.Width : x + CellPadding;
+                    context.DrawText(text, new Point(from, y + (RowHeight - text.Height) / 2));
+                    context.FillRectangle(_palette.SoftLine, new Rect(x + _shown[c] - 1, y, 1, RowHeight));
+                    if (r == _selectedRow && c == _selectedColumn)
+                        context.DrawRectangle(null, new Pen(isChanged && isStored ? _palette.Warning : _palette.Accent), new Rect(x + 0.5, y + 0.5, _shown[c] - 2, RowHeight - 2));
                 }
             }
-            if (state == RowState.Deleted) context.FillRectangle(_palette.Text, new Rect(gutter, y + RowHeight / 2, Math.Max(0, Math.Min(Bounds.Width, firstX + _widths.Skip(firstColumn).Sum()) - gutter), 1));
+            if (state == RowState.Deleted) context.FillRectangle(_palette.Danger, new Rect(gutter + CellPadding, y + RowHeight / 2, Math.Max(0, end - gutter - 2 * CellPadding), 1));
+            // What was done to the row takes the place of its number.
+            var mark = state switch { RowState.Added => IconKind.Plus, RowState.Deleted => IconKind.Minus, RowState.Changed => IconKind.Pencil, _ => IconKind.None };
+            if (mark != IconKind.None)
+            {
+                Icon.Draw(context, mark, new Rect(0, y, gutter, RowHeight), state == RowState.Added ? _palette.Positive : state == RowState.Deleted ? _palette.Danger : _palette.Warning, size: 13);
+                return;
+            }
             var number = Text(r, -1, default);
-            context.DrawText(number, new Point(gutter - CellPadding - number.Width, y + (RowHeight - number.Height) / 2));
+            context.DrawText(number, new Point((gutter - number.Width) / 2, y + (RowHeight - number.Height) / 2));
         }
 
         /// <summary>A value that is not saved yet, or the default one of a new row.</summary>
@@ -474,8 +666,8 @@ public sealed class ResultGrid : Grid
             var key = (row, column);
             if (!_texts.TryGetValue(key, out var text))
             {
-                text = value != null ? Layout(OneLine(value.Length > MaxShownText ? value[..MaxShownText] + "…" : value), Regular, _palette.Text)
-                    : Layout(isSet ? "NULL" : Texts.Current.DefaultValue, Italic, _palette.Faint);
+                text = value != null ? Layout(OneLine(value.Length > MaxShownText ? value[..MaxShownText] + "…" : value), FaceOf(column), _palette!.Text)
+                    : Layout(isSet ? Settings.Current.NullText : Texts.Current.DefaultValue, Italic, _palette!.Faint);
                 if (_store!.Columns[column].IsNumber && value != null) FitNumber(column, text);
                 Cut(text, column);
             }
@@ -485,7 +677,7 @@ public sealed class ResultGrid : Grid
 
         private void Cut(FormattedText text, int column)
         {
-            text.MaxTextWidth = Math.Max(1, _widths[column] - 2 * CellPadding);
+            text.MaxTextWidth = Math.Max(1, _shown[column] - 2 * CellPadding);
             text.MaxLineCount = 1;
             text.Trimming = TextTrimming.CharacterEllipsis;
         }
@@ -495,10 +687,10 @@ public sealed class ResultGrid : Grid
             var key = (row, column);
             if (!_texts.TryGetValue(key, out var text))
             {
-                if (column < 0) text = Layout((row + 1).ToString(CultureInfo.InvariantCulture), Regular, _palette.Faint);
+                if (column < 0) text = Layout((row + 1).ToString(CultureInfo.InvariantCulture), Mono, _palette!.Faint);
                 else
                 {
-                    text = cell.IsNull ? Layout("NULL", Italic, _palette.Faint) : Layout(Shown(cell, MaxShownText), Regular, _palette.Text);
+                    text = cell.IsNull ? Layout(Settings.Current.NullText, Italic, _palette!.Faint) : Layout(Shown(column, cell, MaxShownText), FaceOf(column), _palette!.Text);
                     if (_store!.Columns[column].IsNumber && !cell.IsNull) FitNumber(column, text);
                     Cut(text, column);
                 }
@@ -518,28 +710,39 @@ public sealed class ResultGrid : Grid
 
         private void DrawHeader(DrawingContext context, ResultStore store, double gutter, int firstColumn, double firstX)
         {
-            context.FillRectangle(_palette.Header, new Rect(0, 0, Bounds.Width, HeaderHeight));
+            context.FillRectangle(_palette!.Header, new Rect(0, 0, Bounds.Width, HeaderHeight));
+            var corner = Layout("#", Mono, _palette.Header2);
+            context.DrawText(corner, new Point((gutter - corner.Width) / 2, (HeaderHeight - corner.Height) / 2));
             using (context.PushClip(new Rect(gutter, 0, Math.Max(0, Bounds.Width - gutter), HeaderHeight)))
             {
                 var x = firstX;
-                for (var c = firstColumn; c < _widths.Length && x < Bounds.Width; x += _widths[c++])
+                for (var c = firstColumn; c < _shown.Length && x < Bounds.Width; x += _shown[c++])
                 {
                     var key = (-1L, c);
                     if (!_texts.TryGetValue(key, out var text))
                     {
-                        text = Layout(store.Columns[c].Name, Bold, _palette.Text);
-                        text.MaxTextWidth = Math.Max(1, _widths[c] - 2 * CellPadding);
+                        text = Layout(store.Columns[c].Name, Mono, _palette.Header2);
+                        text.MaxTextWidth = Math.Max(1, _shown[c] - 2 * CellPadding - (IsKey(c) ? KeyWidth : 0));
                         text.MaxLineCount = 1;
                         text.Trimming = TextTrimming.CharacterEllipsis;
                     }
                     _nextTexts[key] = text;
-                    context.DrawText(text, new Point(x + CellPadding, (HeaderHeight - text.Height) / 2));
-                    context.FillRectangle(_palette.Line, new Rect(x + _widths[c] - 1, 0, 1, HeaderHeight));
+                    var start = x + CellPadding;
+                    if (IsKey(c))
+                    {
+                        Icon.Draw(context, IconKind.Key, new Rect(start, 0, 13, HeaderHeight), _palette.Accent, size: 13);
+                        start += KeyWidth;
+                    }
+                    else if (store.Columns[c].IsNumber) start = x + _shown[c] - CellPadding - text.Width;
+                    context.DrawText(text, new Point(start, (HeaderHeight - text.Height) / 2));
+                    context.FillRectangle(_palette.Line, new Rect(x + _shown[c] - 1, 0, 1, HeaderHeight));
                 }
             }
             context.FillRectangle(_palette.Line, new Rect(0, HeaderHeight - 1, Bounds.Width, 1));
             context.FillRectangle(_palette.Line, new Rect(gutter - 1, 0, 1, Bounds.Height));
         }
+
+        private bool IsKey(int column) => _edits?.Table.Key.Contains(column) == true;
 
         private int ColumnAt(double x, out double end)
         {
@@ -547,7 +750,7 @@ public sealed class ResultGrid : Grid
             if (x < GutterWidth) return -1;
             for (var c = 0; c < _widths.Length; c++)
             {
-                end += _widths[c];
+                end += _shown[c];
                 if (x < end) return c;
             }
             return -1;
@@ -570,13 +773,13 @@ public sealed class ResultGrid : Grid
             if (GripAt(point) is >= 0 and var grip)
             {
                 _resizing = grip;
-                _resizeFrom = _widths[grip] - point.X;
+                _resizeFrom = _shown[grip] - point.X;
                 e.Pointer.Capture(this);
                 return;
             }
-            var row = (long)(_top + (point.Y - HeaderHeight) / RowHeight);
-            if (point.Y < HeaderHeight || row >= _rows || ColumnAt(point.X, out _) is not (>= 0 and var column)) return;
-            Select(row, column);
+            var place = (long)(_top + (point.Y - HeaderHeight) / RowHeight);
+            if (point.Y < HeaderHeight || place >= _rows || ColumnAt(point.X, out _) is not (>= 0 and var column)) return;
+            Select(RowAt(place), column);
             if (e.ClickCount == 2 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             {
                 e.Handled = true;
@@ -601,6 +804,8 @@ public sealed class ResultGrid : Grid
                 Cursor = GripAt(point) >= 0 ? Resize : null;
                 return;
             }
+            // From here on the user decides, so nothing moves by itself.
+            if (!_setByUser.Contains(true)) _widths = [.. _shown];
             _setByUser[_resizing] = true;
             _widths[_resizing] = Math.Max(MinColumnWidth, _resizeFrom + point.X);
             _texts.Clear();
@@ -629,7 +834,7 @@ public sealed class ResultGrid : Grid
             if (_rows == 0 || e.Handled) return;
             var control = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
             var page = Math.Max(1, (long)VisibleRows - 1);
-            var (row, column) = (Math.Max(0, _selectedRow), _selectedColumn);
+            var (row, column) = (Math.Max(0, PlaceOf(_selectedRow)), _selectedColumn);
             switch (e.Key)
             {
                 case Key.C when control:
@@ -657,10 +862,10 @@ public sealed class ResultGrid : Grid
                 default: return;
             }
             e.Handled = true;
-            Select(Math.Clamp(row, 0, _rows - 1), Math.Clamp(column, 0, _widths.Length - 1));
+            Select(RowAt(Math.Clamp(row, 0, _rows - 1)), Math.Clamp(column, 0, _widths.Length - 1));
         }
 
-        internal double WidthOf(int column) => _widths[column];
+        internal double WidthOf(int column) => _shown[column];
 
         protected override AutomationPeer OnCreateAutomationPeer() => new CellsPeer(this);
 
@@ -688,10 +893,11 @@ public sealed class ResultGrid : Grid
             (_selectedRow, _selectedColumn) = (row, column);
             (ControlAutomationPeer.FromElement(this) as CellsPeer)?.SelectionChanged(before);
             var full = Math.Max(1, Math.Floor(VisibleRows));
-            var top = row < _top ? row : row >= _top + full ? row - full + 1 : _top;
-            var start = _widths.Take(column).Sum();
+            var at = Math.Max(0, PlaceOf(row));
+            var top = at < _top ? at : at >= _top + full ? at - full + 1 : _top;
+            var start = _shown.Take(column).Sum();
             var room = Bounds.Width - GutterWidth;
-            var left = start < _left ? start : start + _widths[column] > _left + room ? Math.Min(start, start + _widths[column] - room) : _left;
+            var left = start < _left ? start : start + _shown[column] > _left + room ? Math.Min(start, start + _shown[column] - room) : _left;
             ScrollTo(top, left);
             InvalidateVisual();
         }
@@ -716,15 +922,16 @@ public sealed class ResultGrid : Grid
         protected override bool IsContentElementCore() => true;
     }
 
-    private sealed record Palette(IBrush Background, IBrush Stripe, IBrush Header, IBrush Line, IBrush Text, IBrush Faint, IBrush Selection, IBrush Changed, IBrush Added, IBrush Deleted)
+    /// <summary>The colors of the theme that are used.</summary>
+    private sealed record Palette(IBrush Background, IBrush Stripe, IBrush Header, IBrush Header2, IBrush Line, IBrush SoftLine, IBrush Text, IBrush Faint, IBrush Accent, IBrush Selection,
+        IBrush Changed, IBrush Warning, IBrush Added, IBrush Positive, IBrush Deleted, IBrush Danger)
     {
-        public static readonly Palette Light = Make("#FFFFFF", "#F9F9FD", "#F3F4FA", "#D8DAE6", "#15182C", "#6B7288", "#D9DCFF", "#FFF1C2", "#DDF5E3", "#FBE0E0");
-        public static readonly Palette Dark = Make("#1B1F36", "#20243D", "#272C48", "#363C5C", "#F3F4FA", "#969DB8", "#3D438F", "#5A4A1B", "#1F4A31", "#5A2730");
-
-        private static Palette Make(params string[] c)
+        public static Palette Of(Control control)
         {
-            var b = Array.ConvertAll(c, x => (IBrush)Brush.Parse(x).ToImmutable());
-            return new Palette(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9]);
+            return new(Find("Surface"), Find("SurfaceSubtle"), Find("SurfaceApp"), Find("Ink2"), Find("Line"), Find("LineSoft"), Find("Ink"), Find("InkMuted"), Find("AccentInk"), Find("AccentSoft"),
+                Find("WarningSoft"), Find("WarningInk"), Find("PositiveSoft"), Find("PositiveInk"), Find("DangerSoft"), Find("DangerInk"));
+
+            IBrush Find(string token) => control.TryFindResource(token, control.ActualThemeVariant, out var found) && found is IBrush brush ? brush : Brushes.Gray;
         }
     }
 }

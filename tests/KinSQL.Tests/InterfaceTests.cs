@@ -1,0 +1,304 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using KinSQL.Core.Connections;
+using KinSQL.Core.Queries;
+using KinSQL.Desktop.Queries;
+using KinSQL.Desktop.Shell;
+using KinSQL.Desktop.Storage;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace KinSQL.Tests;
+
+/// <summary>The screens, one by one, with a small shop in SQLite.</summary>
+[Collection("window")]
+public sealed class InterfaceTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"kinsql-test-{Guid.NewGuid():N}");
+
+    public InterfaceTests()
+    {
+        Directory.CreateDirectory(_folder);
+        var database = Path.Combine(_folder, "comercio.db");
+        using (var connection = new SqliteConnection($"Data Source={database};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE clientes (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL, ciudad TEXT);
+                CREATE TABLE pedidos (id INTEGER PRIMARY KEY, cliente TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'Pendiente', total REAL, creado_en DATETIME);
+                CREATE TABLE productos (id INTEGER PRIMARY KEY, nombre TEXT);
+                CREATE TABLE inventario (id INTEGER PRIMARY KEY, cantidad INTEGER);
+                CREATE VIEW ventas AS SELECT * FROM pedidos;
+                INSERT INTO pedidos VALUES (1048, 'Lucía Torres', 'Entregado', 128.5, '2026-12-29 11:42'), (1047, 'Mateo Ruiz', 'Enviado', 76, '2026-12-29 09:18'), (1046, 'Sofía Martín', 'Pendiente', 249.9, '2026-12-28 16:05'),
+                    (1045, 'Diego Navarro', 'Entregado', 54.25, '2026-12-27 13:37'), (1044, 'Valentina Vega', 'Entregado', 1185, '2026-12-26 10:21'), (1043, 'Emma Gil', 'Enviado', NULL, '2026-12-24 15:52');
+                """;
+            command.ExecuteNonQuery();
+        }
+        using var data = new LocalData(Path.Combine(_folder, "data"));
+        data.Save(new Profile { Id = "shop", Name = "Comercio local", Provider = "sqlite", Database = database, Environment = DatabaseEnvironment.Staging });
+    }
+
+    public void Dispose() => Finding.Delete(_folder);
+
+    private Task InWindow(Func<MainWindow, Task> use) => HeadlessApp.Ui.Dispatch(async () =>
+    {
+        var window = new MainWindow(Path.Combine(_folder, "data"), [], new FakeSecrets());
+        window.Show();
+        window.Model.Settings.Theme = ColorTheme.Light;
+        try
+        {
+            await use(window);
+        }
+        finally
+        {
+            await window.Model.CloseAsync();
+            Settings.Current = new();
+        }
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    private static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 1000; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (condition()) return;
+            await Task.Delay(10);
+        }
+        Assert.Fail("It did not happen in time");
+    }
+
+    private static void Shoot(MainWindow window, string name)
+    {
+        MainWindowTests.Shoot(window, name);
+        window.Model.Settings.Theme = ColorTheme.Dark;
+        MainWindowTests.Shoot(window, $"{name}-dark");
+        window.Model.Settings.Theme = ColorTheme.Light;
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static Button Find(Control window, string name) => window.GetControl<Button>().Single(button => button.Name == name);
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private const string Recent = "-- Pedidos de los últimos 30 días\nSELECT\n  id, cliente, estado, total, creado_en\nFROM main.pedidos\nWHERE creado_en >= date('now', '-300 days')\nORDER BY creado_en DESC\nLIMIT 100;";
+
+    [Fact]
+    public Task ShowsRowsAndFindsAmongThem() => InWindow(async window =>
+    {
+        var model = window.Model;
+        Shoot(window, "s-welcome");
+        await model.Explorer.ExpandAsync(model.Explorer.Rows[0]);
+        var tab = model.Open(model.Connections[0], "", Recent, "Pedidos recientes");
+        Shoot(window, "s-empty");
+        await tab.RunAllAsync();
+        Shoot(window, "s-workspace");
+        var grid = window.Query.Results;
+        Assert.Equal((1, 6, 6), grid.Range);
+
+        window.Query.ResultFilter.Text = "ENTREG";
+        await Until(() => grid.Range.All == 3);
+        // The rows are the ones of the result, also to copy and to edit them.
+        grid.View.Focus();
+        window.KeyPress(Key.Home, RawInputModifiers.Control, PhysicalKey.Home, null);
+        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        Assert.Equal("1045", grid.View.SelectedText());
+        Assert.Equal(3, grid.SelectedRow);
+        window.Query.ResultFilter.Text = "nobody";
+        await Until(() => grid.Range.All == 0);
+        window.Query.ResultFilter.Text = "";
+        await Until(() => grid.Range.All == 6);
+
+        await tab.RunAsync(0, "select * from pedidos where total < 0");
+        Dispatcher.UIThread.RunJobs();
+        Shoot(window, "s-norows");
+        Assert.NotNull(window.Query.Message.Content);
+    });
+
+    [Fact]
+    public Task ExplainsAnErrorAndCorrectsIt() => InWindow(async window =>
+    {
+        const string sql = "SELECT 1;\nSELECT\n  id, estdo\nFROM pedidos;";
+        var tab = window.Model.Open(window.Model.Connections[0], "", sql);
+        await tab.RunAsync(20, "");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("estado", "pedidos"), (tab.Results[0].Failure!.Suggestion, tab.Results[0].Failure!.Owner));
+        Assert.Equal((sql.IndexOf("estdo", StringComparison.Ordinal), 5), window.Query.Editor.Marked);
+        Shoot(window, "s-error");
+        Click(Find(window.Query, "CorrectButton"));
+        Assert.Equal(sql.Replace("estdo", "estado"), tab.Document.Text.Text);
+        Assert.Null(window.Query.Editor.Marked);
+
+        await tab.RunAsync(0, "select * from pedido");
+        Assert.Equal("pedidos", tab.Results[0].Failure!.Suggestion);
+        await tab.RunAsync(0, "select * frm pedidos");
+        Assert.Equal(ErrorKind.Syntax, tab.Results[0].Failure!.Error.Kind);
+        Assert.NotNull(tab.Results[0].Failure!.Place);
+    });
+
+    [Fact]
+    public Task ShowsThatItIsWorking() => InWindow(async window =>
+    {
+        var tab = window.Model.Open(window.Model.Connections[0], "", "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000000000)\nSELECT count(*) FROM n");
+        var running = tab.RunAllAsync();
+        await Until(() => tab.IsQuerying && window.Query.Message.Content != null && window.Query.Moving.IsVisible);
+        await Task.Delay(300);
+        Shoot(window, "s-running");
+        window.KeyPress(Key.OemPeriod, RawInputModifiers.Control, PhysicalKey.Period, null);
+        await running;
+        Assert.Equal(QueryOutcome.Canceled, tab.Results[0].Outcome);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(window.Query.Moving.IsVisible);
+
+        // The limit of the preferences stops it as well.
+        window.Model.Settings.Timeout = 1;
+        await tab.RunAllAsync();
+        Assert.Equal(QueryOutcome.Canceled, tab.Results[0].Outcome);
+        Assert.Contains("1", tab.Status);
+        Assert.False(tab.IsStopping);
+    });
+
+    [Fact]
+    public Task RunsInATransactionWhatChangesAWholeTable() => InWindow(async window =>
+    {
+        var model = window.Model;
+        await model.AllowWritingAsync(model.Connections[0], true);
+        var tab = model.Open(model.Connections[0], "", "UPDATE pedidos\nSET estado = 'Cancelado'");
+        var running = tab.RunAllAsync();
+        await Until(() => window.Asking != null);
+        Shoot(window, "s-nowhere");
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await running;
+        Assert.Empty(tab.Results);
+
+        running = tab.RunAllAsync();
+        await Until(() => window.Asking != null);
+        Click(Find(window.Asking!, "AcceptButton"));
+        await running;
+        Assert.True(tab.IsTransactionOpen);
+        Assert.True(tab.IsDirty);
+        Shoot(window, "s-transaction");
+        await tab.RollbackCommand.ExecuteAsync(null);
+        await tab.RunAsync(0, "select count(*) from pedidos where estado = 'Cancelado'");
+        window.Query.Results.View.Select(0, 0);
+        await Until(() => window.Query.Results.View.SelectedText() == "0");
+
+        // If the user does not want each statement saved, a transaction starts by itself.
+        model.Settings.SavesEachStatement = false;
+        await tab.RunAsync(0, "update pedidos set total = 1 where id = 1048");
+        Assert.True(tab.IsTransactionOpen);
+        await tab.RollbackCommand.ExecuteAsync(null);
+    });
+
+    [Fact]
+    public Task SaysThatTheConnectionWasLost() => InWindow(async window =>
+    {
+        var model = window.Model;
+        await model.Explorer.ExpandAsync(model.Explorer.Rows[0]);
+        var tab = model.Open(model.Connections[0], "", Recent);
+        await tab.RunAllAsync();
+        model.Lost(model.Connections[0]);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(window.Query.LostBar.IsVisible);
+        Assert.False(window.Query.RunButton.IsEnabled);
+        Shoot(window, "s-lost");
+        model.StopReconnecting(model.Connections[0]);
+        Assert.True(model.Connections[0].IsLost);
+        await model.ReconnectAsync(model.Connections[0], now: true);
+        Assert.False(model.Connections[0].IsLost);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(window.Query.RunButton.IsEnabled);
+    });
+
+    [Fact]
+    public Task FindsAnythingWithThePalette() => InWindow(async window =>
+    {
+        var model = window.Model;
+        await model.Explorer.ExpandAsync(model.Explorer.Rows[0]);
+        model.Open(model.Connections[0], "", Recent, "Pedidos recientes");
+        Dispatcher.UIThread.RunJobs();
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+        await Until(() => window.Overlay.IsVisible);
+        Dispatcher.UIThread.RunJobs();
+        window.KeyTextInput("ped");
+        var list = window.Overlay.GetControl<ListBox>().Single(list => list.Name == "PaletteList");
+        await Until(() => list.ItemCount == 2);
+        Shoot(window, "s-palette");
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Until(() => !window.Overlay.IsVisible && model.Tabs.Count == 2);
+        Assert.Equal("pedidos", model.SelectedTab!.Title);
+    });
+
+    [Fact]
+    public Task RemembersWhatRan() => InWindow(async window =>
+    {
+        var model = window.Model;
+        var tab = model.Open(model.Connections[0], "", Recent);
+        await tab.RunAllAsync();
+        await tab.RunAsync(0, "select * from pedido");
+        await tab.RunAsync(0, "select count(*) from clientes");
+        for (var i = 0; i < 100 && (await model.ReadHistoryAsync()).Count < 3; i++) await Task.Delay(20);
+        window.KeyPress(Key.H, RawInputModifiers.Control, PhysicalKey.H, null);
+        await Until(() => window.Page.GetControl<ListBoxItem>().Count > 3);
+        Shoot(window, "s-history");
+        // It is the same page, not another one.
+        model.OpenPage(PageKind.History);
+        Assert.Equal(2, model.Tabs.Count);
+        model.OpenHistory((await model.ReadHistoryAsync())[1]);
+        Assert.Equal("select * from pedido", model.SelectedQuery!.Document.Text.Text);
+    });
+
+    [Fact]
+    public async Task KeepsThePreferences()
+    {
+        await InWindow(async window =>
+        {
+            string[] parts = ["appearance", "editor", "shortcuts", "privacy", "updates", "about"];
+            foreach (var part in parts)
+            {
+                window.Model.OpenPage(PageKind.Preferences, part: part);
+                Dispatcher.UIThread.RunJobs();
+                Shoot(window, $"s-pref-{part}");
+            }
+            var settings = window.Model.Settings;
+            (settings.Density, settings.NullText, settings.EditorSize) = (Density.Compact, "∅", 15);
+
+            // Another combination of keys, and one that is taken.
+            window.Model.OpenPage(PageKind.Preferences, part: "shortcuts");
+            Dispatcher.UIThread.RunJobs();
+            var change = window.Page.GetControl<Button>().First(button => button.Classes.Contains("small"));
+            Click(change);
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+            Assert.Empty(settings.Shortcuts);
+            Assert.False(window.Overlay.IsVisible);
+            window.KeyPress(Key.R, RawInputModifiers.Control, PhysicalKey.R, null);
+            Assert.Equal("Ctrl+R", settings.Shortcuts["run"]);
+            Assert.False(window.IsListening);
+            await Task.CompletedTask;
+        });
+        await InWindow(window =>
+        {
+            var settings = window.Model.Settings;
+            Assert.Equal((Density.Compact, "∅", 15), (settings.Density, settings.NullText, settings.EditorSize));
+            Assert.Equal("Ctrl+R", settings.Shortcuts["run"]);
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public Task DeletesTheLocalData() => InWindow(async window =>
+    {
+        var model = window.Model;
+        await model.Open(model.Connections[0], "", "select 1").RunAllAsync();
+        await model.ForgetEverythingAsync();
+        Assert.Empty(model.Connections);
+        Assert.Empty(await model.ReadHistoryAsync());
+        // The database is still there.
+        Assert.True(File.Exists(Path.Combine(_folder, "comercio.db")));
+        Shoot(window, "s-first");
+    });
+}

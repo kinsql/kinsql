@@ -3,11 +3,12 @@ using Avalonia.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 using KinSQL.Core.Connections;
 using KinSQL.Desktop.Connections;
+using KinSQL.Desktop.Design;
 using KinSQL.Desktop.Shell;
 
 namespace KinSQL.Desktop.Explorer;
 
-public enum ExplorerKind { Connection, Schema, Table, View, Column, Key, Message }
+public enum ExplorerKind { Connection, Schema, Tables, Views, Table, View, Column, Key, Message }
 
 /// <summary>A row of the explorer.</summary>
 public sealed partial class ExplorerRow(ExplorerKind kind, ExplorerRow? parent, string name) : ObservableObject
@@ -22,12 +23,29 @@ public sealed partial class ExplorerRow(ExplorerKind kind, ExplorerRow? parent, 
     public string Schema { get; init; } = parent?.Schema ?? "";
 
     public int Level { get; } = parent == null ? 0 : parent.Level + 1;
-    public double Indent => Level * 14;
-    public bool CanExpand => Kind is ExplorerKind.Connection or ExplorerKind.Schema or ExplorerKind.Table or ExplorerKind.View;
+    /// <summary>Tables and what is in them have no arrow before them until they are pointed at, so they start further in.</summary>
+    public double Indent => 6 + Level * 13;
+    public bool CanExpand => Kind is not (ExplorerKind.Column or ExplorerKind.Key or ExplorerKind.Message);
+    public bool IsGroup => Kind is ExplorerKind.Tables or ExplorerKind.Views;
+    public bool IsStrong => Kind is ExplorerKind.Connection or ExplorerKind.Schema;
+    public IconKind Icon => Kind switch
+    {
+        ExplorerKind.Connection => IconKind.Database,
+        ExplorerKind.Schema or ExplorerKind.Tables => IconKind.Layers,
+        ExplorerKind.Views or ExplorerKind.View => IconKind.Eye,
+        ExplorerKind.Table => IconKind.PanelsTopLeft,
+        ExplorerKind.Key => IconKind.Key,
+        ExplorerKind.Column => IconKind.Columns3,
+        _ => IconKind.Info,
+    };
     public bool IsConnection => Kind == ExplorerKind.Connection;
     public bool IsData => Kind is ExplorerKind.Table or ExplorerKind.View;
 
-    [ObservableProperty] public partial bool IsExpanded { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Arrow))]
+    public partial bool IsExpanded { get; set; }
+
+    public IconKind Arrow => IsExpanded ? IconKind.ChevronDown : IconKind.ChevronRight;
     [ObservableProperty] public partial bool IsLoading { get; set; }
 
     internal List<ExplorerRow> Children { get; set; } = [];
@@ -102,8 +120,9 @@ public sealed partial class ExplorerModel : ViewModel
         }
         row.IsExpanded = true;
         ShowChildren(row);
-        // With only one schema there is nothing to choose.
+        // With only one schema there is nothing to choose, and the tables are what is looked for.
         if (row.IsConnection && row.Children is [{ Kind: ExplorerKind.Schema } only]) await ExpandAsync(only);
+        else if (row.Kind == ExplorerKind.Schema && row.Children.FirstOrDefault(child => child.Kind == ExplorerKind.Tables) is { } tables) await ExpandAsync(tables);
     }
 
     private static async Task<List<ExplorerRow>> LoadAsync(ExplorerRow row)
@@ -112,11 +131,22 @@ public sealed partial class ExplorerModel : ViewModel
         List<ExplorerRow> rows = row.Kind switch
         {
             ExplorerKind.Connection => [.. (await catalog.SchemasAsync()).Select(schema => new ExplorerRow(ExplorerKind.Schema, row, schema) { Schema = schema })],
-            ExplorerKind.Schema => [.. (await catalog.ObjectsAsync(row.Schema)).Select(o =>
+            ExplorerKind.Schema => Groups(row, await catalog.ObjectsAsync(row.Schema)),
+            ExplorerKind.Tables or ExplorerKind.Views => [.. (await catalog.ObjectsAsync(row.Schema)).Where(o => o.Kind == ObjectKind.View == (row.Kind == ExplorerKind.Views)).Select(o =>
                 new ExplorerRow(o.Kind == ObjectKind.View ? ExplorerKind.View : ExplorerKind.Table, row, o.Name) { Object = o })],
             _ => Columns(row, await catalog.TableAsync(row.Schema, row.Name)),
         };
         return rows.Count > 0 ? rows : [new ExplorerRow(ExplorerKind.Message, row, Localization.Texts.Current.NothingHere)];
+    }
+
+    private static List<ExplorerRow> Groups(ExplorerRow row, IReadOnlyList<SchemaObject> objects)
+    {
+        var views = objects.Count(o => o.Kind == ObjectKind.View);
+        var texts = Localization.Texts.Current;
+        // Tables are always there, because it is where a new one is made.
+        List<ExplorerRow> groups = [new(ExplorerKind.Tables, row, texts.Tables) { Detail = texts.Count(objects.Count - views) }];
+        if (views > 0) groups.Add(new(ExplorerKind.Views, row, texts.Views) { Detail = texts.Count(views) });
+        return groups;
     }
 
     private static List<ExplorerRow> Columns(ExplorerRow row, TableInfo table)
@@ -144,10 +174,17 @@ public sealed partial class ExplorerModel : ViewModel
         while (root.Parent != null) root = root.Parent;
         root.Connection.Catalog?.Forget();
         if (!root.IsExpanded) return;
-        var open = root.Children.Where(child => child.IsExpanded).Select(child => child.Name).ToHashSet();
+        // A schema and its groups, by their names.
+        var open = root.Children.Where(child => child.IsExpanded)
+            .Select(child => (child.Name, Groups: child.Children.Where(group => group.IsExpanded).Select(group => group.Kind).ToHashSet())).ToDictionary(child => child.Name, child => child.Groups);
         Collapse(root);
         await ExpandAsync(root);
-        foreach (var child in root.Children.Where(child => open.Contains(child.Name)).ToList()) await ExpandAsync(child);
+        foreach (var child in root.Children.ToList())
+        {
+            if (!open.TryGetValue(child.Name, out var groups)) continue;
+            await ExpandAsync(child);
+            foreach (var group in child.Children.Where(group => groups.Contains(group.Kind)).ToList()) await ExpandAsync(group);
+        }
     }
 
     private int CountInside(int at)

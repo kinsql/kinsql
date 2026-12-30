@@ -1,6 +1,7 @@
 using KinSQL.Core.Connections;
 using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
+using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
 using KinSQL.Desktop.Transfer;
@@ -22,10 +23,19 @@ internal sealed class Person : IDialogs
     /// <summary>The SQL that was shown to be confirmed.</summary>
     public List<string> Shown { get; } = [];
 
-    public Task<bool> ConfirmSqlAsync(string question, string sql, string action, bool isDanger)
+    public Task<bool> ConfirmSqlAsync(string question, string sql, string action, bool isDanger, string title = "")
     {
         Shown.Add(sql);
         return ConfirmAsync(question, action);
+    }
+
+    /// <summary>What is chosen when there is no condition, if it accepts.</summary>
+    public WriteAnswer WholeTable { get; set; } = WriteAnswer.Yes;
+
+    public async Task<WriteAnswer> ConfirmWholeTableAsync(string word, string table, string sql, Connection connection, bool canUndo, Func<Task<long?>> estimate)
+    {
+        await estimate();
+        return await ConfirmSqlAsync($"{word} {table}", sql, "", false) ? canUndo ? WholeTable : WriteAnswer.Yes : WriteAnswer.No;
     }
 
     public Task<bool> ConfirmAsync(string question, string action)

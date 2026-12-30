@@ -14,6 +14,7 @@ internal static partial class SystemLanguage
 
     public static bool IsSpanish()
     {
+        if (Storage.Settings.Current.Language is { Length: > 0 } wanted) return StartsWithSpanish(wanted);
         if (Environment.GetEnvironmentVariable("KINSQL_LANGUAGE") is { Length: > 0 } chosen) return StartsWithSpanish(chosen);
         if (OperatingSystem.IsWindows()) return (GetUserDefaultUILanguage() & PrimaryLanguageMask) == Spanish;
         // The order in which the C library looks at them. An application opened

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
 using AvaloniaEdit.Document;
@@ -7,17 +8,21 @@ using KinSQL.Core.Sql;
 
 namespace KinSQL.Desktop.Editor;
 
-internal sealed record SqlPalette(IBrush Keyword, IBrush Function, IBrush String, IBrush Number, IBrush Comment, IBrush Name, IBrush Statement)
+/// <summary>The colors of the theme that the text uses.</summary>
+internal sealed record SqlPalette(IBrush Keyword, IBrush Function, IBrush String, IBrush Number, IBrush Comment, IBrush Line, IBrush Wrong, IBrush Mark)
 {
-    public static readonly SqlPalette Light = Make("#4348C4", "#7A3E9D", "#1B7F4B", "#B4540A", "#6B7288", "#15182C", "#0C5157D6");
-    public static readonly SqlPalette Dark = Make("#A9AEFF", "#D9A8F5", "#7FD6A4", "#F2B279", "#969DB8", "#F3F4FA", "#16A9AEFF");
+    private static readonly Dictionary<ThemeVariant, SqlPalette> Known = [];
 
-    public static SqlPalette For(StyledElement element) => element.ActualThemeVariant == ThemeVariant.Dark ? Dark : Light;
-
-    private static SqlPalette Make(params string[] c)
+    public static SqlPalette For(StyledElement element)
     {
-        var b = Array.ConvertAll(c, x => (IBrush)Brush.Parse(x).ToImmutable());
-        return new(b[0], b[1], b[2], b[3], b[4], b[5], b[6]);
+        // It has none until it is in a window.
+        var theme = element.ActualThemeVariant ?? ThemeVariant.Light;
+        if (Known.TryGetValue(theme, out var known)) return known;
+        var palette = new SqlPalette(Find("AccentInk"), Find("Ink2"), Find("CodeString"), Find("CodeString"), Find("InkMuted"), Find("SurfaceLine"), Find("DangerSoft"), Find("DangerInk"));
+        if (palette.Keyword != Brushes.Gray) Known[theme] = palette;
+        return palette;
+
+        IBrush Find(string token) => element.TryFindResource(token, theme, out var found) && found is IBrush brush ? brush : Brushes.Gray;
     }
 }
 
@@ -66,6 +71,34 @@ internal sealed class SqlColorizer(SqlEditor editor) : DocumentColorizingTransfo
     }
 }
 
+/// <summary>Marks what the server did not accept: its line, and a wave under the words.</summary>
+internal sealed class ErrorMark(SqlEditor editor) : IBackgroundRenderer
+{
+    public KnownLayer Layer => KnownLayer.Background;
+
+    public void Draw(TextView view, DrawingContext context)
+    {
+        if (editor.Marked is not { } mark || mark.Start + mark.Length > view.Document.TextLength || !view.VisualLinesValid) return;
+        var palette = SqlPalette.For(editor);
+        var number = view.Document.GetLineByOffset(mark.Start).LineNumber;
+        if (view.VisualLines.FirstOrDefault(line => line.FirstDocumentLine.LineNumber <= number && line.LastDocumentLine.LineNumber >= number) is not { } at) return;
+        context.FillRectangle(palette.Wrong, new Rect(0, at.VisualTop - view.ScrollOffset.Y, view.Bounds.Width, at.Height));
+        var pen = new Pen(palette.Mark, 1.2);
+        foreach (var part in BackgroundGeometryBuilder.GetRectsForSegment(view, new TextSegment { StartOffset = mark.Start, Length = mark.Length }))
+        {
+            var wave = new StreamGeometry();
+            using (var draw = wave.Open())
+            {
+                var y = part.Bottom - 4;
+                draw.BeginFigure(new Point(part.Left, y), false);
+                for (var (x, up) = (part.Left + 2, true); x <= part.Right; x += 2, up = !up) draw.LineTo(new Point(x, up ? y - 2 : y));
+                draw.EndFigure(false);
+            }
+            context.DrawGeometry(null, pen, wave);
+        }
+    }
+}
+
 /// <summary>Marks the statement that would run, when there are several.</summary>
 internal sealed class CurrentStatement(SqlEditor editor) : IBackgroundRenderer
 {
@@ -86,6 +119,6 @@ internal sealed class CurrentStatement(SqlEditor editor) : IBackgroundRenderer
             top = Math.Min(top, line.VisualTop - view.ScrollOffset.Y);
             bottom = Math.Max(bottom, line.VisualTop + line.Height - view.ScrollOffset.Y);
         }
-        if (bottom > top) context.FillRectangle(SqlPalette.For(editor).Statement, new Rect(0, top, view.Bounds.Width, bottom - top));
+        if (bottom > top) context.FillRectangle(SqlPalette.For(editor).Line, new Rect(0, top, view.Bounds.Width, bottom - top));
     }
 }

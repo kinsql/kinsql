@@ -1,11 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
-using Avalonia.Media;
 using Avalonia.VisualTree;
+using KinSQL.Desktop.Design;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Shell;
 
@@ -13,14 +12,12 @@ namespace KinSQL.Desktop.Explorer;
 
 public sealed partial class ExplorerView : UserControl
 {
-    private static readonly IBrush Iris = new SolidColorBrush(Color.Parse("#7F85F2")).ToImmutable();
-    private static readonly IBrush Faint = new SolidColorBrush(Color.Parse("#8A91A8")).ToImmutable();
+    private const double SmallestTree = 124;
 
-    public static readonly FuncValueConverter<ExplorerKind, Geometry?> Icons = new(kind =>
-        Application.Current!.TryGetResource($"{(kind == ExplorerKind.Message ? ExplorerKind.Column : kind)}Icon", null, out var icon) ? icon as Geometry : null);
+    /// <summary>The tools, in the order in which they are shown.</summary>
+    private static readonly PageKind[] ToolKinds = [PageKind.History];
 
-    public static readonly FuncValueConverter<ExplorerKind, IBrush?> Colors = new(kind =>
-        kind is ExplorerKind.Column or ExplorerKind.Schema or ExplorerKind.Message ? Faint : Iris);
+    private bool _showing;
 
     public ExplorerView()
     {
@@ -28,6 +25,55 @@ public sealed partial class ExplorerView : UserControl
         Rows.AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
         Rows.DoubleTapped += OnDoubleTapped;
         Rows.AddHandler(KeyDownEvent, OnRowsKey, RoutingStrategies.Tunnel);
+        Tools.ItemTemplate = PreferencesItem.ItemTemplate = Ui.Template<Tool>(tool =>
+        {
+            var row = Ui.Row(10, Ui.Icon(PageTab.IconOf(tool.Kind)), Ui.Line(Texts.Current.Page(tool.Kind)));
+            return row;
+        });
+        Tools.ItemsSource = ToolKinds.Select(kind => new Tool(kind)).ToList();
+        PreferencesItem.ItemsSource = new[] { new Tool(PageKind.Preferences) };
+        FilterBox.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            Window?.OpenPalette(FilterBox.Text ?? "");
+        };
+        // The tools follow the tree, and stay in sight when it is longer than the room that it has.
+        Parts.SizeChanged += (_, _) => FitTree();
+        ToolsPart.SizeChanged += (_, _) => FitTree();
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is not MainModel model) return;
+            model.Connections.CollectionChanged += (_, _) => ShowNothing(model);
+            ShowNothing(model);
+        };
+    }
+
+    public sealed record Tool(PageKind Kind);
+
+    internal MainWindow? Window { get; set; }
+
+    private void FitTree() => TreePart.MaxHeight = Math.Max(SmallestTree, Parts.Bounds.Height - ToolsPart.Bounds.Height - 14);
+
+    private void ShowNothing(MainModel model)
+    {
+        Nothing.IsVisible = model.Connections.Count == 0;
+        Rows.IsVisible = model.Connections.Count > 0;
+    }
+
+    /// <summary>Marks the tool that is open.</summary>
+    internal void ShowPage(PageTab? page)
+    {
+        _showing = true;
+        Tools.SelectedItem = Tools.Items.OfType<Tool>().FirstOrDefault(tool => tool.Kind == page?.Kind);
+        PreferencesItem.SelectedItem = PreferencesItem.Items.OfType<Tool>().FirstOrDefault(tool => tool.Kind == page?.Kind);
+        _showing = false;
+    }
+
+    private void OnTool(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_showing || (sender as ListBox)?.SelectedItem is not Tool tool) return;
+        Model.OpenPage(tool.Kind);
     }
 
     private MainModel Model => (MainModel)DataContext!;
@@ -37,6 +83,8 @@ public sealed partial class ExplorerView : UserControl
 
     private void OnPressed(object? sender, PointerPressedEventArgs e)
     {
+        // With the right button, the menu is of what is under the pointer.
+        if (e.GetCurrentPoint(Rows).Properties.IsRightButtonPressed && RowOf(e.Source) is { } pointed) Model.Explorer.Selected = pointed;
         for (var at = e.Source as Visual; at != null && at != Rows; at = at.GetVisualParent())
         {
             if (at is not Panel { Tag: "toggle" } || RowOf(at) is not { } row) continue;
@@ -85,7 +133,7 @@ public sealed partial class ExplorerView : UserControl
         if (row.Object is { Kind: Core.Connections.ObjectKind.Table } && row.IsData) Add(t.ImportCsv, () => _ = Model.ImportCsvAsync(row), connection.CanWrite);
         Add(t.NewQuery, () => Model.Open(connection, row.Schema));
         if (row.IsConnection || row.Kind == ExplorerKind.Schema) Add(t.RunFile, () => _ = Model.RunFileAsync(row), connection.CanWrite);
-        if (!row.IsConnection) Add(t.CopyName, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(row.Name));
+        if (!row.IsConnection && !row.IsGroup) Add(t.CopyName, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(row.Name));
         if (connection.IsConnected) Add(t.Refresh, () => _ = Model.Explorer.RefreshAsync(row));
         if (!row.IsConnection) return;
         Menu.Items.Add(new Separator());

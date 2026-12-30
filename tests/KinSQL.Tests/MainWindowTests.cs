@@ -44,7 +44,7 @@ public sealed class MainWindowTests : IDisposable
         data.Save(_profile);
     }
 
-    public void Dispose() => Directory.Delete(_folder, true);
+    public void Dispose() => Finding.Delete(_folder);
 
     private Task InWindow(Func<MainWindow, Task> use) => HeadlessApp.Ui.Dispatch(async () =>
     {
@@ -105,19 +105,22 @@ public sealed class MainWindowTests : IDisposable
     {
         var explorer = window.Model.Explorer;
         await explorer.ExpandAsync(explorer.Rows[0]);
-        Assert.Equal(Tables + 2 + 2, explorer.Rows.Count);
+        // The connection, its schema, the two groups and the tables.
+        Assert.Equal(Tables + 1 + 4, explorer.Rows.Count);
+        Assert.Equal("1", explorer.Rows.Single(row => row.Kind == ExplorerKind.Views).Detail);
         Shoot(window, "explorer");
-        var list = window.Side.GetControl<ListBoxItem>();
+        var list = window.Explorer.Rows.GetControl<ListBoxItem>();
         Assert.InRange(list.Count, 5, 100);
 
         var orders = explorer.Rows.Single(row => row.Name == "orders");
         await explorer.ExpandAsync(orders);
         Assert.Equal(["id", "customer", "total"], explorer.Rows.Where(row => row.Parent == orders).Select(row => row.Name));
         explorer.Filter = "ORDER";
-        Assert.Equal(["Shop", "main", "big_orders", "orders", "id", "customer", "total"], explorer.Rows.Select(row => row.Name));
+        Assert.Equal(["orders", "id", "customer", "total"], explorer.Rows.Where(row => row.Kind is ExplorerKind.Table or ExplorerKind.Key or ExplorerKind.Column).Select(row => row.Name));
+        Assert.InRange(explorer.Rows.Count, 7, 9);
         explorer.Collapse(orders);
         explorer.Filter = "";
-        Assert.Equal(Tables + 2 + 2, explorer.Rows.Count);
+        Assert.Equal(Tables + 1 + 4, explorer.Rows.Count);
 
         await window.Model.DisconnectAsync(window.Model.Connections[0]);
         Assert.Single(explorer.Rows);
@@ -140,10 +143,11 @@ public sealed class MainWindowTests : IDisposable
         await tab.RunAsync(0, "delete from orders");
         Assert.Contains("delete", tab.Status, StringComparison.OrdinalIgnoreCase);
 
-        await window.Model.ReadHistoryAsync();
-        Assert.Equal(4, window.Model.History.Count);
-        window.Model.HistorySearch = "count(*)";
-        await Until(() => window.Model.History.Count == 2);
+        // It is written in the background.
+        for (var i = 0; i < 100 && (await window.Model.ReadHistoryAsync()).Count < 4; i++) await Task.Delay(20);
+        Assert.Equal(4, (await window.Model.ReadHistoryAsync()).Count);
+        Assert.Equal(2, (await window.Model.ReadHistoryAsync("count(*)")).Count);
+        Assert.Empty(await window.Model.ReadHistoryAsync("", "another"));
     });
 
     [Fact]
@@ -157,10 +161,10 @@ public sealed class MainWindowTests : IDisposable
         });
         await InWindow(async window =>
         {
-            Assert.Equal(["select 'one'", "alter user a identified by '***'"], window.Model.Tabs.Select(tab => tab.Document.Text.Text));
+            Assert.Equal(["select 'one'", "alter user a identified by '***'"], window.Model.Queries.Select(tab => tab.Document.Text.Text));
             Assert.Equal("Shop", window.Model.Tabs[0].Connection!.Name);
             Assert.False(window.Model.Connections[0].IsConnected);
-            Assert.All(window.Model.Tabs, tab => Assert.Empty(tab.Results));
+            Assert.All(window.Model.Queries, tab => Assert.Empty(tab.Results));
             await window.Model.CloseTabCommand.ExecuteAsync(window.Model.Tabs[0]);
         });
         await InWindow(window =>
@@ -236,6 +240,23 @@ public sealed class MainWindowTests : IDisposable
 
 internal static class Finding
 {
+    /// <summary>In Windows an antivirus can still be reading a file that was just closed. One that stays open is an error.</summary>
+    public static void Delete(string folder)
+    {
+        for (var i = 0; ; i++)
+        {
+            try
+            {
+                Directory.Delete(folder, true);
+                return;
+            }
+            catch (IOException) when (i < 20)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
     public static List<T> GetControl<T>(this Control control) where T : Control => [.. Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(control).OfType<T>()];
 }
 

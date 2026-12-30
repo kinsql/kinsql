@@ -12,7 +12,10 @@ public sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.MainWindow = new MainWindow(LocalData.DefaultFolder, desktop.Args ?? []);
+        if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
+        // The texts are chosen when the first one is needed, so the language has to be known before.
+        Settings.Current = LocalData.ReadSettings(LocalData.DefaultFolder);
+        desktop.MainWindow = new MainWindow(LocalData.DefaultFolder, desktop.Args ?? []);
         base.OnFrameworkInitializationCompleted();
     }
 }

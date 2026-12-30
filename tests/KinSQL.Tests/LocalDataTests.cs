@@ -90,6 +90,9 @@ public sealed class LocalDataTests : IDisposable
             command.CommandText = """
                 CREATE TABLE connections (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL,
                     user TEXT NOT NULL, database TEXT NOT NULL, encryption TEXT NOT NULL, environment TEXT NOT NULL) STRICT;
+                CREATE TABLE history (id INTEGER PRIMARY KEY, connection_id TEXT NOT NULL, connection TEXT NOT NULL, schema TEXT NOT NULL, text TEXT NOT NULL,
+                    started INTEGER NOT NULL, milliseconds INTEGER NOT NULL, rows INTEGER NOT NULL, outcome TEXT NOT NULL) STRICT;
+                INSERT INTO history VALUES (1, 'a', 'Old', '', 'select 1', 1, 5, 1, 'Complete');
                 INSERT INTO connections VALUES ('a', 'Old', 'mysql', 'db', 3306, 'me', '', 'What', 'Is this');
                 PRAGMA user_version = 1;
                 """;
@@ -98,6 +101,9 @@ public sealed class LocalDataTests : IDisposable
         using var data = new LocalData(_folder);
         var profile = Assert.Single(data.Profiles());
         Assert.Equal(("Old", 0), (profile.Name, profile.Options.Hops.Count));
+        Assert.Null(profile.LastUsed);
+        var entry = Assert.Single(data.History());
+        Assert.Equal(("select 1", "", null), (entry.Text, entry.User, entry.FirstRow));
         // What is not understood is taken as the safest.
         Assert.Equal((Encryption.Verified, DatabaseEnvironment.Production), (profile.Encryption, profile.Environment));
     }

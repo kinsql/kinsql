@@ -32,7 +32,7 @@ public sealed class WritingTests : IDisposable
         Do("CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, total REAL NOT NULL DEFAULT 1); INSERT INTO orders VALUES (1, 'Ana', 12.5), (2, NULL, 3), (3, 'Luis', 7)");
     }
 
-    public void Dispose() => Directory.Delete(_folder, true);
+    public void Dispose() => Finding.Delete(_folder);
 
     private object? Do(string sql)
     {
@@ -122,7 +122,7 @@ public sealed class WritingTests : IDisposable
         Assert.Equal("1:Ana:12.5 2:-:5.0 3:Luis:7.0", Data());
         person.Accepts = false;
         await tab.RunAsync(0, "update orders set total = 0");
-        Assert.Equal("update orders set total = 0;", Assert.Single(person.Shown));
+        Assert.Equal("update orders set total = 0", Assert.Single(person.Shown));
         Assert.Equal("1:Ana:12.5 2:-:5.0 3:Luis:7.0", Data());
     });
 
@@ -279,7 +279,7 @@ public sealed class WritingTests : IDisposable
 
         person.Export = new(At("orders.csv"), ExportFormat.Csv);
         await model.ExportTableAsync(row);
-        Assert.Contains("3 ", model.SelectedTab!.Status);
+        Assert.Contains("3 ", model.SelectedQuery!.Status);
         Assert.Equal("id,customer,total\r\n1,Ana,12.5\r\n2,,3.0\r\n3,Luis,7.0\r\n", File.ReadAllText(At("orders.csv")));
 
         // The ones that are there are not accepted, and are left in another file.
@@ -288,7 +288,7 @@ public sealed class WritingTests : IDisposable
         person.Csv = table => new(',', false, true, true, [.. table.Columns], ImportPolicy.KeepGood);
         await model.ImportCsvAsync(row);
         Assert.Equal(Start + " 4:it's, new:8.0", Data());
-        Assert.Contains("orders.rejected.csv", model.SelectedTab!.Status);
+        Assert.Contains("orders.rejected.csv", model.SelectedQuery!.Status);
         Assert.Equal(3, File.ReadAllLines(At("orders.rejected.csv")).Length);
         Assert.StartsWith("\"2\",,\"3.0\",\"3: ", File.ReadAllLines(At("orders.rejected.csv"))[1]);
         person.Csv = table => new(',', false, true, true, [.. table.Columns], ImportPolicy.AllOrNothing);
@@ -309,8 +309,8 @@ public sealed class WritingTests : IDisposable
 
         // Neither half a file, nor a file for a query that fails.
         person.Export = new(At("missing.json"), ExportFormat.Json);
-        await model.SelectedTab!.ExportAsync("select * from missing", person.Export);
-        Assert.Contains("missing", model.SelectedTab.Status);
+        await model.SelectedQuery!.ExportAsync("select * from missing", person.Export);
+        Assert.Contains("missing", model.SelectedQuery.Status);
         Assert.Equal(3, Directory.GetFiles(_folder, "orders*").Length);
         Assert.False(File.Exists(At("missing.json")));
     });
@@ -335,25 +335,23 @@ public sealed class WritingTests : IDisposable
         var export = window.AskExportAsync("orders", "main.orders");
         await Task.Delay(100);
         Dispatcher.UIThread.RunJobs();
-        MainWindowTests.Shoot(window.OwnedWindows[0], "export");
-        window.OwnedWindows[0].Close();
+        MainWindowTests.Shoot(window, "export");
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         Assert.Null(await export);
-        window.FindControl<Button>("AboutButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        await Accept(window, "about");
         await window.Model.CloseAsync();
         return true;
     }, TestContext.Current.CancellationToken);
 
-    private static async Task Accept(Window window, string? shot)
+    private static async Task Accept(MainWindow window, string? shot)
     {
-        for (var i = 0; i < 500 && window.OwnedWindows.Count == 0; i++)
+        for (var i = 0; i < 500 && window.Asking == null; i++)
         {
             Dispatcher.UIThread.RunJobs();
             await Task.Delay(10);
         }
-        var dialog = window.OwnedWindows[0];
+        var dialog = window.Asking!;
         Dispatcher.UIThread.RunJobs();
-        if (shot != null) MainWindowTests.Shoot(dialog, shot);
+        if (shot != null) MainWindowTests.Shoot(window, shot);
         var button = dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AcceptButton");
         button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
     }

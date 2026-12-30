@@ -8,6 +8,7 @@ using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using KinSQL.Desktop.Connections;
+using KinSQL.Desktop.Design;
 
 namespace KinSQL.Desktop.Editor;
 
@@ -28,10 +29,62 @@ public sealed class SqlEditor : TextEditor
         Options.AllowScrollBelowDocument = false;
         TextArea.TextView.LineTransformers.Add(new SqlColorizer(this));
         TextArea.TextView.BackgroundRenderers.Add(new CurrentStatement(this));
+        TextArea.TextView.BackgroundRenderers.Add(new ErrorMark(this));
+        Options.HighlightCurrentLine = true;
+        Options.LineHeightFactor = 1.5;
+        Padding = new(0, 13, 0, 0);
+        PaintTheme();
+        // The numbers have a line at their right, and some room before the text.
+        foreach (var margin in TextArea.LeftMargins)
+        {
+            if (margin is LineNumberMargin numbers) (numbers.MinWidth, numbers.Margin) = (40, new(0, 0, 10, 0));
+            else if (margin is Avalonia.Controls.Shapes.Line line)
+            {
+                line.StrokeDashArray = [];
+                line.Margin = new(0, -13, 12, 0);
+                line.Paint(Avalonia.Controls.Shapes.Shape.StrokeProperty, "Line");
+            }
+        }
         TextArea.TextEntered += (_, e) => OnTextEntered(e.Text);
         TextArea.Caret.PositionChanged += (_, _) => TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
         TextArea.SelectionChanged += (_, _) => TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
-        ActualThemeVariantChanged += (_, _) => TextArea.TextView.Redraw();
+        ActualThemeVariantChanged += (_, _) => { PaintTheme(); TextArea.TextView.Redraw(); };
+        AttachedToVisualTree += (_, _) => PaintTheme();
+    }
+
+    private void PaintTheme()
+    {
+        var palette = SqlPalette.For(this);
+        TextArea.TextView.CurrentLineBackground = palette.Line;
+        TextArea.TextView.CurrentLineBorder = new Pen(Brushes.Transparent);
+        LineNumbersForeground = palette.Comment;
+        this.Paint(ForegroundProperty, "Ink");
+        TextArea.Paint(TextArea.SelectionBrushProperty, "AccentSoft").Paint(TextArea.CaretBrushProperty, "Mark");
+        TextArea.SelectionForeground = null;
+    }
+
+    internal void Apply(Storage.Settings settings)
+    {
+        FontSize = Math.Clamp(settings.EditorSize, 9, 28);
+        if (settings.EditorFont.Length > 0) FontFamily = new(settings.EditorFont);
+        else this[!FontFamilyProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("CodeFont");
+        Options.IndentationSize = Math.Clamp(settings.Indent, 1, 8);
+        _suggests = settings.Suggests;
+    }
+
+    private bool _suggests = true;
+
+    internal bool HasSuggestions => _window != null;
+
+    /// <summary>What the server did not accept.</summary>
+    internal (int Start, int Length)? Marked { get; private set; }
+
+    /// <summary>It stays until something is written.</summary>
+    internal void Mark((int Start, int Length)? place)
+    {
+        if (Marked == place) return;
+        Marked = place;
+        TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
     }
 
     protected override Type StyleKeyOverride => typeof(TextEditor);
@@ -56,13 +109,14 @@ public sealed class SqlEditor : TextEditor
 
     private void OnOutlineChanged()
     {
+        Mark(null);
         // With several lines, a change in one can give other colors to the next ones.
         TextArea.TextView.Redraw();
     }
 
     private void OnTextEntered(string? text)
     {
-        if (_window != null || text is not { Length: 1 }) return;
+        if (_window != null || !_suggests || text is not { Length: 1 }) return;
         var c = text[0];
         if (c == '.' || ((char.IsLetter(c) || c == '_') && !IsInsideWord())) _ = SuggestAsync(asked: false);
     }
@@ -99,8 +153,8 @@ public sealed class SqlEditor : TextEditor
     private void Show(List<Suggestion> items, int from, string written, bool asked)
     {
         _window?.Close();
-        var window = new CompletionWindow(TextArea) { StartOffset = from, EndOffset = CaretOffset, CloseAutomatically = true, MinWidth = 260, Width = 380 };
-        foreach (var item in items) window.CompletionList.CompletionData.Add(new Completion(item));
+        var window = new CompletionWindow(TextArea) { StartOffset = from, EndOffset = CaretOffset, CloseAutomatically = true, MinWidth = 260, Width = 430 }.With("suggestions");
+        foreach (var item in items) window.CompletionList.CompletionData.Add(new Completion(item, written));
         if (written.Length > 0 || !asked) window.CompletionList.SelectItem(written);
         if (window.CompletionList.ListBox is { ItemCount: 0 }) return;
         window.Closed += (_, _) => { if (_window == window) _window = null; };
@@ -142,7 +196,7 @@ public sealed class SqlEditor : TextEditor
         }
     }
 
-    private sealed class Completion(Suggestion item) : ICompletionData
+    private sealed class Completion(Suggestion item, string written) : ICompletionData
     {
         public IImage? Image => null;
         public string Text => item.Name;
@@ -155,11 +209,24 @@ public sealed class SqlEditor : TextEditor
         {
             get
             {
-                var text = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
-                text.Inlines!.Add(new Run(item.Name));
+                var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }.With("mono");
+                var at = written.Length > 0 ? item.Name.IndexOf(written, StringComparison.OrdinalIgnoreCase) : -1;
+                if (at < 0) name.Text = item.Name;
+                else name.Inlines!.AddRange([new Run(item.Name[..at]), new Run(item.Name.Substring(at, written.Length)) { FontWeight = FontWeight.Bold }, new Run(item.Name[(at + written.Length)..])]);
                 var detail = item.Detail.Length > 0 ? item.Detail : item.Kind is SuggestionKind.Keyword or SuggestionKind.Column ? "" : Localization.Texts.Current.Kind(item.Kind);
-                if (detail.Length > 0) text.Inlines.Add(new Run("   " + detail) { Foreground = Brushes.Gray, FontSize = 11 });
-                return text;
+                var icon = Ui.Icon(item.Kind switch
+                {
+                    SuggestionKind.Column => IconKind.Columns3,
+                    SuggestionKind.Table or SuggestionKind.Alias => IconKind.PanelsTopLeft,
+                    SuggestionKind.View => IconKind.Eye,
+                    SuggestionKind.Schema => IconKind.Layers,
+                    SuggestionKind.Function => IconKind.CodeXml,
+                    _ => IconKind.Text,
+                }, "ink2");
+                icon.Margin = new(0, 0, 9, 0);
+                var row = new DockPanel { Height = 30, Children = { icon.Docked(Dock.Left), Ui.Line(detail, "small mono muted").Docked(Dock.Right), name } };
+                row.Children[1].Margin = new(12, 0, 0, 0);
+                return row;
             }
         }
 

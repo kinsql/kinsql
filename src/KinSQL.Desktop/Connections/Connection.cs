@@ -21,7 +21,7 @@ public sealed partial class Connection(Profile profile) : ViewModel
     private string _password = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Name), nameof(Provider))]
+    [NotifyPropertyChangedFor(nameof(Name), nameof(Provider), nameof(DatabaseName), nameof(Address))]
     public partial Profile Profile { get; set; } = profile;
 
     [ObservableProperty]
@@ -37,6 +37,20 @@ public sealed partial class Connection(Profile profile) : ViewModel
 
     public bool IsConnected => State == ConnectionState.Connected;
     public string Name => Profile.Name;
+
+    /// <summary>The server stopped answering. It is still open for the user, who has not closed it.</summary>
+    [ObservableProperty] public partial bool IsLost { get; set; }
+
+    [ObservableProperty] public partial DateTimeOffset? LastUsed { get; set; } = profile.LastUsed;
+
+    /// <summary>What is being done about it.</summary>
+    [ObservableProperty] public partial string Retry { get; set; } = "";
+
+    /// <summary>The name of the database, or the one of its file.</summary>
+    public string DatabaseName => Provider.IsFile ? Path.GetFileName(Profile.Database) : Profile.Database.Length > 0 ? Profile.Database : Profile.Name;
+
+    /// <summary>Where it is.</summary>
+    public string Address => Provider.IsFile ? Path.GetFileName(Profile.Database) : $"{Profile.Host}:{Profile.Port}";
     public DatabaseProvider Provider => Providers.Find(Profile.Provider);
     public string ServerVersion => _session?.ServerVersion ?? "";
     public bool IsEncrypted => _session?.IsEncrypted ?? false;
@@ -119,6 +133,7 @@ public sealed partial class Connection(Profile profile) : ViewModel
     {
         _password = "";
         Catalog = null;
+        IsLost = false;
         var (session, tunnel) = (_session, _tunnel);
         (_session, _tunnel) = (null, null);
         State = ConnectionState.Disconnected;

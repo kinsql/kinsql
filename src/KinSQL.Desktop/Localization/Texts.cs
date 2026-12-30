@@ -246,6 +246,229 @@ public abstract class Texts
     /// <param name="rejectedPath">Where the rows that were not accepted are, if there are any.</param>
     public abstract string Imported(bool isRows, ImportResult result, long rejected, string rejectedPath, TimeSpan elapsed, string error);
 
+    public abstract string Close { get; }
+    public abstract string Connections { get; }
+    public abstract string Tools { get; }
+    public abstract string Tables { get; }
+    public abstract string Views { get; }
+    public abstract string Preferences { get; }
+    public abstract string SearchObjects { get; }
+    public abstract string NoConnections { get; }
+    public abstract string NoConnectionsText { get; }
+    public abstract string Minimize { get; }
+    public abstract string Maximize { get; }
+    public abstract string RestoreSize { get; }
+    public abstract string ShowSide { get; }
+    public abstract string Offline { get; }
+    public abstract string NoConnectionsShort { get; }
+    public abstract string Position(int line, int column);
+    public abstract string WelcomeTitle { get; }
+    public abstract string WelcomeText { get; }
+    public abstract string ReadyTitle { get; }
+    public abstract string ReadyText { get; }
+    public abstract string PasteAddress { get; }
+    public abstract string PasteAddressText { get; }
+    public abstract string AddressNotValid { get; }
+    public abstract string AddressExample { get; }
+    public abstract string Continue { get; }
+    public abstract string ImportConnections { get; }
+    public abstract string SearchOrRun { get; }
+    public abstract string OpenSqlFile { get; }
+    public abstract string AllShortcuts { get; }
+
+    public abstract string Page(Shell.PageKind kind);
+    public abstract string Name(Shell.ActionGroup group);
+
+    public abstract string ShiftKey { get; }
+    public abstract string SpaceKey { get; }
+    public abstract string RunQuery { get; }
+    public abstract string RunSelectionOrAll { get; }
+    public abstract string Stop { get; }
+    public abstract string FormatSql { get; }
+    public abstract string FormatText { get; }
+    public abstract string NewQueryTab { get; }
+    public abstract string NextTab { get; }
+    public abstract string PreviousTab { get; }
+    public abstract string ReviewChanges { get; }
+    public abstract string Connection { get; }
+    public abstract string Schema { get; }
+    public abstract string TransactionOpenText { get; }
+    public abstract string StopTrying { get; }
+    public abstract string ReconnectNow { get; }
+    public abstract string Previous { get; }
+    public abstract string Next { get; }
+    public abstract string ResizeResults { get; }
+    public abstract string FilterResults { get; }
+    public abstract string CopyError { get; }
+    public abstract string Messages { get; }
+    public abstract string InProgress { get; }
+    public abstract string OneError { get; }
+    public abstract string RowCount(long rows);
+    public abstract string CanEditRows { get; }
+    public abstract string StatementDone { get; }
+    public abstract string NothingYet { get; }
+    public abstract string NothingYetText(string run, string all);
+    public abstract string StillWorking { get; }
+    public abstract string StillWorkingText { get; }
+    public abstract string ServerSession(int id);
+    public abstract string NoRowsTitle { get; }
+    public abstract string NoRowsText { get; }
+    public abstract string CanceledTitle { get; }
+    public abstract string FailedTitle { get; }
+    public abstract string MissingColumn(string name);
+    public abstract string MissingTable(string name);
+    public abstract string WrongSyntax { get; }
+    public abstract string ErrorPlace(int line, int column);
+    public abstract string SimilarColumn(string table, string name);
+    public abstract string SimilarTable(string name);
+    public abstract string ChangeTo(string name);
+    public abstract string GoToLine(int line);
+    public abstract string ServerAnswer { get; }
+    public abstract string ErrorCode { get; }
+    public abstract string Range(long first, long last, long all);
+    public abstract string FilteredRange(long first, long last, long all, bool isCut);
+    public abstract string TooLongToFormat { get; }
+    public abstract string LostConnection(string address);
+    public abstract string TextIsSaved { get; }
+    public abstract string NothingWasOpen { get; }
+    public abstract string RowsOf(DateTimeOffset when);
+    public abstract string NextTry(int seconds, int number, int all);
+    public abstract string Reconnecting { get; }
+    public abstract string NoMoreTries { get; }
+    public abstract string RowsInCatalog { get; }
+    public abstract string Around(long rows);
+    public abstract string NotKnown { get; }
+    public abstract string NoWhere(string word);
+    public abstract string ChangesAll(string table);
+    public abstract string DeletesAll(string table);
+    public abstract string WholeTableInTransaction { get; }
+    public abstract string WholeTableAtOnce { get; }
+    public abstract string RunInTransaction { get; }
+    public abstract string RunWithoutTransaction { get; }
+    public abstract string PalettePlaceholder { get; }
+    public abstract string PaletteMove { get; }
+    public abstract string PaletteOther { get; }
+    public abstract string PaletteActions { get; }
+    public abstract string Objects { get; }
+    public abstract string QueriesGroup { get; }
+    public abstract string ActionsGroup { get; }
+    public abstract string IsOpen { get; }
+    public abstract string SavedOne { get; }
+    public abstract string TableWord { get; }
+    public abstract string ViewWord { get; }
+    public abstract string SearchSql { get; }
+    public abstract string AllConnections { get; }
+    public abstract string AllStates { get; }
+    public abstract string StateDone { get; }
+    public abstract string StateFailed { get; }
+    public abstract string StateCanceled { get; }
+    public abstract string StateUnknown { get; }
+    public abstract string Hour { get; }
+    public abstract string Query { get; }
+    public abstract string State { get; }
+    public abstract string Lasted { get; }
+    public abstract string RowsWord { get; }
+    public abstract string SavedCount(int count);
+    public abstract string HistoryTitle { get; }
+    public abstract string OnlyHere { get; }
+    public abstract string HistoryNote(int days);
+    public abstract string NoHistoryKept { get; }
+    public abstract string ChangeInPrivacy { get; }
+    public abstract string QueryCount(int count);
+    public abstract string FirstRowTime { get; }
+    public abstract string Total { get; }
+    public abstract string Open { get; }
+    public abstract string Appearance { get; }
+    public abstract string EditorAndQueries { get; }
+    public abstract string ShortcutsTitle { get; }
+    public abstract string Privacy { get; }
+    public abstract string UpdatesTitle { get; }
+    public abstract string ThemeTitle { get; }
+    public abstract string ThemeLight { get; }
+    public abstract string ThemeDark { get; }
+    public abstract string ThemeSystem { get; }
+    public abstract string Interface { get; }
+    public abstract string Language { get; }
+    public abstract string LanguageText { get; }
+    public abstract string LanguageSystem { get; }
+    public abstract string InterfaceSize { get; }
+    public abstract string InterfaceSizeText { get; }
+    public abstract string TableDensity { get; }
+    public abstract string DensityCompact { get; }
+    public abstract string DensityNormal { get; }
+    public abstract string DensityWide { get; }
+    public abstract string ReduceMotion { get; }
+    public abstract string DataTitle { get; }
+    public abstract string NumberFormatTitle { get; }
+    public abstract string NumberFormatText { get; }
+    public abstract string AsServer { get; }
+    public abstract string ShowNullAs { get; }
+    public abstract string EditorTitle { get; }
+    public abstract string FontTitle { get; }
+    public abstract string SizeAndIndent { get; }
+    public abstract string TextSize { get; }
+    public abstract string Indentation { get; }
+    public abstract string Spaces(int count);
+    public abstract string KeywordsWhenFormatting { get; }
+    public abstract string UpperCase { get; }
+    public abstract string LowerCase { get; }
+    public abstract string AsWritten { get; }
+    public abstract string SuggestWhileWriting { get; }
+    public abstract string SuggestWhileWritingText { get; }
+    public abstract string RunningTitle { get; }
+    public abstract string TimeLimit { get; }
+    public abstract string TimeLimitText { get; }
+    public abstract string NoLimit { get; }
+    public abstract string LimitReached(TimeSpan limit);
+    public abstract string WarnOfWhole { get; }
+    public abstract string WarnOfWholeText { get; }
+    public abstract string SaveEach { get; }
+    public abstract string SaveEachText { get; }
+    public abstract string SearchAction { get; }
+    public abstract string Reset { get; }
+    public abstract string PressKeys { get; }
+    public abstract string ChangeShortcut(string action);
+    public abstract string NeedsControl { get; }
+    public abstract string UsedBy(string action);
+    public abstract string PrivacyText { get; }
+    public abstract string LookForUpdates { get; }
+    public abstract string LookForUpdatesText { get; }
+    public abstract string InThisComputer { get; }
+    public abstract string Passwords { get; }
+    public abstract string PasswordsText { get; }
+    public abstract string StoreAvailable { get; }
+    public abstract string StoreMissing { get; }
+    public abstract string HistoryText { get; }
+    public abstract string DoNotKeep { get; }
+    public abstract string Days(int count);
+    public abstract string KeepTabs { get; }
+    public abstract string KeepTabsText { get; }
+    public abstract string LocalData { get; }
+    public abstract string OpenFolder { get; }
+    public abstract string DeleteEverything { get; }
+    public abstract string DeleteEverythingTitle { get; }
+    public abstract string DeleteEverythingText { get; }
+    public abstract string DeleteEverythingAction { get; }
+    public abstract string NeverChecked { get; }
+    public abstract string Channel { get; }
+    public abstract string ChannelStable { get; }
+    public abstract string ChannelPreview { get; }
+    public abstract string DownloadInBackground { get; }
+    public abstract string DownloadInBackgroundText { get; }
+    public abstract string LastCheck { get; }
+    public abstract string LookNow { get; }
+    public abstract string UpdateShort(string version);
+    public abstract string SeeInGitHub { get; }
+    public abstract string ReportProblem { get; }
+    public abstract string InstalledWord { get; }
+    public abstract string VersionWord { get; }
+    public abstract string SystemWord { get; }
+    public abstract string Diagnosis { get; }
+    public abstract string DiagnosisText { get; }
+
+    public abstract string ReviewCount(int count);
+    public abstract string QueryDone(TimeSpan elapsed);
+
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 
@@ -254,6 +477,23 @@ public abstract class Texts
 
     protected string Seconds(TimeSpan value) =>
         value.TotalSeconds.ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal }) + " s";
+
+    /// <summary>A moment as it is read: today only with its hour.</summary>
+    public string Moment(DateTimeOffset when)
+    {
+        var local = when.ToLocalTime();
+        return local.Date == DateTime.Today ? local.ToString("HH:mm") : $"{local.Day} {Months[local.Month - 1]} {(local.Year == DateTime.Today.Year ? local.ToString("HH:mm") : local.Year.ToString(System.Globalization.CultureInfo.InvariantCulture))}";
+    }
+
+    /// <summary>How long something took: 24 ms, 1.2 s or 2 min 5 s.</summary>
+    public string Duration(TimeSpan value) => value.TotalSeconds < 1 ? $"{Math.Max(0, Math.Round(value.TotalMilliseconds)):0} ms"
+        : value.TotalMinutes < 1 ? Seconds(value) : value.TotalHours < 1 ? $"{(int)value.TotalMinutes} min {value.Seconds} s" : $"{(int)value.TotalHours} h {value.Minutes} min";
+
+    public string Count(long value) => Number(value);
+    public string Bytes(long value) => Size(value);
+
+    /// <summary>Short names. The languages of the system are not in the program.</summary>
+    protected abstract string[] Months { get; }
 
     public string Name(DatabaseEnvironment environment) => environment switch
     {

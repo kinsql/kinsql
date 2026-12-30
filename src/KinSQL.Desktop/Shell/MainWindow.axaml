@@ -3,76 +3,74 @@
         xmlns:s="using:KinSQL.Desktop.Shell"
         xmlns:x2="using:KinSQL.Desktop.Explorer"
         xmlns:q="using:KinSQL.Desktop.Queries"
-        xmlns:d="using:KinSQL.Desktop.Storage"
+        xmlns:d="using:KinSQL.Desktop.Design"
         x:Class="KinSQL.Desktop.Shell.MainWindow"
         x:DataType="s:MainModel"
-        Title="KinSQL" Icon="/Assets/kinsql.ico" Width="1280" Height="800" MinWidth="760" MinHeight="460">
-  <Grid ColumnDefinitions="280,4,*" RowDefinitions="Auto,*">
-    <Border Grid.ColumnSpan="3" Classes="badge" CornerRadius="0" IsVisible="{Binding HasProblem}"><TextBlock Text="{Binding Problem}" TextWrapping="Wrap" /></Border>
+        Title="KinSQL" Icon="/Assets/kinsql.ico" Width="1280" Height="824" MinWidth="820" MinHeight="520"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="50">
+  <Panel>
+    <LayoutTransformControl x:Name="Scaled">
+      <Grid x:Name="Shell" RowDefinitions="50,Auto,*,30">
+        <Border x:Name="TitleBar" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Background="{DynamicResource SurfaceApp}" WindowDecorationProperties.ElementRole="TitleBar">
+          <Panel>
+            <StackPanel x:Name="AppName" Orientation="Horizontal" Spacing="9" Margin="13,0" IsHitTestVisible="False" HorizontalAlignment="Left">
+              <d:AppIcon VerticalAlignment="Center" />
+              <TextBlock Text="KinSQL" FontSize="13" Classes="bold" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel x:Name="Place" Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center" IsHitTestVisible="False">
+              <d:Icon Kind="Database" Classes="ink2" />
+              <TextBlock x:Name="PlaceText" Classes="ink2" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel x:Name="WindowButtons" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" Margin="0,0,14,0">
+              <Button Classes="ghost window" Click="OnMinimize" WindowDecorationProperties.ElementRole="MinimizeButton" AutomationProperties.Name="{Binding T.Minimize}"><d:Icon Kind="Minus" /></Button>
+              <Button x:Name="MaximizeButton" Classes="ghost window" Click="OnMaximize" WindowDecorationProperties.ElementRole="MaximizeButton" AutomationProperties.Name="{Binding T.Maximize}"><d:Icon x:Name="MaximizeIcon" Kind="Square" Size="11" /></Button>
+              <Button Classes="ghost window" Click="OnCloseWindow" WindowDecorationProperties.ElementRole="CloseButton" AutomationProperties.Name="{Binding T.Close}"><d:Icon Kind="X" /></Button>
+            </StackPanel>
+          </Panel>
+        </Border>
 
-    <Border Grid.Row="1" Background="{DynamicResource SideBrush}">
-      <DockPanel>
-      <Button x:Name="AboutButton" DockPanel.Dock="Bottom" Classes="mode" Margin="6" HorizontalAlignment="Left" Click="OnAbout" Content="{Binding T.About}" />
-      <TabControl x:Name="Side" Padding="0" SelectionChanged="OnSideChanged">
-        <TabControl.Styles><Style Selector="TabItem"><Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="34" /><Setter Property="Padding" Value="10,0" /></Style></TabControl.Styles>
-        <TabItem Header="{Binding T.Explorer}"><x2:ExplorerView /></TabItem>
-        <TabItem Header="{Binding T.Saved}">
-          <ListBox x:Name="SavedList" Classes="side" ItemsSource="{Binding SavedQueries}" DoubleTapped="OnSavedOpened" KeyDown="OnSavedKey">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="d:SavedQuery"><TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Text}" TextTrimming="CharacterEllipsis" /></DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </TabItem>
-        <TabItem x:Name="HistoryTab" Header="{Binding T.History}">
-          <DockPanel>
-            <TextBox DockPanel.Dock="Top" Margin="8" PlaceholderText="{Binding T.Search}" Text="{Binding HistorySearch}" />
-            <Button DockPanel.Dock="Bottom" Margin="8" Content="{Binding T.ClearHistory}" Command="{Binding ClearHistoryCommand}" />
-            <ListBox x:Name="HistoryList" Classes="side" ItemsSource="{Binding History}" DoubleTapped="OnHistoryOpened" KeyDown="OnHistoryKey">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="d:HistoryEntry">
-                  <StackPanel ToolTip.Tip="{Binding Text}" Margin="0,2">
-                    <TextBlock Text="{Binding Text, Converter={x:Static s:MainWindow.OneLine}}" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource CodeFont}" FontSize="12" />
-                    <TextBlock Text="{Binding Converter={x:Static s:MainWindow.When}}" FontSize="11" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" />
-                  </StackPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+        <Border Grid.Row="1" Classes="note warn" CornerRadius="0" IsVisible="{Binding HasProblem}"><TextBlock Text="{Binding Problem}" TextWrapping="Wrap" /></Border>
+
+        <Grid x:Name="Columns" Grid.Row="2" ColumnDefinitions="244,*">
+          <Border x:Name="Side" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0"><x2:ExplorerView x:Name="Explorer" /></Border>
+          <GridSplitter x:Name="SideSplitter" ResizeDirection="Columns" HorizontalAlignment="Right" Width="5" Margin="0,0,-2,0" ZIndex="1" />
+          <DockPanel Grid.Column="1" Background="{DynamicResource Surface}">
+            <Border x:Name="TabBar" DockPanel.Dock="Top" Height="44" Background="{DynamicResource SurfaceApp}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+              <DockPanel LastChildFill="False">
+                <ListBox x:Name="TabList" DockPanel.Dock="Left" Classes="tabs" Margin="0,0,0,-1" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" PointerReleased="OnTabReleased">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="s:DocumentTab">
+                      <StackPanel Orientation="Horizontal" Spacing="9" Background="Transparent" ToolTip.Tip="{Binding Connection.Name}">
+                        <d:Icon Kind="{Binding Icon}" Classes="kind" />
+                        <TextBlock Text="{Binding Title}" MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Ellipse Classes="dot dirty" IsVisible="{Binding IsDirty}" />
+                        <Button Classes="ghost small" Margin="-4,0" Click="OnTabClose" AutomationProperties.Name="{Binding T.CloseTab}"><d:Icon Kind="X" Size="12" /></Button>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Button x:Name="NewTabButton" DockPanel.Dock="Left" Classes="ghost sq" Margin="4,0" Command="{Binding NewTabCommand}" ToolTip.Tip="{Binding T.NewQuery}" AutomationProperties.Name="{Binding T.NewQuery}"><d:Icon Kind="Plus" /></Button>
+              </DockPanel>
+            </Border>
+            <Panel>
+              <q:QueryView x:Name="Query" DataContext="{Binding SelectedQuery}" />
+              <ContentControl x:Name="Page" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </Panel>
           </DockPanel>
-        </TabItem>
-      </TabControl>
-      </DockPanel>
-    </Border>
+        </Grid>
 
-    <GridSplitter Grid.Row="1" Grid.Column="1" ResizeDirection="Columns" />
-
-    <DockPanel Grid.Row="1" Grid.Column="2">
-      <DockPanel DockPanel.Dock="Top" Background="{DynamicResource SideBrush}">
-        <Button DockPanel.Dock="Right" Classes="icon" Margin="4" Command="{Binding NewTabCommand}" ToolTip.Tip="Ctrl+T" AutomationProperties.Name="{Binding T.NewQuery}">
-          <PathIcon Data="{StaticResource PlusIcon}" />
-        </Button>
-        <ListBox x:Name="TabList" Classes="strip" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" PointerReleased="OnTabReleased">
-          <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="q:QueryTab">
-              <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Connection.Name}">
-                <Ellipse Width="7" Height="7" Fill="#5157D6" IsVisible="{Binding IsRunning}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Title}" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <Button Classes="icon" Padding="3" Click="OnTabClose" AutomationProperties.Name="{Binding T.CloseTab}"><PathIcon Data="{StaticResource CloseIcon}" Width="8" Height="8" /></Button>
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
-      <Panel>
-        <q:QueryView x:Name="Query" DataContext="{Binding SelectedTab}" />
-        <StackPanel IsVisible="{Binding HasNoTabs}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-          <TextBlock Text="{Binding T.NoTabs}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
-          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-            <Button Content="{Binding T.NewConnection}" Command="{Binding NewConnectionCommand}" />
-            <Button Classes="accent" Content="{Binding T.NewQuery}" Command="{Binding NewTabCommand}" />
-          </StackPanel>
-        </StackPanel>
-      </Panel>
-    </DockPanel>
-  </Grid>
+        <Border Grid.Row="3" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="15,0" Background="{DynamicResource SurfaceApp}">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel x:Name="State" Orientation="Horizontal" Spacing="8" ClipToBounds="True" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" Margin="12,0,0,0">
+              <Button x:Name="UpdateButton" Classes="link" IsVisible="False" Click="OnUpdate"><StackPanel Orientation="Horizontal" Spacing="6"><d:Icon Kind="Download" /><TextBlock x:Name="UpdateText" /></StackPanel></Button>
+              <TextBlock x:Name="StatusPlace" Classes="mono small ink2" VerticalAlignment="Center" />
+              <Button Classes="ghost small" Click="OnToggleSide" ToolTip.Tip="{Binding T.ShowSide}" AutomationProperties.Name="{Binding T.ShowSide}"><d:Icon Kind="PanelLeft" /></Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </LayoutTransformControl>
+    <Panel x:Name="Overlay" IsVisible="False" />
+  </Panel>
 </Window>

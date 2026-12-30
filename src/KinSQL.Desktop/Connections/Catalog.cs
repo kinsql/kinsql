@@ -16,6 +16,11 @@ public sealed class Catalog(SqlSession session)
 
     public Task<TableInfo> TableAsync(string schema, string table) => Once($"t\0{schema}\0{table}", () => session.DescribeAsync(schema, table));
 
+    /// <summary>It changes all the time, so it is asked each time.</summary>
+    public Task<long?> EstimateRowsAsync(string schema, string table) => Task.Run(() => session.EstimateRowsAsync(schema, table));
+
+    public Task CheckAsync(CancellationToken cancel) => Task.Run(() => session.CheckAsync(cancel), cancel);
+
     /// <summary>Whether it can be answered without asking the server.</summary>
     public bool KnowsObjects(string schema) => _known.TryGetValue($"o\0{schema}", out var task) && task.IsCompletedSuccessfully;
 

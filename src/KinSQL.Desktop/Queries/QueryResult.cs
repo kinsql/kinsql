@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using KinSQL.Core.Connections;
+using KinSQL.Core.Queries;
 using KinSQL.Core.Results;
 using KinSQL.Desktop.Results;
 using KinSQL.Desktop.Shell;
@@ -6,8 +8,11 @@ using KinSQL.Desktop.Shell;
 namespace KinSQL.Desktop.Queries;
 
 /// <summary>What one statement of a tab gave.</summary>
-public sealed partial class QueryResult(int number, string sql) : ViewModel, IDisposable
+/// <param name="start">Where the statement is in the text of the tab.</param>
+public sealed partial class QueryResult(int number, string sql, int start = -1) : ViewModel, IDisposable
 {
+    public int Start { get; } = start;
+    public DateTimeOffset Time { get; } = DateTimeOffset.Now;
     public int Number { get; } = number;
     public string Sql { get; } = sql;
     public string Title => $"{Number}";
@@ -17,6 +22,13 @@ public sealed partial class QueryResult(int number, string sql) : ViewModel, IDi
     [ObservableProperty] public partial ResultStore? Store { get; set; }
     [ObservableProperty] public partial string Message { get; set; } = "";
     [ObservableProperty] public partial bool HasProblem { get; set; }
+
+    /// <summary>How it ended. It is null while it runs.</summary>
+    [ObservableProperty] public partial QueryOutcome? Outcome { get; set; }
+    public TimeSpan Elapsed { get; set; }
+    public bool IsWrite { get; set; }
+    /// <summary>What the server said of the problem, if there was one.</summary>
+    public Failure? Failure { get; set; }
 
     /// <summary>The changes that are not saved. It is null if the rows cannot be edited.</summary>
     [ObservableProperty] public partial RowEdits? Edits { get; set; }
@@ -36,3 +48,10 @@ public sealed partial class QueryResult(int number, string sql) : ViewModel, IDi
         store?.Dispose();
     }
 }
+
+/// <summary>Why a statement failed, and what can be done.</summary>
+/// <param name="Error">The words of the server.</param>
+/// <param name="Place">Where it is in the statement, or null.</param>
+/// <param name="Suggestion">A name that looks like the one that does not exist, as it is written in SQL.</param>
+/// <param name="Owner">The table that has the suggestion, for a column.</param>
+public sealed record Failure(ServerError Error, (int Start, int Length)? Place, string Suggestion = "", string Owner = "");

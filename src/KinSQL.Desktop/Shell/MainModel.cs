@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using KinSQL.Core.Connections;
 using KinSQL.Core.Editing;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Connections;
@@ -33,6 +34,8 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public MainModel(LocalData? data, SecretStore secrets, IDialogs dialogs, string problem = "")
     {
         (_data, _secrets, _dialogs, Problem) = (data, secrets, dialogs, problem);
+        Settings = Settings.Current = data?.Settings() ?? new();
+        Settings.PropertyChanged += (_, _) => _ = WriteAsync(data => data.Save(Settings));
         _hosts = new HostKeys(() => [.. _data?.SshHosts() ?? [], .. _trusted], HostKeys.OpenSshFile);
         foreach (var profile in data?.Profiles() ?? [])
         {
@@ -40,7 +43,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
             if (Providers.Knows(profile.Provider)) Connections.Add(new Connection(profile));
         }
         Explorer = new ExplorerModel(Connections, ConnectAsync);
-        foreach (var draft in data?.Drafts() ?? [])
+        foreach (var draft in Settings.KeepsTabs ? data?.Drafts() ?? [] : [])
         {
             Tabs.Add(new QueryTab(this, Connections.FirstOrDefault(c => c.Profile.Id == draft.ConnectionId), draft.Text, draft.Id)
             {
@@ -49,7 +52,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
                 Caret = Math.Clamp(draft.Caret, 0, draft.Text.Length),
             });
         }
-        foreach (var tab in Tabs)
+        foreach (var tab in Queries)
         {
             tab.ToDraft();
             _lastNumber = Math.Max(_lastNumber, NumberOf(tab.Title));
@@ -57,6 +60,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         Tabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoTabs));
         SelectedTab = Tabs.FirstOrDefault();
         ReadSaved();
+        _ = WriteAsync(data => data.ForgetHistory(Settings.HistoryDays));
         _progress = new(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { foreach (var tab in Tabs) tab.ShowProgress(); });
         _saving = new(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => _ = SaveDraftsAsync(all: false));
         _progress.Start();
@@ -64,24 +68,37 @@ public sealed partial class MainModel : ViewModel, ITabHost
     }
 
     public ObservableCollection<Connection> Connections { get; } = [];
-    public ObservableCollection<QueryTab> Tabs { get; } = [];
+    public ObservableCollection<DocumentTab> Tabs { get; } = [];
+    public IEnumerable<QueryTab> Queries => Tabs.OfType<QueryTab>();
+    public Settings Settings { get; }
+    public bool RemembersThings => _data != null;
     public ObservableCollection<SavedQuery> SavedQueries { get; } = [];
-    public ObservableCollection<HistoryEntry> History { get; } = [];
     public ExplorerModel Explorer { get; }
     public IDialogs Dialogs => _dialogs;
     public string Problem { get; }
     public bool HasProblem => Problem.Length > 0;
     public bool HasNoTabs => Tabs.Count == 0;
 
-    [ObservableProperty] public partial QueryTab? SelectedTab { get; set; }
-    [ObservableProperty] public partial string HistorySearch { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedQuery), nameof(CurrentConnection))]
+    public partial DocumentTab? SelectedTab { get; set; }
+
+    public QueryTab? SelectedQuery => SelectedTab as QueryTab;
+
+    /// <summary>The connection that is being used, or the only one.</summary>
+    public Connection? CurrentConnection =>
+        SelectedTab?.Connection ?? Explorer.Selected?.Connection ?? Connections.FirstOrDefault(c => c.IsConnected) ?? (Connections.Count == 1 ? Connections[0] : null);
 
     // Connections
 
     [RelayCommand]
-    private async Task NewConnectionAsync()
+    private Task NewConnectionAsync() => NewConnectionAsync(null);
+
+    /// <param name="address">What is already known of it.</param>
+    public async Task NewConnectionAsync(ConnectionAddress? address)
     {
-        if (await _dialogs.EditProfileAsync(null) is not { } profile) return;
+        if (await _dialogs.EditProfileAsync(address?.Profile) is not { } profile) return;
+        if (address is { Password.Length: > 0 }) _given[profile.Id] = address.Password;
         await WriteAsync(data => data.Save(profile));
         var connection = new Connection(profile);
         Connections.Insert(Connections.Count(c => string.Compare(c.Name, profile.Name, StringComparison.OrdinalIgnoreCase) < 0), connection);
@@ -91,7 +108,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
     /// <summary>What would be lost by closing everything, or null.</summary>
     public string? UnsavedWork() => Tabs.Select(tab => tab.UnsavedWork()).FirstOrDefault(work => work != null);
 
-    private async Task<bool> CanLoseWorkAsync(IEnumerable<QueryTab> tabs, string action)
+    private async Task<bool> CanLoseWorkAsync(IEnumerable<DocumentTab> tabs, string action)
     {
         foreach (var tab in tabs)
         {
@@ -100,7 +117,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         return true;
     }
 
-    private IEnumerable<QueryTab> TabsOf(Connection connection) => Tabs.Where(tab => tab.Connection == connection).ToList();
+    private IEnumerable<DocumentTab> TabsOf(Connection connection) => Tabs.Where(tab => tab.Connection == connection).ToList();
 
     /// <summary>Lets the tabs of a connection change data, or not any more.</summary>
     public async Task AllowWritingAsync(Connection connection, bool allow)
@@ -128,18 +145,29 @@ public sealed partial class MainModel : ViewModel, ITabHost
         await Task.Run(() => DeleteSecrets(connection));
         connection.Profile = profile;
         await WriteAsync(data => data.Save(profile));
-        foreach (var tab in Tabs.Where(tab => tab.Connection == connection)) tab.Document.Dialect = connection.Provider.Dialect;
+        foreach (var tab in Queries.Where(tab => tab.Connection == connection)) tab.Document.Dialect = connection.Provider.Dialect;
     }
 
     public async Task DeleteConnectionAsync(Connection connection)
     {
         if (!await CanLoseWorkAsync(TabsOf(connection), T.GoOn) || !await _dialogs.ConfirmAsync(T.DeleteConnection(connection.Name), T.Delete)) return;
+        await ForgetConnectionAsync(connection);
+    }
+
+    private async Task ForgetConnectionAsync(Connection connection)
+    {
         await DisconnectAsync(connection);
-        foreach (var tab in Tabs.Where(tab => tab.Connection == connection)) tab.Connection = null;
+        _given.Remove(connection.Profile.Id);
+        foreach (var tab in Queries.Where(tab => tab.Connection == connection)) tab.Connection = null;
+        // The other ones are nothing without it.
+        foreach (var tab in TabsOf(connection)) await CloseTabAsync(tab);
         Connections.Remove(connection);
         await WriteAsync(data => data.DeleteProfile(connection.Profile.Id));
         await Task.Run(() => DeleteSecrets(connection));
     }
+
+    // Only until they are used.
+    private readonly Dictionary<string, string> _given = [];
 
     public async Task<bool> ConnectAsync(Connection connection)
     {
@@ -149,12 +177,15 @@ public sealed partial class MainModel : ViewModel, ITabHost
         if (needed.Count == 0)
         {
             await connection.ConnectAsync(new Dictionary<string, string>(), _hosts);
+            Used(connection);
             return true;
         }
         var known = await Task.Run(() => needed.Select(secret => (secret.Name, Value: _secrets.Read(NameOf(connection, secret.Name))))
             .Where(secret => secret.Value != null).ToDictionary(secret => secret.Name, secret => secret.Value!));
+        // It came with the address of the connection, and the user says whether to save it.
+        if (_given.Remove(connection.Profile.Id, out var given)) known["password"] = given;
         var problem = "";
-        if (known.Count == needed.Count)
+        if (given == null && known.Count == needed.Count)
         {
             problem = await TryAsync(known, true, CancellationToken.None);
             if (problem == null) return true;
@@ -181,6 +212,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
                     return T.CannotConnect(Errors.Describe(error));
                 }
             }
+            Used(connection);
             await Task.Run(() =>
             {
                 foreach (var (name, value) in secrets)
@@ -192,6 +224,77 @@ public sealed partial class MainModel : ViewModel, ITabHost
             return null;
         }
     }
+
+    private void Used(Connection connection)
+    {
+        var now = DateTimeOffset.Now;
+        connection.LastUsed = now;
+        _ = WriteAsync(data => data.Used(connection.Profile.Id, now));
+    }
+
+    // When the network fails
+
+    /// <summary>How long it waits before each try.</summary>
+    private static readonly TimeSpan[] Waits = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(30)];
+
+    private readonly Dictionary<Connection, CancellationTokenSource> _trying = [];
+
+    public void Lost(Connection connection)
+    {
+        if (connection.IsLost || !connection.IsConnected) return;
+        connection.IsLost = true;
+        _ = ReconnectAsync(connection, now: false);
+    }
+
+    /// <summary>Tries a few times. It only connects: nothing that was running runs again.</summary>
+    public async Task ReconnectAsync(Connection connection, bool now)
+    {
+        StopReconnecting(connection);
+        var stop = _trying[connection] = new CancellationTokenSource();
+        try
+        {
+            for (var i = 0; i < Waits.Length; i++)
+            {
+                for (var wait = now && i == 0 ? TimeSpan.Zero : Waits[i]; wait > TimeSpan.Zero; wait -= TimeSpan.FromSeconds(1))
+                {
+                    connection.Retry = T.NextTry((int)wait.TotalSeconds, i + 1, Waits.Length);
+                    await Task.Delay(TimeSpan.FromSeconds(1), stop.Token);
+                }
+                connection.Retry = T.Reconnecting;
+                if (connection.Catalog is not { } catalog) return;
+                try
+                {
+                    await catalog.CheckAsync(stop.Token);
+                    connection.IsLost = false;
+                    return;
+                }
+                catch (Exception) when (!stop.IsCancellationRequested)
+                {
+                    // It is still lost, and that is already shown.
+                }
+            }
+            connection.Retry = T.NoMoreTries;
+        }
+        catch (OperationCanceledException)
+        {
+            if (_trying.GetValueOrDefault(connection) == stop) connection.Retry = T.NoMoreTries;
+        }
+        finally
+        {
+            if (_trying.GetValueOrDefault(connection) == stop) _trying.Remove(connection);
+        }
+    }
+
+    public void StopReconnecting(Connection connection)
+    {
+        if (_trying.Remove(connection, out var stop)) stop.Cancel();
+        connection.Retry = T.NoMoreTries;
+    }
+
+    public bool IsReconnecting(Connection connection) => _trying.ContainsKey(connection);
+    public bool Warns => Settings.WarnsOfWholeTables;
+    public bool SavesEachStatement => Settings.SavesEachStatement;
+    public TimeSpan? Limit => Settings.Timeout > 0 ? TimeSpan.FromSeconds(Settings.Timeout) : null;
 
     private static string NameOf(Connection connection, string secret) => $"{connection.Profile.Id}/{secret}";
 
@@ -218,6 +321,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
 
     public async Task DisconnectAsync(Connection connection)
     {
+        StopReconnecting(connection);
         // The tunnel is the last one, because the others go through it.
         await Task.WhenAll(Tabs.Where(tab => tab.Connection == connection).Select(tab => tab.CloseSessionAsync()));
         await connection.DisconnectAsync();
@@ -230,22 +334,44 @@ public sealed partial class MainModel : ViewModel, ITabHost
 
     /// <summary>Opens a tab with the connection that is being used.</summary>
     public void OpenText(string text, string? title) =>
-        Open(SelectedTab?.Connection ?? Explorer.Selected?.Connection ?? (Connections.Count == 1 ? Connections[0] : null), SelectedTab?.Schema ?? "", text, title);
+        Open(CurrentConnection, SelectedTab?.Schema ?? "", text, title);
 
     public QueryTab Open(Connection? connection, string schema = "", string text = "", string? title = null)
     {
         var tab = new QueryTab(this, connection, text) { Schema = schema, Title = title ?? T.QueryTitle(++_lastNumber) };
+        return Show(tab);
+    }
+
+    private T Show<T>(T tab) where T : DocumentTab
+    {
         Tabs.Insert(SelectedTab == null ? Tabs.Count : Tabs.IndexOf(SelectedTab) + 1, tab);
         SelectedTab = tab;
         return tab;
     }
 
-    /// <summary>Shows the first rows of a table in another tab.</summary>
-    public async Task OpenTableAsync(ExplorerRow row)
+    /// <summary>Opens a page, or goes to it if it is already open.</summary>
+    /// <param name="part">What it has to show first.</param>
+    public PageTab OpenPage(PageKind kind, Connection? connection = null, string schema = "", string part = "")
     {
-        if (row.Object is not { } table) return;
-        var dialect = row.Connection.Provider.Dialect;
-        var tab = Open(row.Connection, row.Schema, $"SELECT * FROM {dialect.Write(table.Schema)}.{dialect.Write(table.Name)} LIMIT {RowsOfATable}", table.Name);
+        var isOfTheServer = kind is not (PageKind.Connections or PageKind.History or PageKind.Preferences);
+        if (isOfTheServer) connection ??= CurrentConnection;
+        else connection = null;
+        var known = Tabs.OfType<PageTab>().FirstOrDefault(tab => tab.Kind == kind && tab.Connection == connection && (schema.Length == 0 || tab.Schema == schema));
+        if (known == null) return Show(new PageTab(kind, connection, schema.Length > 0 ? schema : isOfTheServer ? SelectedTab?.Schema ?? "" : "") { Part = part });
+        if (part.Length > 0) known.Part = part;
+        // It has to look at the part even if it was already there.
+        if (SelectedTab == known) OnPropertyChanged(nameof(SelectedTab));
+        SelectedTab = known;
+        return known;
+    }
+
+    /// <summary>Shows the first rows of a table in another tab.</summary>
+    public Task OpenTableAsync(ExplorerRow row) => row.Object is { } table ? OpenTableAsync(row.Connection, table) : Task.CompletedTask;
+
+    public async Task OpenTableAsync(Connection connection, SchemaObject table)
+    {
+        var dialect = connection.Provider.Dialect;
+        var tab = Open(connection, table.Schema, $"SELECT * FROM {dialect.Write(table.Schema)}.{dialect.Write(table.Name)} LIMIT {RowsOfATable}", table.Name);
         await tab.RunAllAsync();
     }
 
@@ -253,7 +379,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
     [RelayCommand]
     private async Task ExportAsync()
     {
-        if (SelectedTab is not { IsRunning: false, Selected: { } result } tab) return;
+        if (SelectedQuery is not { IsRunning: false, Selected: { } result } tab) return;
         if (await _dialogs.AskExportAsync(tab.Title, EditableTable.NameIn(result.Sql, tab.Document.Dialect)) is { } choice) await tab.ExportAsync(result.Sql, choice);
     }
 
@@ -281,7 +407,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
     }
 
     [RelayCommand]
-    private async Task CloseTabAsync(QueryTab? tab)
+    public async Task CloseTabAsync(DocumentTab? tab)
     {
         tab ??= SelectedTab;
         if (tab == null) return;
@@ -302,16 +428,16 @@ public sealed partial class MainModel : ViewModel, ITabHost
 
     private async Task SaveDraftsAsync(bool all)
     {
-        if (_data is not { OwnsTabs: true }) return;
+        if (_data is not { OwnsTabs: true } || !Settings.KeepsTabs) return;
         var now = DateTime.UtcNow;
         var changes = new List<(Draft Draft, AvaloniaEdit.Document.ITextSource Text, SqlSyntax Syntax)>();
-        foreach (var tab in Tabs)
+        foreach (var tab in Queries)
         {
             // While it is being written it waits, longer if the text is long.
             var wait = TimeSpan.FromSeconds(tab.Document.Text.TextLength > LongText ? 5 : 1);
             if (tab.Unsaved is { } since && (all || now - since >= wait)) changes.Add((tab.ToDraft(), tab.Document.Text.CreateSnapshot(), tab.Document.Dialect.Syntax));
         }
-        var order = Tabs.Select(tab => tab.Id).ToArray();
+        var order = Queries.Select(tab => tab.Id).ToArray();
         var orderText = string.Join(' ', order);
         if (changes.Count == 0 && orderText == _savedOrder) return;
         _savedOrder = orderText;
@@ -322,7 +448,10 @@ public sealed partial class MainModel : ViewModel, ITabHost
         });
     }
 
-    public void Ran(HistoryEntry entry, SqlSyntax syntax) => _ = WriteAsync(data => data.Add(entry with { Text = SqlSecrets.Hide(entry.Text, syntax) }));
+    public void Ran(HistoryEntry entry, SqlSyntax syntax)
+    {
+        if (Settings.HistoryDays > 0) _ = WriteAsync(data => data.Add(entry with { Text = SqlSecrets.Hide(entry.Text, syntax) }));
+    }
 
     /// <summary>Writes in the background, one thing after another.</summary>
     private async Task WriteAsync(Action<LocalData> write)
@@ -335,7 +464,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         }
         catch (Microsoft.Data.Sqlite.SqliteException error)
         {
-            if (SelectedTab is { } tab) tab.Status = T.CannotSave(error.Message);
+            if (SelectedQuery is { } tab) tab.Status = T.CannotSave(error.Message);
         }
         finally
         {
@@ -352,12 +481,22 @@ public sealed partial class MainModel : ViewModel, ITabHost
     [RelayCommand]
     private async Task SaveQueryAsync()
     {
-        if (_data == null || SelectedTab is not { } tab || await _dialogs.AskNameAsync(T.SaveQuery, tab.Title) is not { } name) return;
+        if (_data == null || SelectedQuery is not { } tab || await _dialogs.AskNameAsync(T.SaveQuery, tab.Title) is not { } name) return;
         var query = SavedQueries.FirstOrDefault(q => q.Name == name);
         if (query != null && !await _dialogs.ConfirmAsync(T.ReplaceQuery(name), T.Replace)) return;
         tab.Title = name;
         var text = SqlSecrets.Hide(tab.Document.Text.Text, tab.Document.Dialect.Syntax);
         await WriteAsync(data => data.Save(new SavedQuery(query?.Id ?? Guid.NewGuid().ToString("N"), name, tab.Connection?.Profile.Id ?? "", text)));
+        ReadSaved();
+    }
+
+    /// <summary>Saves with a name something that already ran.</summary>
+    public async Task SaveTextAsync(string text, string connectionId)
+    {
+        if (_data == null || await _dialogs.AskNameAsync(T.SaveQuery, "") is not { } name) return;
+        var query = SavedQueries.FirstOrDefault(q => q.Name == name);
+        if (query != null && !await _dialogs.ConfirmAsync(T.ReplaceQuery(name), T.Replace)) return;
+        await WriteAsync(data => data.Save(new SavedQuery(query?.Id ?? Guid.NewGuid().ToString("N"), name, connectionId, text)));
         ReadSaved();
     }
 
@@ -371,26 +510,48 @@ public sealed partial class MainModel : ViewModel, ITabHost
         ReadSaved();
     }
 
-    partial void OnHistorySearchChanged(string value) => _ = ReadHistoryAsync();
-
-    public async Task ReadHistoryAsync()
-    {
-        if (_data is not { } data) return;
-        var search = HistorySearch;
-        var entries = await Task.Run(() => data.History(search));
-        if (search != HistorySearch) return;
-        History.Clear();
-        foreach (var entry in entries) History.Add(entry);
-    }
+    /// <summary>What ran before, the latest first.</summary>
+    /// <param name="connectionId">Empty for all of them.</param>
+    public Task<IReadOnlyList<HistoryEntry>> ReadHistoryAsync(string search = "", string connectionId = "", int limit = 500) =>
+        _data is { } data ? Task.Run(() => data.History(search, limit, connectionId)) : Task.FromResult<IReadOnlyList<HistoryEntry>>([]);
 
     public void OpenHistory(HistoryEntry entry) => Open(Connections.FirstOrDefault(c => c.Profile.Id == entry.ConnectionId), entry.Schema, entry.Text);
 
-    [RelayCommand]
-    private async Task ClearHistoryAsync()
+    public async Task ClearHistoryAsync()
     {
         if (!await _dialogs.ConfirmAsync(T.ClearHistoryQuestion, T.ClearHistory)) return;
         await WriteAsync(data => data.ClearHistory());
-        await ReadHistoryAsync();
+    }
+
+    public bool CanKeepSecrets => _secrets.IsAvailable;
+
+    /// <summary>What is older goes away now, not the next time that it starts.</summary>
+    public void KeepHistory(int days)
+    {
+        Settings.HistoryDays = days;
+        _ = WriteAsync(data => data.ForgetHistory(days));
+    }
+
+    public void KeepTabs(bool keep)
+    {
+        Settings.KeepsTabs = keep;
+        _savedOrder = null;
+        if (!keep) _ = WriteAsync(data => data.KeepDrafts([]));
+        // They are written again, because what was saved is not there any more.
+        else foreach (var tab in Queries) tab.MarkUnsaved();
+    }
+
+    /// <summary>Connections, passwords, history and saved queries. What is in the servers is not touched.</summary>
+    public async Task ForgetEverythingAsync()
+    {
+        foreach (var connection in Connections.ToList())
+        {
+            if (!await CanLoseWorkAsync(TabsOf(connection), T.GoOn)) return;
+        }
+        foreach (var connection in Connections.ToList()) await ForgetConnectionAsync(connection);
+        _trusted.Clear();
+        await WriteAsync(data => data.Clear());
+        ReadSaved();
     }
 
     private async Task CloseConnectionsAsync()

@@ -1,0 +1,199 @@
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Media;
+using Avalonia.Threading;
+using KinSQL.Core.Queries;
+using KinSQL.Desktop.Design;
+using KinSQL.Desktop.Localization;
+using KinSQL.Desktop.Shell;
+using KinSQL.Desktop.Storage;
+
+namespace KinSQL.Desktop.Queries;
+
+/// <summary>What ran before, and the queries that were saved with a name.</summary>
+internal sealed class HistoryPage : UserControl, IPage
+{
+    private static readonly Texts T = Texts.Current;
+
+    private readonly MainWindow _window;
+    private readonly TextBox _search = Ui.Search(T.SearchSql, 260);
+    private readonly ComboBox _connection;
+    private readonly ComboBox _state;
+    private readonly TextBlock _count = Ui.Line("", "muted");
+    private readonly DataList<HistoryEntry> _ran;
+    private readonly DataList<SavedQuery> _saved;
+    private readonly ListBox _parts;
+    private readonly Border _aside = new Border { Width = 318 }.With("aside");
+    private readonly DispatcherTimer _wait;
+    private int _asked;
+
+    public HistoryPage(PageTab tab, MainWindow window)
+    {
+        _window = window;
+        var model = window.Model;
+        var connections = new[] { T.AllConnections }.Concat(model.Connections.Select(connection => connection.Name)).ToList();
+        _connection = Ui.Choice(connections, 0, _ => Find());
+        _state = Ui.Choice([T.AllStates, T.StateDone, T.StateFailed, T.StateCanceled], 0, _ => Find());
+        (_connection.Width, _state.Width) = (160, 160);
+        _wait = new(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => { _wait!.Stop(); Find(); });
+        _wait.Stop();
+        _search.TextChanged += (_, _) => { _wait.Stop(); _wait.Start(); };
+
+        _ran = new(T.History,
+        [
+            new(T.Hour, "104", entry => Ui.Line(T.Moment(entry.Started), "mono ink2")),
+            new(T.Query, "*", entry => Ui.Line(OneLine(entry.Text), "mono")),
+            new(T.State, "120", entry => StateOf(entry.Outcome)),
+            new(T.Lasted, "90", entry => Ui.Line(T.Duration(entry.Elapsed), "mono"), true),
+            new(T.RowsWord, "90", entry => Ui.Line(T.Count(entry.Rows), "mono"), true),
+        ], "mid")
+        { Opened = model.OpenHistory, Chosen = ShowEntry };
+        _saved = new(T.Saved, [
+            new(T.ConnectionName, "220", query => Ui.Line(query.Name, "bold")),
+            new(T.Connection, "160", query => Ui.Line(model.Connections.FirstOrDefault(c => c.Profile.Id == query.ConnectionId)?.Name ?? "", "ink2")),
+            new(T.Query, "*", query => Ui.Line(OneLine(query.Text), "mono"))], "mid")
+        { Opened = model.OpenSaved, Chosen = ShowSaved, IsVisible = false };
+        _parts = Ui.Tabs(T.History, [T.History, T.SavedCount(model.SavedQueries.Count)], tab.Part == "saved" ? 1 : 0, ShowPart);
+
+        var bar = Ui.Row(8, _search, _connection, _state);
+        var head = new Border { Child = Ui.Spread(Ui.Column(0, Ui.Line(T.HistoryTitle, "page"), Ui.Line(T.OnlyHere, "crumb")), Ui.Button(T.ClearHistory, () => _ = ClearAsync(), IconKind.Trash2)) }.With("head big");
+        var foot = new Border
+        {
+            Child = Ui.Spread(Ui.Line(model.Settings.HistoryDays > 0 ? T.HistoryNote(model.Settings.HistoryDays) : T.NoHistoryKept, "ink2"),
+                Ui.Button(T.ChangeInPrivacy, () => model.OpenPage(PageKind.Preferences, part: "privacy"), classes: "link")),
+        }.With("foot");
+        Content = new DockPanel
+        {
+            Children =
+            {
+                head.Docked(Dock.Top),
+                new Border { Child = _parts, Padding = new(10, 0), BorderThickness = new(0, 0, 0, 1) }.Paint(Border.BorderBrushProperty, "Line").Docked(Dock.Top),
+                (Bar = new Border { Child = Ui.Spread(bar, _count) }.With("bar")).Docked(Dock.Top),
+                foot.Docked(Dock.Bottom),
+                _aside.Docked(Dock.Right),
+                new Panel { Children = { _ran, _saved } },
+            },
+        };
+        model.SavedQueries.CollectionChanged += (_, _) => ShowSavedList();
+        ShowPart(_parts.SelectedIndex);
+    }
+
+    private Border Bar { get; }
+
+    /// <summary>Something else may have run since it was seen.</summary>
+    public void Shown() => Find();
+
+    private void ShowPart(int part)
+    {
+        _ran.IsVisible = Bar.IsVisible = part == 0;
+        _saved.IsVisible = part == 1;
+        if (part == 0) ShowEntry(_ran.Selected);
+        else
+        {
+            ShowSavedList();
+            ShowSaved(_saved.Selected);
+        }
+    }
+
+    private void ShowSavedList()
+    {
+        _saved.Show([.. _window.Model.SavedQueries], query => query.Id);
+        _parts.ItemsSource = new[] { T.History, T.SavedCount(_window.Model.SavedQueries.Count) };
+        if (_parts.SelectedIndex < 0) _parts.SelectedIndex = _saved.IsVisible ? 1 : 0;
+    }
+
+    private async void Find()
+    {
+        var number = ++_asked;
+        var model = _window.Model;
+        var id = _connection.SelectedIndex > 0 && _connection.SelectedIndex <= model.Connections.Count ? model.Connections[_connection.SelectedIndex - 1].Profile.Id : "";
+        IReadOnlyList<HistoryEntry> found;
+        try
+        {
+            found = await model.ReadHistoryAsync(_search.Text ?? "", id);
+        }
+        catch (Exception)
+        {
+            // The window is closing.
+            return;
+        }
+        if (number != _asked) return;
+        found = _state.SelectedIndex switch
+        {
+            1 => [.. found.Where(entry => entry.Outcome == nameof(QueryOutcome.Complete))],
+            2 => [.. found.Where(entry => entry.Outcome is nameof(QueryOutcome.Failed) or nameof(QueryOutcome.Unknown))],
+            3 => [.. found.Where(entry => entry.Outcome == nameof(QueryOutcome.Canceled))],
+            _ => found,
+        };
+        _ran.Show(found, entry => entry.Id);
+        _count.Text = T.QueryCount(found.Count);
+        if (_ran.Selected == null && found.Count > 0) _ran.Selected = found[0];
+        if (_ran.IsVisible) ShowEntry(_ran.Selected);
+    }
+
+    private async Task ClearAsync()
+    {
+        await _window.Model.ClearHistoryAsync();
+        Find();
+    }
+
+    private static Border StateOf(string outcome) => outcome switch
+    {
+        nameof(QueryOutcome.Complete) => Ui.Badge(T.StateDone, "ok"),
+        nameof(QueryOutcome.Canceled) => Ui.Badge(T.StateCanceled),
+        nameof(QueryOutcome.Unknown) => Ui.Badge(T.StateUnknown, "warn"),
+        _ => Ui.Badge(T.StateFailed, "bad"),
+    };
+
+    private void ShowEntry(HistoryEntry? entry)
+    {
+        _aside.IsVisible = entry != null;
+        if (entry == null) return;
+        var model = _window.Model;
+        var known = model.Connections.FirstOrDefault(connection => connection.Profile.Id == entry.ConnectionId);
+        var title = Ui.Spread(Ui.Line($"{T.Moment(entry.Started)} · {T.RowCount(entry.Rows)}", "section"), StateOf(entry.Outcome));
+        var details = new List<(string, string)> { (T.Connection, known?.Name ?? entry.Connection) };
+        if (entry.Schema.Length > 0) details.Add((T.Schema, entry.Schema));
+        if (entry.User.Length > 0) details.Add((T.User, entry.User));
+        if (entry.FirstRow is { } first) details.Add((T.FirstRowTime, T.Duration(first)));
+        details.Add((T.Total, T.Duration(entry.Elapsed)));
+        ShowAside(title, entry.Text, details,
+            Ui.Button(T.Open, () => model.OpenHistory(entry), IconKind.CodeXml, "primary"),
+            Ui.Button(T.Save, () => _ = model.SaveTextAsync(entry.Text, entry.ConnectionId), IconKind.Bookmark),
+            Ui.Button(T.Copy, () => Copy(entry.Text), IconKind.Copy, "sq"));
+    }
+
+    private void ShowSaved(SavedQuery? query)
+    {
+        _aside.IsVisible = query != null;
+        if (query == null) return;
+        var model = _window.Model;
+        ShowAside(Ui.Line(query.Name, "section"), query.Text, [(T.Connection, model.Connections.FirstOrDefault(c => c.Profile.Id == query.ConnectionId)?.Name ?? "—")],
+            Ui.Button(T.Open, () => model.OpenSaved(query), IconKind.CodeXml, "primary"),
+            Ui.Button(T.Copy, () => Copy(query.Text), IconKind.Copy, "sq"),
+            Ui.Button(T.Delete, () => _ = model.DeleteSavedAsync(query), IconKind.Trash2, "sq"));
+    }
+
+    private void ShowAside(Control title, string sql, List<(string, string)> details, params ReadOnlySpan<Control> actions)
+    {
+        const int Most = 20_000;
+        var code = new SelectableTextBlock { Text = sql.Length > Most ? sql[..Most] + "\n…" : sql, TextWrapping = TextWrapping.Wrap }.With("mono");
+        var sections = Ui.Column(0,
+            new Border { Child = Ui.Column(12, title, new Border { Child = Ui.Scroll(code), MaxHeight = 360 }.With("code"), Ui.Row(8, actions)) }.With("sec"),
+            Ui.Section(Ui.Details([.. details])));
+        _aside.Child = Ui.Scroll(sections);
+    }
+
+    private async void Copy(string text)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        try { await clipboard.SetTextAsync(text); }
+        catch (Exception) { /* Another program has the clipboard open. */ }
+    }
+
+    private static string OneLine(string text)
+    {
+        var line = string.Join(' ', (text.Length > 400 ? text[..400] : text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return line;
+    }
+}

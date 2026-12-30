@@ -21,6 +21,8 @@ public sealed record Profile
     public Encryption Encryption { get; init; } = Encryption.Required;
     public DatabaseEnvironment Environment { get; init; }
     public ProfileOptions Options { get; init; } = new();
+    /// <summary>When it was connected for the last time.</summary>
+    public DateTimeOffset? LastUsed { get; init; }
 }
 
 /// <summary>
@@ -44,7 +46,13 @@ internal sealed partial class ProfileJson : JsonSerializerContext;
 
 public sealed record Draft(string Id, string ConnectionId, string Schema, string Title, string Text, int Caret);
 
-public sealed record HistoryEntry(string ConnectionId, string Connection, string Schema, string Text, DateTimeOffset Started, TimeSpan Elapsed, long Rows, string Outcome);
+public sealed record HistoryEntry(string ConnectionId, string Connection, string Schema, string Text, DateTimeOffset Started, TimeSpan Elapsed, long Rows, string Outcome)
+{
+    public string User { get; init; } = "";
+    /// <summary>How long the first row took, if there was one.</summary>
+    public TimeSpan? FirstRow { get; init; }
+    public long Id { get; init; }
+}
 
 public sealed record SavedQuery(string Id, string Name, string ConnectionId, string Text);
 
@@ -75,6 +83,12 @@ public sealed class LocalData : IDisposable
         """
         ALTER TABLE connections ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
         CREATE TABLE ssh_hosts (host TEXT NOT NULL, port INTEGER NOT NULL, type TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (host, port, type)) STRICT;
+        """,
+        """
+        CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL) STRICT;
+        ALTER TABLE connections ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE history ADD COLUMN user TEXT NOT NULL DEFAULT '';
+        ALTER TABLE history ADD COLUMN first_row INTEGER NOT NULL DEFAULT -1;
         """,
     ];
 
@@ -143,7 +157,7 @@ public sealed class LocalData : IDisposable
         transaction.Commit();
     }
 
-    public IReadOnlyList<Profile> Profiles() => Read("SELECT id, name, provider, host, port, user, database, encryption, environment, options FROM connections ORDER BY name COLLATE NOCASE", [],
+    public IReadOnlyList<Profile> Profiles() => Read("SELECT id, name, provider, host, port, user, database, encryption, environment, options, last_used FROM connections ORDER BY name COLLATE NOCASE", [],
         r => new Profile
         {
             Id = r.GetString(0),
@@ -157,11 +171,41 @@ public sealed class LocalData : IDisposable
             Encryption = Enum.TryParse<Encryption>(r.GetString(7), out var encryption) ? encryption : Encryption.Verified,
             Environment = Enum.TryParse<DatabaseEnvironment>(r.GetString(8), out var environment) ? environment : DatabaseEnvironment.Production,
             Options = JsonSerializer.Deserialize(r.GetString(9), ProfileJson.Default.ProfileOptions) ?? new(),
+            LastUsed = r.GetInt64(10) is > 0 and var used ? DateTimeOffset.FromUnixTimeMilliseconds(used) : null,
         });
 
-    public void Save(Profile profile) => Write("INSERT OR REPLACE INTO connections (id, name, provider, host, port, user, database, encryption, environment, options) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8, @9)",
+    public void Save(Profile profile) => Write("""
+        INSERT INTO connections (id, name, provider, host, port, user, database, encryption, environment, options) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8, @9)
+        ON CONFLICT (id) DO UPDATE SET name = @1, provider = @2, host = @3, port = @4, user = @5, database = @6, encryption = @7, environment = @8, options = @9
+        """,
         profile.Id, profile.Name, profile.Provider, profile.Host, profile.Port, profile.User, profile.Database, profile.Encryption.ToString(), profile.Environment.ToString(),
         JsonSerializer.Serialize(profile.Options, ProfileJson.Default.ProfileOptions));
+
+    public void Used(string id, DateTimeOffset when) => Write("UPDATE connections SET last_used = @1 WHERE id = @0", id, when.ToUnixTimeMilliseconds());
+
+    public void Save(Settings settings) => Write("INSERT OR REPLACE INTO settings (id, value) VALUES (1, @0)", settings.ToJson());
+
+    public Settings Settings() => Storage.Settings.Read(Read("SELECT value FROM settings", [], r => r.GetString(0)).FirstOrDefault());
+
+    /// <summary>The ones that are saved, before anything else starts. If they cannot be read, the usual ones.</summary>
+    public static Settings ReadSettings(string folder)
+    {
+        var path = Path.Combine(folder, "kinsql.db");
+        if (!File.Exists(path)) return new();
+        try
+        {
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, Mode = SqliteOpenMode.ReadOnly }.ConnectionString);
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT value FROM settings";
+            return Storage.Settings.Read(command.ExecuteScalar() as string);
+        }
+        catch (SqliteException)
+        {
+            // They are not there until this version opens the data.
+            return new();
+        }
+    }
 
     public void DeleteProfile(string id) => Write("DELETE FROM connections WHERE id = @0", id);
 
@@ -203,17 +247,32 @@ public sealed class LocalData : IDisposable
         var text = entry.Text.Length > MaxHistoryText ? entry.Text[..MaxHistoryText] : entry.Text;
         lock (_lock)
         {
-            Command("INSERT INTO history (connection_id, connection, schema, text, started, milliseconds, rows, outcome) VALUES (@0, @1, @2, @3, @4, @5, @6, @7)",
-                entry.ConnectionId, entry.Connection, entry.Schema, text, entry.Started.ToUnixTimeMilliseconds(), (long)entry.Elapsed.TotalMilliseconds, entry.Rows, entry.Outcome).ExecuteNonQuery();
+            Command("INSERT INTO history (connection_id, connection, schema, text, started, milliseconds, rows, outcome, user, first_row) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8, @9)",
+                entry.ConnectionId, entry.Connection, entry.Schema, text, entry.Started.ToUnixTimeMilliseconds(), (long)entry.Elapsed.TotalMilliseconds, entry.Rows, entry.Outcome,
+                entry.User, (long?)entry.FirstRow?.TotalMilliseconds ?? -1).ExecuteNonQuery();
             Command("DELETE FROM history WHERE id <= (SELECT max(id) FROM history) - @0", MaxHistory).ExecuteNonQuery();
         }
     }
 
     /// <summary>The latest first.</summary>
-    public IReadOnlyList<HistoryEntry> History(string search = "", int limit = 200) => Read(
-        "SELECT connection_id, connection, schema, text, started, milliseconds, rows, outcome FROM history WHERE instr(lower(text), lower(@0)) > 0 OR @0 = '' ORDER BY id DESC LIMIT @1", [search, limit],
+    public IReadOnlyList<HistoryEntry> History(string search = "", int limit = 200, string connectionId = "") => Read(
+        """
+        SELECT connection_id, connection, schema, text, started, milliseconds, rows, outcome, user, first_row, id FROM history
+        WHERE (instr(lower(text), lower(@0)) > 0 OR @0 = '') AND (connection_id = @2 OR @2 = '') ORDER BY id DESC LIMIT @1
+        """, [search, limit, connectionId],
         r => new HistoryEntry(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(4)),
-            TimeSpan.FromMilliseconds(r.GetInt64(5)), r.GetInt64(6), r.GetString(7)));
+            TimeSpan.FromMilliseconds(r.GetInt64(5)), r.GetInt64(6), r.GetString(7))
+        {
+            User = r.GetString(8),
+            FirstRow = r.GetInt64(9) is >= 0 and var first ? TimeSpan.FromMilliseconds(first) : null,
+            Id = r.GetInt64(10),
+        });
+
+    /// <summary>Forgets what is older. With zero days, everything.</summary>
+    public void ForgetHistory(int days) => Write("DELETE FROM history WHERE started < @0", DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeMilliseconds());
+
+    /// <summary>Everything but the preferences and the open tabs.</summary>
+    public void Clear() => Write("DELETE FROM history; DELETE FROM saved_queries; DELETE FROM ssh_hosts; DELETE FROM connections");
 
     public void ClearHistory() => Write("DELETE FROM history");
 

@@ -1,6 +1,7 @@
 using KinSQL.Core.Connections;
 using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
+using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Storage;
 using KinSQL.Desktop.Transfer;
 
@@ -14,7 +15,12 @@ public interface IDialogs
 
     /// <summary>Shows what is going to run and asks for it.</summary>
     /// <param name="isDanger">It is production, or it changes a whole table.</param>
-    Task<bool> ConfirmSqlAsync(string question, string sql, string action, bool isDanger);
+    Task<bool> ConfirmSqlAsync(string question, string sql, string action, bool isDanger, string title = "");
+
+    /// <summary>Asks before an UPDATE or a DELETE that has no condition.</summary>
+    /// <param name="canUndo">It can run in a transaction, that the user saves or undoes later.</param>
+    /// <param name="estimate">How many rows it has, more or less.</param>
+    Task<WriteAnswer> ConfirmWholeTableAsync(string word, string table, string sql, Connection connection, bool canUndo, Func<Task<long?>> estimate);
 
     /// <summary>
     /// Asks for passwords and tries them. It stays open while they do not work.
