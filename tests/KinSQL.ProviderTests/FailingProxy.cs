@@ -8,6 +8,7 @@ public sealed class FailingProxy : IDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly List<Socket> _sockets = [];
+    private readonly List<Socket> _old = [];
     private readonly TestServer _server;
     private volatile bool _silent;
     private volatile int _generation;
@@ -29,7 +30,25 @@ public sealed class FailingProxy : IDisposable
     public void GoSilent() => _silent = true;
 
     /// <summary>Nothing passes through the connections that are open, and later ones work.</summary>
-    public void Forget() => _forgotten = ++_generation;
+    public void Forget()
+    {
+        _forgotten = ++_generation;
+        lock (_sockets)
+        {
+            _old.AddRange(_sockets);
+            _sockets.Clear();
+        }
+    }
+
+    /// <summary>Closes the connections of <see cref="Forget"/>.</summary>
+    public void CutForgotten()
+    {
+        lock (_sockets)
+        {
+            foreach (var socket in _old) socket.Close(0);
+            _old.Clear();
+        }
+    }
 
     /// <summary>Closes all the connections at one of the next things that are sent to the server. Later ones work.</summary>
     /// <param name="request">Which one, from 1.</param>
@@ -111,5 +130,6 @@ public sealed class FailingProxy : IDisposable
         _silent = false;
         _listener.Dispose();
         Cut();
+        CutForgotten();
     }
 }

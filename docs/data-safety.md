@@ -18,7 +18,8 @@ People use this with databases of production. These rules come before any featur
 - **The mode.** A connection is read-only until the user allows changes, and the window always shows it. Only a connection of
   development remembers it. The connection of the explorer never writes.
 - **What runs.** Also with changes allowed, what looks like a read runs in a read-only transaction. If the server refuses it, the
-  user is asked before running it as a change. The permission to write is given to one statement and taken away when it ends.
+  user is asked before running it as a change. MySQL cannot do this inside an open transaction: there, a function that writes and
+  is called from a `SELECT` is not asked about. The permission to write is given to one statement and taken away when it ends.
 - **Questions.** In production, each change is shown and confirmed. In the other ones, only what deletes an object or changes
   all the rows of a table.
 - **Transactions.** `BEGIN`, `COMMIT` and `ROLLBACK` are followed, written or with the buttons. Other ways to control them are
@@ -29,10 +30,16 @@ People use this with databases of production. These rules come before any featur
   |---|---|
   | Before the statement is sent | It did not run |
   | While a statement that is saved by itself runs | Unknown |
-  | With an open transaction | Lost: nothing was saved. Nothing else runs until the user knows it |
+  | With an open transaction | Lost: the server undoes it. Nothing else runs until the user knows it |
   | After asking to commit | Unknown |
 
   A new connection is never used as if it were the old one: if there were settings or temporary tables, it is said.
+- **Procedures.** What they do is not known before. If one leaves a transaction open, the user sees it and decides. If it fails,
+  its transaction is undone, and it is said that a part may be saved.
+- **Which table.** The same session that read the rows says in which schema it finds the table, so a temporary table, or another
+  search path, never sends an edit to another one.
+- **Values.** The server can round a number or cut a date without an error. After writing, the row is read again, and what is
+  different is said. This is not possible for a new row whose key is given by the server.
 - **Editing rows.** All the edits are saved, or none. Before each one, the row is locked and all the cells that the user saw are
   compared, byte by byte. The SQL that is shown is exactly the one that runs. If the end is not known, the edits are not
   kept to be sent again: the rows are read, and they show what happened.

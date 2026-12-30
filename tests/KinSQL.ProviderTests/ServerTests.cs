@@ -150,6 +150,30 @@ public abstract class ServerTests : ProviderTests
     }, 2);
 
     [Fact]
+    public async Task WhatWasGivenUpDoesNotTouchTheNextTransaction()
+    {
+        using var proxy = new FailingProxy(Server);
+        await using var session = await OpenThrough(proxy, write: true);
+        await session.BeginAsync(Timeout);
+        proxy.Forget();
+        var run = session.Start("INSERT INTO t VALUES (70, 1)", write: true);
+        await Task.Delay(500, Timeout);
+        run.Cancel();
+        await Ends(run, QueryOutcome.Unknown);
+        Assert.Equal(TransactionState.Lost, session.Transaction);
+        await session.RollbackAsync(Timeout);
+
+        await session.BeginAsync(Timeout);
+        await Write(session, "INSERT INTO t VALUES (71, 1)");
+        // Now the driver finds out that the old one is lost.
+        proxy.CutForgotten();
+        await Task.Delay(1000, Timeout);
+        Assert.Equal(TransactionState.Open, session.Transaction);
+        await session.CommitAsync(Timeout);
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM t WHERE id IN (70, 71)"));
+    }
+
+    [Fact]
     public async Task DoesNotGoOnInAnotherConnection()
     {
         await using var session = await Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
