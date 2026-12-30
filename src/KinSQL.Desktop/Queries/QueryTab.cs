@@ -209,7 +209,7 @@ public sealed partial class QueryTab : DocumentTab
         var writes = statements.Where(statement => statement.Info.Kind == StatementKind.Write).ToList();
         var isBroad = writes.Any(statement => statement.Info.IsBroad);
         var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;
-        if (writes.Count == 0 || !(isProduction || (isBroad && _host.Warns))) return WriteAnswer.Yes;
+        if (writes.Count == 0 || !(connection.ConfirmsWrites || (isBroad && _host.Warns))) return WriteAnswer.Yes;
         if (writes is [{ Info.IsBroad: true } only] && WholeTable(only.Sql) is { } whole)
         {
             // If the server saves it at once, a transaction would only give a false calm.
@@ -217,7 +217,7 @@ public sealed partial class QueryTab : DocumentTab
             var target = whole.Table;
             return await _host.Dialogs.ConfirmWholeTableAsync(whole.Word, target.Name, only.Sql, connection, canUndo, () => EstimateAsync(connection, target));
         }
-        var shown = isProduction ? writes : [.. writes.Where(statement => statement.Info.IsBroad)];
+        var shown = connection.ConfirmsWrites ? writes : [.. writes.Where(statement => statement.Info.IsBroad)];
         return await _host.Dialogs.ConfirmSqlAsync(T.ConfirmWrites(writes.Count, connection.Name, isProduction, isBroad), Join(shown.Select(statement => statement.Sql)), T.Run, isDanger: true) ? WriteAnswer.Yes : WriteAnswer.No;
     }
 

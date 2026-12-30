@@ -38,6 +38,8 @@ public sealed record ProfileOptions
     public string KeyFile { get; set; } = "";
     /// <summary>Only for development. The other ones are always read-only when KinSQL starts.</summary>
     public bool CanWrite { get; set; }
+    /// <summary>Asks before each change also if it is not production, where it always asks.</summary>
+    public bool ConfirmsWrites { get; set; }
 }
 
 [JsonSourceGenerationOptions(UseStringEnumConverter = true)]

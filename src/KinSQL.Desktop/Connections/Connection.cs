@@ -21,7 +21,7 @@ public sealed partial class Connection(Profile profile) : ViewModel
     private string _password = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Name), nameof(Provider), nameof(DatabaseName), nameof(Address))]
+    [NotifyPropertyChangedFor(nameof(Name), nameof(Provider), nameof(DatabaseName), nameof(Address), nameof(ConfirmsWrites))]
     public partial Profile Profile { get; set; } = profile;
 
     [ObservableProperty]
@@ -37,6 +37,9 @@ public sealed partial class Connection(Profile profile) : ViewModel
 
     public bool IsConnected => State == ConnectionState.Connected;
     public string Name => Profile.Name;
+
+    /// <summary>In production each change is always confirmed.</summary>
+    public bool ConfirmsWrites => Profile.Environment == DatabaseEnvironment.Production || Profile.Options.ConfirmsWrites;
 
     /// <summary>The server stopped answering. It is still open for the user, who has not closed it.</summary>
     [ObservableProperty] public partial bool IsLost { get; set; }
@@ -70,6 +73,15 @@ public sealed partial class Connection(Profile profile) : ViewModel
         }
         if (!Provider.IsFile) needed.Add(new(Password, T.PasswordOf($"{Profile.User}@{Profile.Host}:{Profile.Port}")));
         return needed;
+    }
+
+    /// <summary>Whether a secret that was saved for a connection can be sent with another profile. If not, it would go to another server.</summary>
+    public static bool IsSameLogin(Profile before, Profile after, string secret)
+    {
+        var (old, hops) = (before.Options.Hops, after.Options.Hops);
+        if (secret == Password)
+            return (before.Provider, before.Host, before.Port, before.User) == (after.Provider, after.Host, after.Port, after.User) && old.SequenceEqual(hops);
+        return int.TryParse(secret.AsSpan(3), out var i) && i < old.Count && i < hops.Count && old[i] == hops[i];
     }
 
     public async Task ConnectAsync(IReadOnlyDictionary<string, string> secrets, HostKeys hosts, CancellationToken cancel = default)

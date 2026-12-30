@@ -14,6 +14,7 @@ internal static class Pages
 {
     public static Control Create(DocumentTab tab, MainWindow window) => tab switch
     {
+        PageTab { Kind: PageKind.Connections } page => new Connections.ConnectionsPage(page, window),
         PageTab { Kind: PageKind.History } page => new Queries.HistoryPage(page, window),
         PageTab { Kind: PageKind.Preferences } page => new PreferencesPage(page, window),
         _ => throw new NotSupportedException(tab.GetType().Name),

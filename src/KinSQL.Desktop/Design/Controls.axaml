@@ -227,6 +227,10 @@
   <Style Selector="ComboBoxItem"><Setter Property="FontSize" Value="12" /><Setter Property="MinHeight" Value="30" /></Style>
   <Style Selector="MenuItem"><Setter Property="FontSize" Value="12" /></Style>
 
+  <!-- A title that opens something. -->
+  <Style Selector="Button.heading"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" /><Setter Property="Height" Value="29" /></Style>
+  <Style Selector="Button.heading:pointerover TextBlock"><Setter Property="Foreground" Value="{DynamicResource AccentInk}" /></Style>
+
   <!-- Labels and notices -->
   <Style Selector="Border.badge"><Setter Property="Height" Value="20" /><Setter Property="Padding" Value="7,0" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Background" Value="{DynamicResource NeutralSoft}" /><Setter Property="TextElement.Foreground" Value="{DynamicResource Ink2}" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="HorizontalAlignment" Value="Left" /></Style>
   <Style Selector="Border.badge TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="VerticalAlignment" Value="Center" /></Style>

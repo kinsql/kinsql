@@ -26,17 +26,12 @@ public abstract class Texts
     public abstract string User { get; }
     public abstract string Password { get; }
     public abstract string Database { get; }
-    public abstract string EncryptionVerified { get; }
-    public abstract string EncryptionRequired { get; }
-    public abstract string EncryptionPreferred { get; }
     public abstract string Connect { get; }
-    public abstract string EncryptionLabel { get; }
     public abstract string HostNeeded { get; }
     public abstract string Disconnect { get; }
     public abstract string Run { get; }
     public abstract string Cancel { get; }
 
-    public abstract string NotConnected { get; }
     public abstract string Connecting { get; }
     public abstract string Connected { get; }
     public abstract string InvalidPort { get; }
@@ -63,7 +58,6 @@ public abstract class Texts
     public abstract string EditConnection { get; }
     public abstract string ConnectionName { get; }
     public abstract string Environment { get; }
-    public abstract string Development { get; }
     public abstract string Staging { get; }
     public abstract string Production { get; }
     public abstract string DatabaseFile { get; }
@@ -114,15 +108,9 @@ public abstract class Texts
     public abstract string ForgetHosts { get; }
     public abstract string ForgetHostsQuestion { get; }
     public abstract string SshTunnel { get; }
-    public abstract string UseSsh { get; }
-    public abstract string UseJump { get; }
     public abstract string SshLoginLabel { get; }
-    public abstract string SshKey { get; }
     public abstract string SshAgent { get; }
     public abstract string Certificates { get; }
-    public abstract string AuthorityFile { get; }
-    public abstract string CertificateFile { get; }
-    public abstract string CertificateKeyFile { get; }
     public abstract string SshIncomplete { get; }
     public abstract string CertificateIncomplete { get; }
     public abstract string FileMissing(string file);
@@ -271,7 +259,6 @@ public abstract class Texts
     public abstract string AddressNotValid { get; }
     public abstract string AddressExample { get; }
     public abstract string Continue { get; }
-    public abstract string ImportConnections { get; }
     public abstract string SearchOrRun { get; }
     public abstract string OpenSqlFile { get; }
     public abstract string AllShortcuts { get; }
@@ -469,6 +456,91 @@ public abstract class Texts
     public abstract string ReviewCount(int count);
     public abstract string QueryDone(TimeSpan elapsed);
 
+    public abstract string Development { get; }
+    public abstract string Yesterday { get; }
+    public abstract string Now { get; }
+    public abstract string All { get; }
+    public abstract string General { get; }
+    public abstract string File { get; }
+    public abstract string No { get; }
+    public abstract string Optional { get; }
+    public abstract string Duplicate { get; }
+    public abstract string EditShort { get; }
+    public abstract string CopyOf(string name);
+    public abstract string NothingFound { get; }
+    public abstract string SeeConnections { get; }
+    public abstract string SavedHere { get; }
+    public abstract string SavedConnections(int count);
+    public abstract string SearchConnections { get; }
+    public abstract string LastUsed { get; }
+    public abstract string NotConnected { get; }
+    public abstract string InStore { get; }
+    public abstract string AskedEachTime { get; }
+    public abstract string Protection { get; }
+    public abstract string ProtectionText { get; }
+    public abstract string ProductionConfirms { get; }
+    public abstract string ConfirmsWrites { get; }
+    public abstract string DeleteConnectionLabel { get; }
+    public abstract string NewConnectionText { get; }
+    public abstract string TestConnection { get; }
+    public abstract string OnlySave { get; }
+    public abstract string SaveAndConnect { get; }
+    public abstract string ItConnects { get; }
+    public abstract string DatabaseFileHelp { get; }
+    public abstract string ShowPassword { get; }
+    public abstract string SavedSecret { get; }
+    public abstract string OnlyIfItHasOne { get; }
+    public abstract string EncryptionLabel { get; }
+    public abstract string EncryptionVerified { get; }
+    public abstract string EncryptionAuthority { get; }
+    public abstract string EncryptionRequired { get; }
+    public abstract string EncryptionPreferred { get; }
+    public abstract string EncryptionVerifiedHelp { get; }
+    public abstract string EncryptionAuthorityHelp { get; }
+    public abstract string EncryptionRequiredHelp { get; }
+    public abstract string EncryptionPreferredHelp { get; }
+    public abstract string EncryptionModes { get; }
+    public abstract string EncryptionModesText { get; }
+    public abstract string AuthorityFile { get; }
+    public abstract string AuthorityOfSystem { get; }
+    public abstract string CertificateFile { get; }
+    public abstract string CertificateKeyFile { get; }
+    public abstract string UseSsh { get; }
+    public abstract string UseSshText { get; }
+    public abstract string UseJump { get; }
+    public abstract string SshHost { get; }
+    public abstract string SshUser { get; }
+    public abstract string SshKey { get; }
+    public abstract string SshKeyFile { get; }
+    public abstract string Passphrase { get; }
+    public abstract string FirstTimeOf(string server);
+    public abstract string CompareFingerprint { get; }
+    public abstract string DidNotConnect { get; }
+    public abstract string LoginRefused(string user);
+    public abstract string LoginRefusedAdvice { get; }
+    public abstract string NoDatabase(string name);
+    public abstract string NoDatabaseAdvice { get; }
+    public abstract string DatabaseDenied(string user);
+    public abstract string DatabaseDeniedAdvice { get; }
+    public abstract string CertificateRefused { get; }
+    public abstract string CertificateRefusedAdvice { get; }
+    public abstract string NoEncryption { get; }
+    public abstract string NoEncryptionAdvice { get; }
+    public abstract string NoAnswer(string server);
+    public abstract string NoAnswerAdvice { get; }
+    public abstract string HostChangedTitle { get; }
+    public abstract string HostChangedAdvice { get; }
+    public abstract string TunnelRefused { get; }
+    public abstract string TunnelRefusedAdvice { get; }
+    public abstract string TunnelFailed { get; }
+    public abstract string ImportConnections { get; }
+    public abstract string ImportedText(int count, int skipped);
+    public abstract string SavedConnectionsFound(int count);
+    public abstract string ImportedNote { get; }
+    public abstract string NotAConnectionFile { get; }
+
+    public abstract string ImportConnectionsLong { get; }
+
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 
@@ -482,12 +554,32 @@ public abstract class Texts
     public string Moment(DateTimeOffset when)
     {
         var local = when.ToLocalTime();
-        return local.Date == DateTime.Today ? local.ToString("HH:mm") : $"{local.Day} {Months[local.Month - 1]} {(local.Year == DateTime.Today.Year ? local.ToString("HH:mm") : local.Year.ToString(System.Globalization.CultureInfo.InvariantCulture))}";
+        if (local.Date == DateTime.Today) return local.ToString("HH:mm");
+        if (local.Date == DateTime.Today.AddDays(-1)) return $"{Yesterday}, {local:HH:mm}";
+        return local.Year == DateTime.Today.Year ? $"{local.Day} {Months[local.Month - 1]}, {local:HH:mm}" : $"{local.Day} {Months[local.Month - 1]} {local.Year}";
     }
 
     /// <summary>How long something took: 24 ms, 1.2 s or 2 min 5 s.</summary>
     public string Duration(TimeSpan value) => value.TotalSeconds < 1 ? $"{Math.Max(0, Math.Round(value.TotalMilliseconds)):0} ms"
         : value.TotalMinutes < 1 ? Seconds(value) : value.TotalHours < 1 ? $"{(int)value.TotalMinutes} min {value.Seconds} s" : $"{(int)value.TotalHours} h {value.Minutes} min";
+
+    /// <summary>What each way to encrypt does.</summary>
+    public string EncryptionHelp(KinSQL.Core.Connections.Encryption encryption) => encryption switch
+    {
+        KinSQL.Core.Connections.Encryption.Verified => EncryptionVerifiedHelp,
+        KinSQL.Core.Connections.Encryption.Authority => EncryptionAuthorityHelp,
+        KinSQL.Core.Connections.Encryption.Required => EncryptionRequiredHelp,
+        _ => EncryptionPreferredHelp,
+    };
+
+    /// <summary>The name that PostgreSQL gives to each one, which is the best known.</summary>
+    public string ShortName(KinSQL.Core.Connections.Encryption encryption) => encryption switch
+    {
+        KinSQL.Core.Connections.Encryption.Verified => "verify-full",
+        KinSQL.Core.Connections.Encryption.Authority => "verify-ca",
+        KinSQL.Core.Connections.Encryption.Required => "require",
+        _ => "prefer",
+    };
 
     public string Count(long value) => Number(value);
     public string Bytes(long value) => Size(value);

@@ -97,12 +97,122 @@ public sealed partial class MainModel : ViewModel, ITabHost
     /// <param name="address">What is already known of it.</param>
     public async Task NewConnectionAsync(ConnectionAddress? address)
     {
-        if (await _dialogs.EditProfileAsync(address?.Profile) is not { } profile) return;
-        if (address is { Password.Length: > 0 }) _given[profile.Id] = address.Password;
+        if (await AskProfileAsync(address?.Profile, address?.Password ?? "", null) is not { } answer) return;
+        var connection = await AddAsync(answer.Profile);
+        await StartAsync(connection, answer, answer.Secrets);
+    }
+
+    private async Task<Connection> AddAsync(Profile profile)
+    {
         await WriteAsync(data => data.Save(profile));
         var connection = new Connection(profile);
         Connections.Insert(Connections.Count(c => string.Compare(c.Name, profile.Name, StringComparison.OrdinalIgnoreCase) < 0), connection);
-        if (Explorer.Rows.FirstOrDefault(row => row.Connection == connection) is { } row) await Explorer.ExpandAsync(row);
+        return connection;
+    }
+
+    public async Task AddConnectionsAsync(IReadOnlyList<Profile> profiles)
+    {
+        foreach (var profile in profiles) await AddAsync(profile);
+    }
+
+    /// <summary>Its passwords are not copied.</summary>
+    public Task<Connection> DuplicateConnectionAsync(Connection connection) =>
+        AddAsync(connection.Profile with { Id = Guid.NewGuid().ToString("N"), Name = T.CopyOf(connection.Name), LastUsed = null });
+
+    /// <param name="of">The connection that is changed, or null if it is new.</param>
+    private async Task<ProfileAnswer?> AskProfileAsync(Profile? profile, string password, Connection? of)
+    {
+        var saved = of == null ? [] : await Task.Run(() => SecretNames(of).Where(name => _secrets.Read(NameOf(of, name)) != null).ToList());
+        return await _dialogs.EditProfileAsync(new ProfileRequest
+        {
+            Profile = profile,
+            IsNew = of == null,
+            Password = password,
+            Saved = saved,
+            CanSave = _secrets.IsAvailable,
+            Check = (changed, secrets, cancel) => CheckAsync(changed, secrets, of, cancel),
+            Trust = TrustAsync,
+        });
+    }
+
+    /// <summary>Opens a connection only to see if it works.</summary>
+    private async Task<ConnectionCheck> CheckAsync(Profile profile, IReadOnlyDictionary<string, string> written, Connection? of, CancellationToken cancel)
+    {
+        var probe = new Connection(profile);
+        try
+        {
+            await probe.ConnectAsync(await Task.Run(() => Complete(written, of, profile), cancel), _hosts, cancel);
+            return new() { Version = probe.ServerVersion, IsEncrypted = probe.IsEncrypted };
+        }
+        catch (UnknownHostException unknown)
+        {
+            return new() { Unknown = unknown.Key };
+        }
+        catch (Exception error)
+        {
+            return new() { Problem = ConnectionProblem.Of(error, profile) };
+        }
+        finally
+        {
+            await probe.DisconnectAsync();
+        }
+    }
+
+    /// <summary>Adds the saved secrets to the ones that were written, but only if they still go to the same server.</summary>
+    private Dictionary<string, string> Complete(IReadOnlyDictionary<string, string> written, Connection? of, Profile profile)
+    {
+        var secrets = new Dictionary<string, string>(written);
+        if (of == null) return secrets;
+        foreach (var name in SecretNames(of))
+        {
+            if (!secrets.ContainsKey(name) && Connection.IsSameLogin(of.Profile, profile, name) && _secrets.Read(NameOf(of, name)) is { } value) secrets[name] = value;
+        }
+        return secrets;
+    }
+
+    private async Task StartAsync(Connection connection, ProfileAnswer answer, IReadOnlyDictionary<string, string> secrets)
+    {
+        if (answer.Connect)
+        {
+            _given[connection.Profile.Id] = (secrets, answer.Save);
+            if (Explorer.Rows.FirstOrDefault(row => row.IsConnection && row.Connection == connection) is { } row)
+            {
+                Explorer.Selected = row;
+                await Explorer.ExpandAsync(row);
+            }
+        }
+        else await KeepAsync(connection, secrets, answer.Save);
+    }
+
+    private Task KeepAsync(Connection connection, IReadOnlyDictionary<string, string> secrets, bool save) => Task.Run(() =>
+    {
+        foreach (var (name, value) in secrets)
+        {
+            if (save && value.Length > 0) _secrets.Save(NameOf(connection, name), value);
+            else _secrets.Delete(NameOf(connection, name));
+        }
+    });
+
+    private async Task TrustAsync(HostKey key)
+    {
+        _trusted.Add(key);
+        await WriteAsync(data => data.Trust(key));
+    }
+
+    /// <summary>Whether its password is saved in this computer.</summary>
+    public Task<bool> HasPasswordAsync(Connection connection) => Task.Run(() => _secrets.Read(NameOf(connection, "password")) != null);
+
+    /// <summary>Asks before each change, or only when it is of a whole table.</summary>
+    public Task ConfirmWritesAsync(Connection connection, bool confirms) =>
+        ChangeOptionsAsync(connection, connection.Profile.Options with { ConfirmsWrites = confirms });
+
+    // The mode in which it is now stays, also if it is not saved.
+    private async Task ChangeOptionsAsync(Connection connection, ProfileOptions options)
+    {
+        var canWrite = connection.CanWrite;
+        connection.Profile = connection.Profile with { Options = options };
+        connection.CanWrite = canWrite;
+        await WriteAsync(data => data.Save(connection.Profile));
     }
 
     /// <summary>What would be lost by closing everything, or null.</summary>
@@ -139,13 +249,20 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public async Task EditConnectionAsync(Connection connection)
     {
         if (!await CanLoseWorkAsync(TabsOf(connection), T.GoOn)) return;
-        if (await _dialogs.EditProfileAsync(connection.Profile) is not { } profile || profile == connection.Profile) return;
+        if (await AskProfileAsync(connection.Profile, "", connection) is not { } answer) return;
+        var profile = answer.Profile;
         await DisconnectAsync(connection);
-        // They could be of another server.
-        await Task.Run(() => DeleteSecrets(connection));
+        var secrets = await Task.Run(() =>
+        {
+            var complete = Complete(answer.Secrets, connection, profile);
+            // The other ones could be of another server.
+            DeleteSecrets(connection);
+            return complete;
+        });
         connection.Profile = profile;
         await WriteAsync(data => data.Save(profile));
         foreach (var tab in Queries.Where(tab => tab.Connection == connection)) tab.Document.Dialect = connection.Provider.Dialect;
+        await StartAsync(connection, answer, secrets);
     }
 
     public async Task DeleteConnectionAsync(Connection connection)
@@ -167,7 +284,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
     }
 
     // Only until they are used.
-    private readonly Dictionary<string, string> _given = [];
+    private readonly Dictionary<string, (IReadOnlyDictionary<string, string> Secrets, bool Save)> _given = [];
 
     public async Task<bool> ConnectAsync(Connection connection)
     {
@@ -182,10 +299,15 @@ public sealed partial class MainModel : ViewModel, ITabHost
         }
         var known = await Task.Run(() => needed.Select(secret => (secret.Name, Value: _secrets.Read(NameOf(connection, secret.Name))))
             .Where(secret => secret.Value != null).ToDictionary(secret => secret.Name, secret => secret.Value!));
-        // It came with the address of the connection, and the user says whether to save it.
-        if (_given.Remove(connection.Profile.Id, out var given)) known["password"] = given;
         var problem = "";
-        if (given == null && known.Count == needed.Count)
+        // They were written with the connection.
+        if (_given.Remove(connection.Profile.Id, out var given))
+        {
+            problem = await TryAsync(given.Secrets, given.Save, CancellationToken.None);
+            if (problem == null) return true;
+            foreach (var (name, value) in given.Secrets) known[name] = value;
+        }
+        else if (known.Count == needed.Count)
         {
             problem = await TryAsync(known, true, CancellationToken.None);
             if (problem == null) return true;
@@ -204,8 +326,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
                 catch (UnknownHostException unknown)
                 {
                     if (!await _dialogs.ConfirmAsync(T.TrustQuestion(unknown.Key), T.Trust)) return Errors.Describe(unknown);
-                    _trusted.Add(unknown.Key);
-                    await WriteAsync(data => data.Trust(unknown.Key));
+                    await TrustAsync(unknown.Key);
                 }
                 catch (Exception error)
                 {
@@ -213,14 +334,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
                 }
             }
             Used(connection);
-            await Task.Run(() =>
-            {
-                foreach (var (name, value) in secrets)
-                {
-                    if (save && value.Length > 0) _secrets.Save(NameOf(connection, name), value);
-                    else _secrets.Delete(NameOf(connection, name));
-                }
-            });
+            await KeepAsync(connection, secrets, save);
             return null;
         }
     }
@@ -298,9 +412,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
 
     private static string NameOf(Connection connection, string secret) => $"{connection.Profile.Id}/{secret}";
 
+    private static string[] SecretNames(Connection connection) => ["password", .. connection.Profile.Options.Hops.Select((_, i) => $"ssh{i}")];
+
     private void DeleteSecrets(Connection connection)
     {
-        foreach (var name in (string[])["password", .. connection.Profile.Options.Hops.Select((_, i) => $"ssh{i}")]) _secrets.Delete(NameOf(connection, name));
+        foreach (var name in SecretNames(connection)) _secrets.Delete(NameOf(connection, name));
     }
 
     /// <summary>After it, the user is asked again whether the SSH servers can be trusted.</summary>

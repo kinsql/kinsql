@@ -76,6 +76,8 @@ public sealed partial class ExplorerView : UserControl
         Model.OpenPage(tool.Kind);
     }
 
+    private void OnConnections(object? sender, RoutedEventArgs e) => Model.OpenPage(PageKind.Connections);
+
     private MainModel Model => (MainModel)DataContext!;
     private ExplorerRow? Selected => Model.Explorer.Selected;
 

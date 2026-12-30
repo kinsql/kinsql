@@ -289,6 +289,104 @@ public sealed class InterfaceTests : IDisposable
         });
     }
 
+    private Profile Shop => new() { Name = "Comercio de pruebas", Provider = "postgresql", Host = "127.0.0.1", Port = 5432, User = "kin_dev", Database = "comercio_pruebas", Encryption = Encryption.Verified };
+
+    [Fact]
+    public Task WritesAConnection() => InWindow(async window =>
+    {
+        var model = window.Model;
+        var adding = model.NewConnectionAsync(new(Shop, "s3cret-word"));
+        await Until(() => window.Asking != null);
+        var dialog = window.Asking!;
+        T Box<T>(string name) where T : Control => dialog.GetControl<T>().Single(control => control.Name == name);
+        Dispatcher.UIThread.RunJobs();
+        Shoot(window, "c-general");
+        var tabs = dialog.GetControl<ListBox>().First(list => list.Classes.Contains("sub"));
+        tabs.SelectedIndex = 1;
+        Shoot(window, "c-ssl");
+        tabs.SelectedIndex = 2;
+        Box<ToggleSwitch>("SshBox").IsChecked = true;
+        Shoot(window, "c-ssh");
+        // What is missing is said, in its part.
+        tabs.SelectedIndex = 0;
+        Click(Find(dialog, "TestButton"));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, tabs.SelectedIndex);
+        Box<ToggleSwitch>("SshBox").IsChecked = false;
+
+        // Nobody answers in a port that was just closed.
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        Box<TextBox>("PortBox").Text = port.ToString();
+        Click(Find(dialog, "AcceptButton"));
+        await Until(() => Box<TextBox>("HostBox").Classes.Contains("wrong"));
+        Shoot(window, "c-error");
+        Assert.NotNull(window.Asking);
+        Assert.Single(model.Connections);
+
+        // It can be saved for later, and the password is not kept if it is not asked for.
+        Click(Find(dialog, "OnlySaveButton"));
+        await adding;
+        var connection = model.Connections.Single(connection => connection.Name == "Comercio de pruebas");
+        Assert.Equal((port, false), (connection.Profile.Port, connection.IsConnected));
+        Assert.False(await model.HasPasswordAsync(connection));
+    });
+
+    [Fact]
+    public Task ConnectsToWhatWasWritten() => InWindow(async window =>
+    {
+        var model = window.Model;
+        var file = Path.Combine(_folder, "comercio.db");
+        var adding = model.NewConnectionAsync(new(new Profile { Name = "Otra", Provider = "sqlite", Database = file }, ""));
+        await Until(() => window.Asking != null);
+        Dispatcher.UIThread.RunJobs();
+        Click(Find(window.Asking!, "TestButton"));
+        await Until(() => window.Asking!.GetControl<Border>().Any(border => border.Classes.Contains("note") && border.Classes.Contains("ok")));
+        Shoot(window, "c-file");
+        Click(Find(window.Asking!, "AcceptButton"));
+        await adding;
+        Assert.True(model.Connections.Single(connection => connection.Name == "Otra").IsConnected);
+    });
+
+    [Fact]
+    public Task ManagesTheConnections() => InWindow(async window =>
+    {
+        var model = window.Model;
+        await model.AddConnectionsAsync([Shop with { Environment = DatabaseEnvironment.Production, LastUsed = DateTimeOffset.Now.AddDays(-1) }, Shop with { Id = "b", Name = "Réplica", Host = "replica.example", Environment = DatabaseEnvironment.Production }]);
+        await model.ConnectAsync(model.Connections[1]);
+        Click(Find(window, "ConnectionsButton"));
+        await Until(() => window.Page.GetControl<ListBoxItem>().Count >= 3);
+        var page = (KinSQL.Desktop.Connections.ConnectionsPage)window.Page.Content!;
+        var list = page.GetControl<ListBox>().Single(list => list.Classes.Contains("tall"));
+        list.SelectedIndex = 0;
+        Dispatcher.UIThread.RunJobs();
+        Shoot(window, "c-list");
+        // In production it cannot be turned off.
+        Assert.False(page.GetControl<ToggleSwitch>().Single(control => control.Name == "ConfirmSwitch").IsEnabled);
+
+        list.SelectedIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        var shop = model.Connections[1];
+        page.GetControl<ToggleSwitch>().Single(control => control.Name == "ConfirmSwitch").IsChecked = true;
+        await Until(() => shop.Profile.Options.ConfirmsWrites);
+        Assert.True(shop.IsConnected);
+        page.GetControl<ToggleSwitch>().Single(control => control.Name == "ReadOnlySwitch").IsChecked = false;
+        await Until(() => shop.CanWrite);
+        // Now it asks for any change, as in production.
+        var tab = model.Open(shop);
+        var running = tab.RunAsync(0, "update pedidos set total = 1 where id = 1048");
+        await Until(() => window.Asking != null);
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await running;
+        Assert.Empty(tab.Results);
+
+        var copy = await model.DuplicateConnectionAsync(shop);
+        Assert.NotEqual(shop.Profile.Id, copy.Profile.Id);
+        Assert.Equal(4, model.Connections.Count);
+    });
+
     [Fact]
     public Task DeletesTheLocalData() => InWindow(async window =>
     {

@@ -41,7 +41,7 @@ internal sealed class HistoryPage : UserControl, IPage
 
         _ran = new(T.History,
         [
-            new(T.Hour, "104", entry => Ui.Line(T.Moment(entry.Started), "mono ink2")),
+            new(T.Hour, "124", entry => Ui.Line(T.Moment(entry.Started), "mono ink2")),
             new(T.Query, "*", entry => Ui.Line(OneLine(entry.Text), "mono")),
             new(T.State, "120", entry => StateOf(entry.Outcome)),
             new(T.Lasted, "90", entry => Ui.Line(T.Duration(entry.Elapsed), "mono"), true),

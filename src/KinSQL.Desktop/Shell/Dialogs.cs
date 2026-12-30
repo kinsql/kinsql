@@ -22,7 +22,7 @@ internal sealed class Dialog : UserControl
     private readonly StackPanel _extra = Ui.Row(8);
     private readonly ContentControl _tabs = new() { Margin = new(22, 0) };
 
-    /// <param name="check">Runs when it is accepted. If it gives a text, it is shown and the dialog stays.</param>
+    /// <param name="check">Runs when it is accepted. If it gives a text, it is shown and the dialog stays. With an empty one it only stays.</param>
     public Dialog(string title, Control content, string accept, Func<Task<string?>>? check = null, double width = 520)
     {
         _check = check ?? (() => Task.FromResult<string?>(null));
@@ -134,6 +134,13 @@ internal sealed class Dialog : UserControl
         }
     }
 
+    /// <summary>Shows what is missing. With nothing, what was shown goes away.</summary>
+    public void Say(string problem)
+    {
+        _problemText.Text = problem;
+        _problem.IsVisible = problem.Length > 0;
+    }
+
     public void Close(bool answer) => _answer.TrySetResult(answer);
 
     /// <summary>Puts the keyboard in the first field, or in the button that goes back if it is something to be careful with.</summary>
@@ -159,16 +166,18 @@ internal sealed class Dialog : UserControl
         if (!_accept.IsEnabled) return;
         _accept.IsEnabled = false;
         _problem.IsVisible = false;
+        string? problem;
         try
         {
-            _problemText.Text = await _check();
+            problem = await _check();
         }
         finally
         {
             _accept.IsEnabled = true;
         }
-        _problem.IsVisible = _problemText.Text is { Length: > 0 };
-        if (!_problem.IsVisible) Close(true);
+        _problemText.Text = problem;
+        _problem.IsVisible = problem is { Length: > 0 };
+        if (problem == null) Close(true);
     }
 
     public static TextBlock Text(string text) => Ui.Text(text);

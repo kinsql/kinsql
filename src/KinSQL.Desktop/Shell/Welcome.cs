@@ -28,7 +28,7 @@ internal sealed class Welcome : UserControl
             Continue();
         };
         var buttons = isFirst
-            ? Ui.Row(8, Ui.Button(T.NewConnection, () => model.NewConnectionCommand.Execute(null), IconKind.Plus, "primary"))
+            ? Ui.Row(8, Ui.Button(T.NewConnection, () => model.NewConnectionCommand.Execute(null), IconKind.Plus, "primary"), Ui.Button(T.ImportConnectionsLong, () => _ = Connections.ConnectionsPage.ImportAsync(window), IconKind.FileText))
             : Ui.Row(8, Ui.Button(T.NewQuery, () => model.NewTabCommand.Execute(null), IconKind.CodeXml, "primary"), Ui.Button(T.NewConnection, () => model.NewConnectionCommand.Execute(null), IconKind.Plus));
         buttons.Margin = new(0, 24, 0, 34);
         var paste = new Grid { ColumnDefinitions = new("*,8,Auto"), Children = { address, Ui.Button(T.Continue, Continue).At(2) } };

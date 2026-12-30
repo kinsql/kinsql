@@ -17,7 +17,9 @@ internal sealed class Person : IDialogs
     public List<string> Problems { get; } = [];
     public List<string> Asked { get; } = [];
 
-    public Task<Profile?> EditProfileAsync(Profile? profile) => Task.FromResult<Profile?>(null);
+    /// <summary>What is written in the form of a connection.</summary>
+    public Func<ProfileRequest, Task<ProfileAnswer?>>? Edits { get; set; }
+    public Task<ProfileAnswer?> EditProfileAsync(ProfileRequest request) => Edits?.Invoke(request) ?? Task.FromResult<ProfileAnswer?>(null);
     public Task<string?> AskNameAsync(string title, string name) => Task.FromResult<string?>(name);
 
     /// <summary>The SQL that was shown to be confirmed.</summary>

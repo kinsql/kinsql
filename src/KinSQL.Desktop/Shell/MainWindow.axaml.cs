@@ -169,6 +169,7 @@ public sealed partial class MainWindow : Window, IDialogs
         StatusPlace.Text = tab switch
         {
             QueryTab => $"{T.Position(Query.Editor.TextArea.Caret.Line, Query.Editor.TextArea.Caret.Column)}   UTF-8",
+            PageTab { Kind: PageKind.Connections } => T.SavedConnections(_model.Connections.Count),
             { Connection: { } connection } => string.Join("  /  ", new[] { connection.DatabaseName, tab.Schema }.Where(part => part.Length > 0)),
             _ => $"KinSQL {Updates.Version}",
         };
@@ -235,6 +236,7 @@ public sealed partial class MainWindow : Window, IDialogs
             new("previous-tab", ActionGroup.Navigation, T.PreviousTab, "Ctrl+Shift+Tab", () => MoveTab(-1), () => _model.Tabs.Count > 1),
             new("side", ActionGroup.Navigation, T.ShowSide, "Ctrl+B", ToggleSide),
             new("new-connection", ActionGroup.Navigation, T.NewConnection, "Ctrl+Shift+C", () => _model.NewConnectionCommand.Execute(null)),
+            new("connections", ActionGroup.Navigation, T.Page(PageKind.Connections), "", () => _model.OpenPage(PageKind.Connections)),
             new("history", ActionGroup.Navigation, T.Page(PageKind.History), "Ctrl+H", () => _model.OpenPage(PageKind.History)),
             new("shortcuts", ActionGroup.Navigation, T.AllShortcuts, "F1", () => _model.OpenPage(PageKind.Preferences, part: "shortcuts")),
             new("edit-cell", ActionGroup.Tables, T.EditCell, "F2"),
@@ -342,11 +344,41 @@ public sealed partial class MainWindow : Window, IDialogs
 
     // What is asked
 
-    public async Task<Profile?> EditProfileAsync(Profile? profile)
+    public async Task<ProfileAnswer?> EditProfileAsync(ProfileRequest request)
     {
-        var form = profile == null ? new ConnectionForm() : new ConnectionForm(profile);
-        var dialog = new Dialog(profile == null ? T.NewConnection : T.EditConnection, form, T.Save, () => Task.FromResult(form.Problem()), 480);
-        return await ShowAsync(dialog) ? form.ToProfile() : null;
+        var form = new ConnectionForm(request);
+        using var closed = new CancellationTokenSource();
+        var connects = true;
+        Dialog? dialog = null;
+        Button? test = null;
+        test = Ui.Button(T.TestConnection, () => _ = TestAsync(), name: "TestButton");
+        // A server that is not reached from here now can still be saved.
+        var save = Ui.Button(T.OnlySave, () =>
+        {
+            if (form.Problem() is { } problem) dialog!.Say(problem);
+            else
+            {
+                connects = false;
+                dialog!.Close(true);
+            }
+        }, classes: "ghost", name: "OnlySaveButton");
+        dialog = new Dialog(request.IsNew ? T.NewConnection : T.EditConnection, form, T.SaveAndConnect, async () => await form.TryAsync(closed.Token) ? null : "", 600)
+        {
+            Subtitle = T.NewConnectionText,
+            Tabs = form.Tabs,
+            Extra = [test, save],
+        };
+        var accepted = await ShowAsync(dialog);
+        await closed.CancelAsync();
+        return accepted ? new(form.ToProfile(), form.Secrets(), form.Saves, connects) : null;
+
+        async Task TestAsync()
+        {
+            test!.IsEnabled = false;
+            dialog!.Say("");
+            await form.TryAsync(closed.Token);
+            test.IsEnabled = true;
+        }
     }
 
     public async Task<bool> AskSecretsAsync(string title, IReadOnlyList<NeededSecret> needed, IReadOnlyDictionary<string, string> known, bool canSave, string problem,
