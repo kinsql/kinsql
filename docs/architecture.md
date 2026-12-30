@@ -57,6 +57,19 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
 - `EditableTable` finds the table and the key of a result from the text of the query, and writes the SQL of each edit.
   `RowEdits` keeps what the user changed and has not saved.
 
+## Files
+
+- `SqlSession.Transfer.cs` sends rows from the server to a `RowFile` (CSV, JSON or SQL) with the same decoders of the window, and
+  without a `ResultStore`: there is one row in memory.
+- `CsvReader` and `ScriptReader` read a file by parts. `RowInserter` makes the `INSERT` statements of a CSV.
+- Each transfer uses the session of its own tab, so the others can be used in the meantime.
+
+## The installer
+
+`tools/release/pack.sh` builds it with Velopack, in the system that it is for. In Windows the application goes to
+`%LocalAppData%\KinSQL.Desktop`, which is deleted with it, and the data is in `%AppData%\KinSQL`, which is not. See
+[releasing](releasing.md).
+
 ## The states of a query
 
 | State | Meaning |

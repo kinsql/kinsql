@@ -26,6 +26,7 @@ needs the C++ tools of Visual Studio, with its `Installer` folder in `PATH`.
 | `src/KinSQL.Desktop` | Interface, by feature: `Shell`, `Results`, `Localization` |
 | `tests/KinSQL.Tests` | Unit and interface tests, without servers |
 | `tests/KinSQL.ProviderTests` | Tests with real servers. They also run as a native executable |
+| `tools/` | Measurements, installers and the texts of the licenses |
 | `docs/` | Architecture, data safety, performance, compatibility and decisions |
 
 Read `docs/architecture.md` before changing how modules or results work, and `docs/data-safety.md` before touching
@@ -60,7 +61,8 @@ not make a list, a string or an object for each row or cell.
 - Texts of the interface say what happens, without "we".
 - The simplest thing that works. No interfaces, layers, options or projects for later.
 - A comment says why. Do not describe what the code already says.
-- Versions of packages only in `Directory.Packages.props`. A new dependency also goes in `THIRD-PARTY-NOTICES.md`.
+- Versions of packages only in `Directory.Packages.props`. A new dependency also goes in `THIRD-PARTY-NOTICES.md` and
+  in `tools/licenses/build.sh`, which has to run again.
 
 ## When a change is finished
 

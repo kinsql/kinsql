@@ -21,4 +21,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Notices when the network forgot a connection, like after the computer slept.
 - Changes, only when the connection allows them: statements, transactions, and rows edited in the results. The SQL is shown
   before saving, and a row that somebody else changed is not overwritten.
+- Export a query or a table to CSV, JSON or SQL, of any size.
+- Import CSV into a table and run files of SQL, with progress, cancel and a choice of what to do with errors.
+- Installers for Windows and Linux. The application looks for updates only when it is asked to.
 - Interface in English and Spanish.

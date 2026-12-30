@@ -1,0 +1,37 @@
+# Releasing
+
+A person decides each step that others can see. Nothing here publishes by itself.
+
+## What a version has
+
+| File | For |
+|---|---|
+| `KinSQL.Desktop-win-x64-Setup.exe` | Installs in Windows for the user, without asking for permissions of administrator |
+| `KinSQL.Desktop-win-x64-Portable.zip` | The same, without installing |
+| `KinSQL.Desktop-linux-x64.AppImage` | Linux |
+| `KinSQL.Desktop-<version>-<system>-full.nupkg`, `releases.<system>.json`, `assets.<system>.json` | Updates |
+| `KinSQL-<version>-<system>-symbols.tar.gz` | To read a report of an error. It is kept for each version |
+| `KinSQL-<version>-<system>.cdx.json` | The list of components (SBOM), in CycloneDX |
+| `SHA256SUMS-<system>` | Checksums of all of them |
+
+macOS is experimental: it is built, but nobody has used it, and it is not signed or notarized.
+
+## Steps
+
+1. `main` is clean, and its last runs of `ci`, `servers` and `platforms` passed.
+2. Change `Version` in `Directory.Build.props`, and give its name and date to `Unreleased` in `CHANGELOG.md`.
+3. Run the `package` workflow and download what it built.
+4. Install it in a clean computer of each system. Connect, run a query, update from the version before and uninstall. The data of
+   the user has to stay.
+5. Check the checksums: `sha256sum -c SHA256SUMS-win-x64`. In a public repository, also where it was built:
+   `gh attestation verify <file> --repo kinsql/kinsql`.
+6. **With the approval of a person:** make the tag `v<version>`, and a release of GitHub with all the files of all the systems. The
+   application reads the updates from there, so the names cannot change.
+
+To build one by hand: `tools/release/pack.sh win-x64`, in the same system that it is for.
+
+## What is missing before 0.1
+
+- A certificate to sign in Windows. Without it, Windows warns when it is installed.
+- An account of Apple to sign and notarize, and somebody that uses it in a Mac.
+- Two weeks of daily work with it, starting with databases of development.
