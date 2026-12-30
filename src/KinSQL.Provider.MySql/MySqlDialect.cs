@@ -37,6 +37,21 @@ public sealed class MySqlDialect : SqlDialect
         "RAND", "SHA2", "STR_TO_DATE", "SUBSTRING_INDEX", "TIMESTAMPDIFF", "UNHEX", "UNIX_TIMESTAMP", "UUID", "YEAR",
     ];
 
+    private static readonly HashSet<string> Committing =
+    [
+        "create", "alter", "drop", "rename", "truncate", "grant", "revoke", "analyze", "optimize", "repair", "check", "checksum", "cache", "flush",
+        "reset", "install", "uninstall", "change", "start", "stop", "begin", "load", "purge", "shutdown", "import", "clone", "restart",
+    ];
+
+    protected override bool Commits(IReadOnlyList<string> words) =>
+        Committing.Contains(words[0])
+            ? !(words[0] is "create" or "drop" && words.Count > 1 && words[1] == "temporary")
+            // SET PASSWORD
+            : words[0] == "set" && words.Contains("password");
+
+    // The locks of LOCK TABLES end when the next transaction starts, so they would protect nothing.
+    protected override bool IsNotFollowed(IReadOnlyList<string> words) => words[0] is "lock" or "unlock" or "delimiter";
+
     public override string Quote(string name) => $"`{name.Replace("`", "``")}`";
 
     /// <summary>

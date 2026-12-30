@@ -47,6 +47,9 @@ public sealed class PostgreSqlDialect : SqlDialect
         "REGEXP_REPLACE", "SPLIT_PART", "STRING_AGG", "TO_CHAR", "TO_DATE", "TO_NUMBER", "TO_TIMESTAMP", "UNNEST",
     ];
 
+    // The rows of COPY … FROM STDIN are not SQL.
+    protected override bool IsNotFollowed(IReadOnlyList<string> words) => words[0] == "copy" && (words.Contains("stdin") || words.Contains("stdout"));
+
     public override string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
 
     protected override Refusal? RefuseToRead(IReadOnlyList<string> words)
