@@ -15,10 +15,25 @@ People use this with databases of production. These rules come before any featur
 
 Rules 2 and 3 are for features that do not exist yet: today KinSQL cannot write.
 
-## Read-only mode in MySQL and MariaDB
+## Read-only mode
 
-- The session and each query are in `READ ONLY` transactions. When connecting, KinSQL tries a harmless change and only
-  goes on if the server refuses it.
-- That mode only covers tables. `KILL`, `SET GLOBAL`, `INTO OUTFILE` or a second statement after a `COMMIT` get past it.
-  So `ReadOnlyRule` accepts only one statement, that starts with a word that reads.
-- **The strongest protection is still an account that can only read.** Use one for production.
+**In all the databases:** each query runs in a transaction that cannot change anything. When connecting, KinSQL checks that
+the server refuses changes, and only goes on if it does. `SqlDialect` accepts only one statement at a time, that starts
+with a word that reads.
+
+**MySQL and MariaDB**
+
+- A read-only transaction only covers tables. `KILL`, `SET GLOBAL`, `INTO OUTFILE` or a second statement after a `COMMIT` get past it.
+  The text is refused if it has any of them, or a comment that the server runs.
+
+**PostgreSQL**
+
+- A read-only transaction lets some functions run that change the server, like `pg_terminate_backend` or `lo_export`. The
+  known ones are refused by their name. Functions of extensions or of the user are not known.
+
+**SQLite**
+
+- The file is opened without permission to write, and `query_only` covers any other. `ATTACH` and the `PRAGMA`s that
+  change something are refused.
+
+**The strongest protection is still an account that can only read.** Use one for production.

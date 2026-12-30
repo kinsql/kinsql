@@ -8,8 +8,8 @@ Only what has been tested is here. "Not tested" does not mean that it fails.
 |---|---|---|---|
 | MariaDB | 10.0 | 10.6, 11.8 | Read-only |
 | MySQL | 5.7 | 5.7, 8.4 | Read-only |
-| PostgreSQL | 12 | | Planned for 0.1 |
-| SQLite | 3 | | Planned for 0.1 |
+| PostgreSQL | 12 | 18.1 in Windows. Others, see the last run of the `servers` workflow | Read-only |
+| SQLite | 3 | The one included with KinSQL | Read-only |
 | SQL Server | | | After 0.1. Its driver is not fully compatible with Native AOT |
 
 ## Systems

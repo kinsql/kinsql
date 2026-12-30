@@ -32,6 +32,7 @@ and deletes its own database.
 
 ```bash
 export KINSQL_TEST_MYSQL="127.0.0.1;3306;root;password"   # PowerShell: $env:KINSQL_TEST_MYSQL = "…"
+export KINSQL_TEST_POSTGRESQL="127.0.0.1;5432;postgres;password"
 dotnet test
 ```
 

@@ -4,8 +4,8 @@ A fast, reliable, free and open-source SQL client for the desktop.
 
 **Better tools belong to everyone.** Every feature is free, for any use. There is no paid edition.
 
-> **Status: early development.** There is no release yet. Today KinSQL connects to MySQL and MariaDB in
-> read-only mode, runs one query at a time and shows its result. Do not use it with data you cannot lose.
+> **Status: early development.** There is no release yet. Today KinSQL connects to MySQL, MariaDB,
+> PostgreSQL and SQLite in read-only mode, runs one query at a time and shows its result. Do not use it with data you cannot lose.
 
 ## What makes it different
 

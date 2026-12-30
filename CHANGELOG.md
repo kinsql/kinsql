@@ -7,7 +7,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ### Added
 
-- Read-only connections to MySQL and MariaDB, enforced by the server.
+- Read-only connections to MySQL, MariaDB, PostgreSQL and SQLite, enforced by the server.
 - Results of any size with a fixed amount of memory, kept in an encrypted temporary file.
 - Cancel, which says whether the server confirmed that it stopped.
 - Interface in English and Spanish.

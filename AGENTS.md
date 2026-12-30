@@ -13,15 +13,16 @@ dotnet run --project src/KinSQL.Desktop
 dotnet publish src/KinSQL.Desktop -c Release -r win-x64 -o artifacts/win-x64    # native
 ```
 
-`KINSQL_TEST_MYSQL="127.0.0.1;3306;user;password"` turns on the tests with MySQL or MariaDB. In Windows, a native build
+`KINSQL_TEST_MYSQL="127.0.0.1;3306;user;password"` turns on the tests with MySQL or MariaDB, and
+`KINSQL_TEST_POSTGRESQL` the ones with PostgreSQL. In Windows, a native build
 needs the C++ tools of Visual Studio, with its `Installer` folder in `PATH`.
 
 ## Structure
 
 | Path | Content |
 |---|---|
-| `src/KinSQL.Core` | Results and states of a query. No Avalonia, no drivers |
-| `src/KinSQL.Provider.MySql` | MySQL and MariaDB |
+| `src/KinSQL.Core` | Results, sessions, reading of SQL and the contract of providers. No Avalonia, no drivers |
+| `src/KinSQL.Provider.*` | MySQL and MariaDB, PostgreSQL, SQLite |
 | `src/KinSQL.Desktop` | Interface, by feature: `Shell`, `Results`, `Localization` |
 | `tests/KinSQL.Tests` | Unit and interface tests, without servers |
 | `tests/KinSQL.ProviderTests` | Tests with real servers. They also run as a native executable |

@@ -3,17 +3,24 @@
 One desktop process, made of a few modules. Decisions and their reasons are in [decisions](decisions/).
 
 ```
-KinSQL.Desktop ──► KinSQL.Provider.MySql ──► KinSQL.Core
-       └────────────────────────────────────────┘
+KinSQL.Desktop ──► KinSQL.Provider.MySql ───────┐
+       │      ───► KinSQL.Provider.PostgreSql ──┼──► KinSQL.Core
+       │      ───► KinSQL.Provider.Sqlite ──────┘         ▲
+       └──────────────────────────────────────────────────┘
 ```
 
 | Project | What it has | What it must not have |
 |---|---|---|
-| `KinSQL.Core` | Results, the states of a query | Avalonia, database drivers |
+| `KinSQL.Core` | Results, sessions, how SQL is read, what a provider has to do | Avalonia, database drivers |
 | `KinSQL.Provider.*` | One database: connection, types, read-only rules | Avalonia, other providers |
 | `KinSQL.Desktop` | Windows and controls, by feature | Driver types |
 
-There is no project for contracts yet: they will be in `KinSQL.Core`, and will come with the second database.
+A provider has four parts: `DatabaseProvider` (its name and how to connect), `SqlDialect` (how it writes SQL and what is
+read-only), `SqlSession` (setup, cancel and metadata) and `RowDecoder` (its types). `KinSQL.Desktop/Providers.cs` has the
+list. What a session does is written once, in `KinSQL.Core`: transactions, cancel, deadlines and connecting again.
+
+PostgreSQL sends every value as text, so all its types can be shown exactly as the server writes them. MySQL has a reader
+for each type. In SQLite the type belongs to each value.
 
 ## The way of a row
 
