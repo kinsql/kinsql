@@ -10,6 +10,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- A build for one system adds its own packages, so it does not touch the shared file. -->
     <NuGetLockFilePath Condition="'$(RuntimeIdentifier)' != ''">$(MSBuildProjectDirectory)/obj/packages.lock.json</NuGetLockFilePath>
+    <!-- Only the system that is asked for with -r, so the lock files are the same everywhere. -->
+    <UseDefaultPublishRuntimeIdentifier>false</UseDefaultPublishRuntimeIdentifier>
     <NuGetAuditMode>all</NuGetAuditMode>
     <Version>0.1.0</Version>
     <Authors>KinSQL contributors</Authors>

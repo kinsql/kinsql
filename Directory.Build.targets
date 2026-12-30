@@ -1,11 +1,13 @@
 <Project>
+  <!-- Security fixes of the runtime do not wait for a new SDK, and any SDK gives the same lock files. -->
   <PropertyGroup>
-    <!-- Security fixes of the runtime do not wait for a new SDK. -->
-    <RuntimeFrameworkVersion Condition="'$(PublishAot)' == 'true'">10.0.16</RuntimeFrameworkVersion>
+    <FixedRuntimeVersion>10.0.16</FixedRuntimeVersion>
+    <RuntimeFrameworkVersion Condition="'$(PublishAot)' == 'true'">$(FixedRuntimeVersion)</RuntimeFrameworkVersion>
   </PropertyGroup>
-  <Target Name="UseFixedCompiler" BeforeTargets="ProcessFrameworkReferences" Condition="'$(PublishAot)' == 'true'">
+  <Target Name="UseFixedTools" BeforeTargets="ProcessFrameworkReferences">
     <ItemGroup>
-      <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="$(RuntimeFrameworkVersion)" />
+      <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="$(FixedRuntimeVersion)" />
+      <KnownILLinkPack Update="Microsoft.NET.ILLink.Tasks" ILLinkPackVersion="$(FixedRuntimeVersion)" />
     </ItemGroup>
   </Target>
 </Project>

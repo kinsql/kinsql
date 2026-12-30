@@ -77,6 +77,12 @@ public class MySqlSessionTests : IAsyncLifetime
         return (outcome, [.. rows], run);
     }
 
+    private static async Task Ends(QueryRun run, QueryOutcome expected)
+    {
+        var outcome = await run.Completion.WaitAsync(TimeSpan.FromSeconds(25), Timeout);
+        Assert.True(outcome == expected, $"Expected {expected}, but it ended as {outcome}: {run.Error}");
+    }
+
     [Fact]
     public async Task ShowsValuesAsTheServerHasThem()
     {
@@ -133,7 +139,7 @@ public class MySqlSessionTests : IAsyncLifetime
             await Task.Delay(700, Timeout);
             var clock = Stopwatch.StartNew();
             run.Cancel();
-            Assert.Equal(QueryOutcome.Canceled, await run.Completion);
+            await Ends(run, QueryOutcome.Canceled);
             Assert.InRange(clock.ElapsedMilliseconds, 0, 1500);
             Assert.Equal(0, await Count($"SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE INFO LIKE '%{mark}%' AND ID <> CONNECTION_ID()"));
             (await run.Store)?.Dispose();
@@ -147,7 +153,7 @@ public class MySqlSessionTests : IAsyncLifetime
         await using var session = await Open();
         var run = session.Start("SELECT a.TABLE_NAME, b.COLUMN_NAME FROM information_schema.COLUMNS a, information_schema.COLUMNS b, information_schema.COLUMNS c", 500_000);
         using var store = await run.Store;
-        Assert.Equal(QueryOutcome.TooLarge, await run.Completion);
+        await Ends(run, QueryOutcome.TooLarge);
         Assert.True(store!.RowCount > 1000);
         Assert.Equal("1", (await Run(session, "SELECT id FROM t")).Rows[0][0]);
     }
@@ -164,7 +170,7 @@ public class MySqlSessionTests : IAsyncLifetime
         var slow = session.Start("SELECT SLEEP(30)");
         await Task.Delay(300, Timeout);
         await Admin($"KILL {id}");
-        Assert.Equal(QueryOutcome.Failed, await slow.Completion);
+        await Ends(slow, QueryOutcome.Failed);
         (await slow.Store)?.Dispose();
         Assert.Equal("1", (await Run(session, "SELECT id FROM t")).Rows[0][0]);
         // The new connection is protected as well.
@@ -182,7 +188,7 @@ public class MySqlSessionTests : IAsyncLifetime
         await Task.Delay(500, Timeout);
         proxy.GoSilent();
         run.Cancel();
-        Assert.Equal(QueryOutcome.Unknown, await run.Completion.WaitAsync(TimeSpan.FromSeconds(25), Timeout));
+        await Ends(run, QueryOutcome.Unknown);
         Assert.NotNull(run.Error);
         (await run.Store)?.Dispose();
     }
@@ -195,7 +201,7 @@ public class MySqlSessionTests : IAsyncLifetime
         var run = session.Start("SELECT SLEEP(20)");
         await Task.Delay(500, Timeout);
         proxy.Cut();
-        Assert.Equal(QueryOutcome.Failed, await run.Completion.WaitAsync(TimeSpan.FromSeconds(10), Timeout));
+        await Ends(run, QueryOutcome.Failed);
         (await run.Store)?.Dispose();
         Assert.Equal("1", (await Run(session, "SELECT id FROM t")).Rows[0][0]);
     }

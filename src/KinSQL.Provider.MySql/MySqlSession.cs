@@ -35,6 +35,16 @@ public sealed class MySqlSession : IAsyncDisposable
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// MySQL 5.7 has no cipher in common with what .NET uses in Linux. The last two are for it, and
+    /// they also keep past traffic secret if the key of the server is stolen.
+    /// </summary>
+    private const string LinuxCiphers =
+        "TLS_AES_256_GCM_SHA384,TLS_AES_128_GCM_SHA256,TLS_CHACHA20_POLY1305_SHA256," +
+        "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256," +
+        "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256," +
+        "TLS_DHE_RSA_WITH_AES_256_GCM_SHA384,TLS_DHE_RSA_WITH_AES_128_GCM_SHA256";
+
     private readonly string _connectionString;
     private MySqlConnection _connection;
     private QueryRun? _running;
@@ -63,6 +73,7 @@ public sealed class MySqlSession : IAsyncDisposable
                 Encryption.Required => MySqlSslMode.Required,
                 _ => MySqlSslMode.Preferred,
             },
+            TlsCipherSuites = OperatingSystem.IsLinux() ? LinuxCiphers : "",
             ApplicationName = "KinSQL",
             Pooling = false,
             ConnectionTimeout = 15,
