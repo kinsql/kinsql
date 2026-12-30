@@ -9,4 +9,8 @@ namespace KinSQL.Desktop;
 internal static class Providers
 {
     public static IReadOnlyList<DatabaseProvider> All { get; } = [new MySqlProvider(), new PostgreSqlProvider(), new SqliteProvider()];
+
+    public static DatabaseProvider Find(string id) => All.FirstOrDefault(provider => provider.Id == id) ?? throw new ArgumentException($"Unknown provider: {id}");
+
+    public static bool Knows(string id) => All.Any(provider => provider.Id == id);
 }

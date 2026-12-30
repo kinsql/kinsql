@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:KinSQL.Desktop.Localization"
+             xmlns:c="using:KinSQL.Core.Connections"
+             x:Class="KinSQL.Desktop.Connections.ConnectionForm"
+             x:DataType="l:Texts">
+  <StackPanel Spacing="10">
+    <StackPanel.Styles>
+      <Style Selector="TextBlock.label"><Setter Property="FontSize" Value="12" /><Setter Property="Opacity" Value="0.75" /><Setter Property="Margin" Value="0,0,0,3" /></Style>
+      <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
+    </StackPanel.Styles>
+    <Grid ColumnDefinitions="*,10,*">
+      <StackPanel><TextBlock Classes="label" Text="{Binding ConnectionName}" /><TextBox x:Name="NameBox" AutomationProperties.Name="{Binding ConnectionName}" /></StackPanel>
+      <StackPanel Grid.Column="2">
+        <TextBlock Classes="label" Text="{Binding Engine}" />
+        <ComboBox x:Name="ProviderBox" SelectionChanged="OnProviderChanged" AutomationProperties.Name="{Binding Engine}">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="c:DatabaseProvider"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+    </Grid>
+    <StackPanel x:Name="ServerFields" Spacing="10">
+      <Grid ColumnDefinitions="*,10,90">
+        <StackPanel><TextBlock Classes="label" Text="{Binding Host}" /><TextBox x:Name="HostBox" AutomationProperties.Name="{Binding Host}" /></StackPanel>
+        <StackPanel Grid.Column="2"><TextBlock Classes="label" Text="{Binding Port}" /><TextBox x:Name="PortBox" AutomationProperties.Name="{Binding Port}" /></StackPanel>
+      </Grid>
+      <Grid ColumnDefinitions="*,10,*">
+        <StackPanel><TextBlock Classes="label" Text="{Binding User}" /><TextBox x:Name="UserBox" AutomationProperties.Name="{Binding User}" /></StackPanel>
+        <StackPanel Grid.Column="2"><TextBlock Classes="label" Text="{Binding Database}" /><TextBox x:Name="DatabaseBox" AutomationProperties.Name="{Binding Database}" /></StackPanel>
+      </Grid>
+      <StackPanel>
+        <TextBlock Classes="label" Text="{Binding EncryptionLabel}" />
+        <ComboBox x:Name="EncryptionBox" AutomationProperties.Name="{Binding EncryptionLabel}">
+          <ComboBoxItem Content="{Binding EncryptionVerified}" />
+          <ComboBoxItem Content="{Binding EncryptionRequired}" />
+          <ComboBoxItem Content="{Binding EncryptionPreferred}" />
+        </ComboBox>
+      </StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="FileFields">
+      <TextBlock Classes="label" Text="{Binding DatabaseFile}" />
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Browse}" Click="OnBrowse" />
+        <TextBox x:Name="FileBox" AutomationProperties.Name="{Binding DatabaseFile}" />
+      </DockPanel>
+    </StackPanel>
+    <StackPanel>
+      <TextBlock Classes="label" Text="{Binding Environment}" />
+      <ComboBox x:Name="EnvironmentBox" AutomationProperties.Name="{Binding Environment}">
+        <ComboBoxItem Content="{Binding Development}" />
+        <ComboBoxItem Content="{Binding Staging}" />
+        <ComboBoxItem Content="{Binding Production}" />
+      </ComboBox>
+    </StackPanel>
+    <TextBlock x:Name="PasswordNote" Text="{Binding PasswordNotSaved}" TextWrapping="Wrap" Opacity="0.75" FontSize="12" />
+  </StackPanel>
+</UserControl>

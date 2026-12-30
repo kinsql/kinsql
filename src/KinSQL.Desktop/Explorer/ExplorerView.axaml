@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:m="using:KinSQL.Desktop.Explorer"
+             xmlns:s="using:KinSQL.Desktop.Shell"
+             x:Class="KinSQL.Desktop.Explorer.ExplorerView"
+             x:DataType="s:MainModel">
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="8">
+      <Button DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" Command="{Binding NewConnectionCommand}"
+              ToolTip.Tip="{Binding T.NewConnection}" AutomationProperties.Name="{Binding T.NewConnection}">
+        <PathIcon Data="{StaticResource PlusIcon}" />
+      </Button>
+      <TextBox x:Name="FilterBox" PlaceholderText="{Binding T.Filter}" Text="{Binding Explorer.Filter}" />
+    </DockPanel>
+    <ListBox x:Name="Rows" Classes="side" ItemsSource="{Binding Explorer.Rows}" SelectedItem="{Binding Explorer.Selected}" AutomationProperties.Name="{Binding T.Explorer}">
+      <ListBox.ContextMenu><ContextMenu x:Name="Menu" Opening="OnMenuOpening" /></ListBox.ContextMenu>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="m:ExplorerRow">
+          <DockPanel Background="Transparent">
+            <Border DockPanel.Dock="Left" Width="{Binding Indent}" />
+            <Panel DockPanel.Dock="Left" Width="16" Margin="0,0,3,0" Background="Transparent" Tag="toggle" IsHitTestVisible="{Binding CanExpand}">
+              <PathIcon Width="9" Height="9" Data="{StaticResource RightIcon}" IsVisible="{Binding CanExpand}" Classes.open="{Binding IsExpanded}" Foreground="{DynamicResource FaintBrush}">
+                <PathIcon.Styles><Style Selector="PathIcon.open"><Setter Property="RenderTransform" Value="rotate(90deg)" /></Style></PathIcon.Styles>
+              </PathIcon>
+            </Panel>
+            <PathIcon DockPanel.Dock="Left" Width="13" Height="13" Margin="0,0,6,0" Data="{Binding Kind, Converter={x:Static m:ExplorerView.Icons}}" Foreground="{Binding Kind, Converter={x:Static m:ExplorerView.Colors}}" />
+            <TextBlock DockPanel.Dock="Right" Text="…" IsVisible="{Binding IsLoading}" />
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource FaintBrush}" Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="110" TextTrimming="CharacterEllipsis" />
+            <Panel>
+              <TextBlock Text="{Binding Connection.Name}" IsVisible="{Binding IsConnection}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Name}" IsVisible="{Binding !IsConnection}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+            </Panel>
+          </DockPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>
