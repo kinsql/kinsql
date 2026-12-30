@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using KinSQL.Desktop.Design;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Shell;
+using KinSQL.Desktop.Tables;
 
 namespace KinSQL.Desktop.Explorer;
 
@@ -89,6 +90,8 @@ public sealed partial class ExplorerView : UserControl
         if (e.GetCurrentPoint(Rows).Properties.IsRightButtonPressed && RowOf(e.Source) is { } pointed) Model.Explorer.Selected = pointed;
         for (var at = e.Source as Visual; at != null && at != Rows; at = at.GetVisualParent())
         {
+            // Making a table does not open or close the group.
+            if (at is Button) return;
             if (at is not Panel { Tag: "toggle" } || RowOf(at) is not { } row) continue;
             _ = Model.Explorer.ToggleAsync(row);
             e.Handled = true;
@@ -96,9 +99,14 @@ public sealed partial class ExplorerView : UserControl
         }
     }
 
+    private void OnNewTable(object? sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) Model.NewTable(row.Connection, row.Schema);
+    }
+
     private void OnDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (RowOf(e.Source) is { } row) Open(row);
+        if ((e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) == null && RowOf(e.Source) is { } row) Open(row);
     }
 
     private void Open(ExplorerRow row)
@@ -130,12 +138,19 @@ public sealed partial class ExplorerView : UserControl
         }
         var connection = row.Connection;
         if (row.IsData) Add(t.ViewRows, () => _ = Model.OpenTableAsync(row));
+        if (row.IsData) Add(row.Kind == ExplorerKind.View ? t.ViewDefinition : t.ViewStructure, () => _ = Model.OpenTableAsync(row, row.Kind == ExplorerKind.View ? TablePart.Definition : TablePart.Structure));
         if (row.IsData) Add(t.ExportTable, () => _ = Model.ExportTableAsync(row));
         // A view is not a place for rows.
         if (row.Object is { Kind: Core.Connections.ObjectKind.Table } && row.IsData) Add(t.ImportCsv, () => _ = Model.ImportCsvAsync(row), connection.CanWrite);
+        if (row.Kind is ExplorerKind.Schema or ExplorerKind.Tables) Add(t.NewTableLabel, () => Model.NewTable(connection, row.Schema), connection.CanWrite);
         Add(t.NewQuery, () => Model.Open(connection, row.Schema));
         if (row.IsConnection || row.Kind == ExplorerKind.Schema) Add(t.RunFile, () => _ = Model.RunFileAsync(row), connection.CanWrite);
         if (!row.IsConnection && !row.IsGroup) Add(t.CopyName, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(row.Name));
+        if (row.IsData && Window is { } window)
+        {
+            Menu.Items.Add(new Separator());
+            Add(row.Kind == ExplorerKind.View ? t.DropView : t.DropTable, () => _ = DropForm.AskAsync(window, connection, row.Object!), connection.CanWrite);
+        }
         if (connection.IsConnected) Add(t.Refresh, () => _ = Model.Explorer.RefreshAsync(row));
         if (!row.IsConnection) return;
         Menu.Items.Add(new Separator());

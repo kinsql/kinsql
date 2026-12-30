@@ -31,6 +31,15 @@ internal sealed class Person : IDialogs
         return ConfirmAsync(question, action);
     }
 
+    public ReviewAnswer Reviewed { get; set; } = ReviewAnswer.Yes;
+    public List<ReviewRequest> Reviews { get; } = [];
+
+    public Task<ReviewAnswer> ReviewAsync(ReviewRequest request)
+    {
+        Reviews.Add(request);
+        return Task.FromResult(Accepts ? Reviewed : ReviewAnswer.No);
+    }
+
     /// <summary>What is chosen when there is no condition, if it accepts.</summary>
     public WriteAnswer WholeTable { get; set; } = WriteAnswer.Yes;
 

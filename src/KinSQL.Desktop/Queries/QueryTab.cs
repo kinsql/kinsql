@@ -451,7 +451,16 @@ public sealed partial class QueryTab : DocumentTab
         var changes = edits.ToEdits();
         var sql = Join(changes.Select(change => change.Edit.Sql));
         var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;
-        if (!await _host.Dialogs.ConfirmSqlAsync(T.ConfirmEdits(changes.Count, connection.Name, isProduction), sql, T.SaveChanges, isProduction, T.ReviewCount(changes.Count))) return;
+        var isInside = session.Transaction == TransactionState.Open;
+        var review = new ReviewRequest(T.ReviewCount(changes.Count), isInside ? sql : $"BEGIN;\n\n{sql}\n\nCOMMIT;", T.ApplyChanges(changes.Count), session.Dialect)
+        {
+            Subtitle = isInside ? T.AppliedInTransaction : T.AppliedTogether,
+            Production = isProduction ? connection.Name : "",
+            Note = (T.OthersChanges, T.OthersChangesText),
+        };
+        var answer = await _host.Dialogs.ReviewAsync(review);
+        if (answer == ReviewAnswer.Open) _host.OpenInEditor(connection, Schema, review.Sql);
+        if (answer != ReviewAnswer.Yes) return;
         var (started, clock) = (DateTimeOffset.Now, System.Diagnostics.Stopwatch.StartNew());
         var outcome = QueryOutcome.Complete;
         string message;
@@ -606,6 +615,8 @@ public interface ITabHost
     IDialogs Dialogs { get; }
     Task<bool> ConnectAsync(Connection connection);
     void Ran(HistoryEntry entry, SqlSyntax syntax);
+    /// <summary>Opens a tab with this text, and does not run it.</summary>
+    void OpenInEditor(Connection connection, string schema, string sql);
     /// <summary>The connection does not answer any more.</summary>
     void Lost(Connection connection);
     /// <summary>Whether the user wants to be asked before changing a whole table. In production it is always asked.</summary>

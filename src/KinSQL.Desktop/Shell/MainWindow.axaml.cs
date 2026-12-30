@@ -8,10 +8,12 @@ using KinSQL.Core.Connections;
 using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Design;
+using KinSQL.Desktop.Editor;
 using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Storage;
+using KinSQL.Desktop.Tables;
 using KinSQL.Desktop.Transfer;
 using Ellipse = Avalonia.Controls.Shapes.Ellipse;
 
@@ -99,6 +101,7 @@ public sealed partial class MainWindow : Window, IDialogs
             (page as IPage)?.Shown();
         }
         Explorer.ShowPage(tab as PageTab);
+        if (tab is TableTab table && _model.Explorer.Rows.FirstOrDefault(row => row.IsData && row.Connection == table.Connection && row.Object == table.Item) is { } row) _model.Explorer.Selected = row;
         Dispatcher.UIThread.Post(() => { if (_model.SelectedTab is QueryTab && _dialogs.Count == 0) Query.FocusEditor(); }, DispatcherPriority.Loaded);
     }
 
@@ -224,9 +227,9 @@ public sealed partial class MainWindow : Window, IDialogs
         [
             new("run", ActionGroup.Queries, T.RunQuery, "Ctrl+Enter", () => Query.Run(), HasQuery),
             new("run-all", ActionGroup.Queries, T.RunSelectionOrAll, "Ctrl+Shift+Enter", () => Query.RunAll(), HasQuery),
-            new("stop", ActionGroup.Queries, T.Stop, "Ctrl+OemPeriod", () => _model.SelectedQuery?.CancelCommand.Execute(null), () => _model.SelectedQuery?.CancelCommand.CanExecute(null) == true),
+            new("stop", ActionGroup.Queries, T.Stop, "Ctrl+OemPeriod", () => ShownRows?.CancelCommand.Execute(null), () => ShownRows?.CancelCommand.CanExecute(null) == true),
             new("format", ActionGroup.Queries, T.FormatSql, "Ctrl+Shift+F", () => Query.Format(), HasQuery),
-            new("save", ActionGroup.Queries, T.SaveQuery, "Ctrl+S", () => _model.SaveQueryCommand.Execute(null), HasQuery),
+            new("save", ActionGroup.Queries, T.SaveQuery, "Ctrl+S", SaveWhatIsShown, () => _model.SelectedTab is QueryTab or TableTab),
             new("find", ActionGroup.Queries, T.FindText, "Ctrl+F", () => Query.OpenFind(), HasQuery),
             new("palette", ActionGroup.Navigation, T.SearchOrRun, "Ctrl+K", () => OpenPalette()),
             new("new-tab", ActionGroup.Navigation, T.NewQueryTab, "Ctrl+T", () => _model.NewTabCommand.Execute(null)),
@@ -240,7 +243,7 @@ public sealed partial class MainWindow : Window, IDialogs
             new("history", ActionGroup.Navigation, T.Page(PageKind.History), "Ctrl+H", () => _model.OpenPage(PageKind.History)),
             new("shortcuts", ActionGroup.Navigation, T.AllShortcuts, "F1", () => _model.OpenPage(PageKind.Preferences, part: "shortcuts")),
             new("edit-cell", ActionGroup.Tables, T.EditCell, "F2"),
-            new("set-null", ActionGroup.Tables, T.SetNull, "Ctrl+Shift+N", () => Query.Results.SetNull(), () => _model.SelectedTab is QueryTab && Query.Results.IsKeyboardFocusWithin),
+            new("set-null", ActionGroup.Tables, T.SetNull, "Ctrl+Shift+N", () => ShownGrid?.SetNull(), () => ShownGrid is { IsKeyboardFocusWithin: true }),
         ];
     }
 
@@ -248,6 +251,18 @@ public sealed partial class MainWindow : Window, IDialogs
     {
         var next = _model.Tabs.IndexOf(_model.SelectedTab!) + by;
         _model.SelectedTab = _model.Tabs[(next + _model.Tabs.Count) % _model.Tabs.Count];
+    }
+
+    private TablePage? ShownTable => _model.SelectedTab is TableTab ? Page.Content as TablePage : null;
+
+    /// <summary>The rows that are seen: the ones of a query or the ones of a table.</summary>
+    private QueryTab? ShownRows => _model.SelectedQuery ?? (_model.SelectedTab as TableTab)?.Rows;
+    private Results.ResultGrid? ShownGrid => _model.SelectedTab is QueryTab ? Query.Results : (ShownTable?.Current as DataPart)?.Rows.Grid;
+
+    private void SaveWhatIsShown()
+    {
+        if (ShownTable is { } table) table.Save();
+        else _model.SaveQueryCommand.Execute(null);
     }
 
     private void OnKey(object? sender, KeyEventArgs e)
@@ -264,7 +279,7 @@ public sealed partial class MainWindow : Window, IDialogs
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
             if (Query.CloseFind()) e.Handled = true;
-            else if (!Query.HasSuggestions && _model.SelectedQuery is { } tab && tab.CancelCommand.CanExecute(null))
+            else if (!Query.HasSuggestions && ShownRows is { } tab && tab.CancelCommand.CanExecute(null))
             {
                 tab.CancelCommand.Execute(null);
                 e.Handled = true;
@@ -274,6 +289,12 @@ public sealed partial class MainWindow : Window, IDialogs
         if (e.Key == Key.F5 && Query.IsKeyboardFocusWithin)
         {
             Query.Run();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.F5 && ShownTable is { } table)
+        {
+            table.ReadAgain();
             e.Handled = true;
             return;
         }
@@ -490,6 +511,33 @@ public sealed partial class MainWindow : Window, IDialogs
         Avalonia.Automation.AutomationProperties.SetName(text, "SQL");
         var content = new StackPanel { Spacing = 10, Children = { Dialog.Text(question), text } };
         return ShowAsync(new Dialog(title.Length > 0 ? title : action, content, action, width: 640) { Icon = IconKind.CodeXml, IsDanger = isDanger });
+    }
+
+    public async Task<ReviewAnswer> ReviewAsync(ReviewRequest request)
+    {
+        const int Most = 100_000;
+        var code = new SqlText(request.Dialect, request.Sql.Length > Most ? request.Sql[..Most] + "\n…" : request.Sql);
+        var content = Ui.Column(15, new Border { MaxHeight = 360, Child = Ui.Scroll(code) }.With("code"));
+        if (request.Note.Title is { Length: > 0 } title) content.Children.Add(Ui.Note("info", IconKind.Info, title, request.Note.Text));
+        if (request.Production.Length > 0) content.Children.Add(Ui.Note("warn", IconKind.TriangleAlert, T.IsProductionTitle(request.Production), T.IsProductionText));
+        Dialog? dialog = null;
+        var answer = ReviewAnswer.Yes;
+        var open = Ui.Button(T.OpenInEditor, () =>
+        {
+            answer = ReviewAnswer.Open;
+            dialog!.Close(true);
+        }, IconKind.CodeXml, name: "OpenInEditorButton");
+        dialog = new Dialog(request.Title, content, request.Action, width: 640)
+        {
+            Icon = IconKind.SquarePen,
+            Subtitle = request.Subtitle,
+            IsDanger = request.IsDanger,
+            // In production, the key Enter is too easy.
+            NeedsClick = request.IsDanger || request.Production.Length > 0,
+            Back = T.ContinueEditing,
+            Extra = [open],
+        };
+        return await ShowAsync(dialog) ? answer : ReviewAnswer.No;
     }
 
     public async Task<ExportChoice?> AskExportAsync(ExportRequest request)

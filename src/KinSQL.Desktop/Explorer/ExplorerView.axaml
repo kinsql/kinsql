@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:m="using:KinSQL.Desktop.Explorer"
              xmlns:s="using:KinSQL.Desktop.Shell"
+             xmlns:l="using:KinSQL.Desktop.Localization"
              xmlns:d="using:KinSQL.Desktop.Design"
              x:Class="KinSQL.Desktop.Explorer.ExplorerView"
              x:DataType="s:MainModel">
@@ -42,6 +43,7 @@
                 <Panel DockPanel.Dock="Right" IsVisible="{Binding IsConnection}" Margin="8,0,0,0">
                   <Ellipse Classes="dot" Classes.on="{Binding Connection.IsConnected}" Classes.bad="{Binding Connection.IsLost}" />
                 </Panel>
+                <Button DockPanel.Dock="Right" Classes="ghost small" IsVisible="{Binding IsTables}" Click="OnNewTable" Margin="4,0,-6,0" Focusable="False" ToolTip.Tip="{x:Static l:Texts.NewTableTip}" AutomationProperties.Name="{x:Static l:Texts.NewTableTip}"><d:Icon Kind="Plus" /></Button>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Classes="small muted" Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="110" TextTrimming="CharacterEllipsis" />
                 <Panel VerticalAlignment="Center">
                   <TextBlock Text="{Binding Connection.Name}" IsVisible="{Binding IsConnection}" Classes="strong" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Connection.Address}" />

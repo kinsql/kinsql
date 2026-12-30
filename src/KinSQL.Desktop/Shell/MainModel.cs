@@ -9,6 +9,7 @@ using KinSQL.Core.Sql;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Queries;
+using KinSQL.Desktop.Tables;
 using KinSQL.Desktop.Ssh;
 using KinSQL.Desktop.Storage;
 using KinSQL.Desktop.Transfer;
@@ -18,7 +19,6 @@ namespace KinSQL.Desktop.Shell;
 /// <summary>The window: its connections, its tabs and what is remembered of them.</summary>
 public sealed partial class MainModel : ViewModel, ITabHost
 {
-    private const int RowsOfATable = 1000;
     private const int LongText = 1_000_000;
 
     private readonly LocalData? _data;
@@ -279,7 +279,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         _given.Remove(connection.Profile.Id);
         foreach (var tab in Queries.Where(tab => tab.Connection == connection)) tab.Connection = null;
         // The other ones are nothing without it.
-        foreach (var tab in TabsOf(connection)) await CloseTabAsync(tab);
+        foreach (var tab in TabsOf(connection)) await RemoveAsync(tab);
         Connections.Remove(connection);
         await WriteAsync(data => data.DeleteProfile(connection.Profile.Id));
         await Task.Run(() => DeleteSecrets(connection));
@@ -460,6 +460,8 @@ public sealed partial class MainModel : ViewModel, ITabHost
         return Show(tab);
     }
 
+    void ITabHost.OpenInEditor(Connection connection, string schema, string sql) => Open(connection, schema, sql);
+
     private T Show<T>(T tab) where T : DocumentTab
     {
         Tabs.Insert(SelectedTab == null ? Tabs.Count : Tabs.IndexOf(SelectedTab) + 1, tab);
@@ -483,14 +485,64 @@ public sealed partial class MainModel : ViewModel, ITabHost
         return known;
     }
 
-    /// <summary>Shows the first rows of a table in another tab.</summary>
-    public Task OpenTableAsync(ExplorerRow row) => row.Object is { } table ? OpenTableAsync(row.Connection, table) : Task.CompletedTask;
+    /// <summary>Shows a table, and reads its first rows.</summary>
+    public Task OpenTableAsync(ExplorerRow row, TablePart part = TablePart.Data) => row.Object is { } table ? OpenTableAsync(row.Connection, table, part) : Task.CompletedTask;
 
-    public async Task OpenTableAsync(Connection connection, SchemaObject table)
+    public async Task OpenTableAsync(Connection connection, SchemaObject table, TablePart part = TablePart.Data)
     {
-        var dialect = connection.Provider.Dialect;
-        var tab = Open(connection, table.Schema, $"SELECT * FROM {dialect.Write(table.Schema)}.{dialect.Write(table.Name)} LIMIT {RowsOfATable}", table.Name);
-        await tab.RunAllAsync();
+        var tab = ShowTable(connection, table, part);
+        await tab.LoadAsync();
+        if (part == TablePart.Data) await tab.ShowRowsAsync();
+    }
+
+    /// <summary>Goes to a table, if it is already open.</summary>
+    public TableTab ShowTable(Connection connection, SchemaObject table, TablePart part = TablePart.Structure)
+    {
+        var tab = Tabs.OfType<TableTab>().FirstOrDefault(tab => tab.Connection == connection && tab.Item == table);
+        if (tab == null) return Show(new TableTab(this, connection, table) { Part = part });
+        tab.Part = part;
+        SelectedTab = tab;
+        return tab;
+    }
+
+    public NewTableTab NewTable(Connection connection, string schema) => Show(new NewTableTab(this, connection, schema));
+
+    /// <summary>Goes from the form to the table that it made.</summary>
+    public async Task TableCreatedAsync(NewTableTab tab)
+    {
+        var table = new SchemaObject(tab.Schema, tab.Name.Trim(), ObjectKind.Table);
+        await CloseTabAsync(tab);
+        ShowTable(tab.Connection!, table).Message = tab.Message;
+        await RefreshExplorerAsync(tab.Connection!);
+    }
+
+    /// <summary>The table does not exist any more, so there is nothing to lose.</summary>
+    public async Task ForgetTableAsync(TableTab tab)
+    {
+        await RemoveAsync(tab);
+        await RefreshExplorerAsync(tab.Connection!);
+    }
+
+    private Task RefreshExplorerAsync(Connection connection) =>
+        Explorer.Rows.FirstOrDefault(row => row.IsConnection && row.Connection == connection) is { } root ? Explorer.RefreshAsync(root) : Task.CompletedTask;
+
+    /// <summary>Writes the rows of a table to a file, with the filters that it has now.</summary>
+    public async Task ExportRowsAsync(TableTab tab)
+    {
+        if (tab.Rows is not { IsRunning: false, Selected: { Store: { } rows } result } || tab.Connection is not { } connection) return;
+        var request = new ExportRequest(tab.Title, tab.FullName, connection.Provider.Dialect) { Loaded = rows, IsComplete = tab is { Offset: 0, HasMore: false }, CanRunAgain = true, HasEdits = result.HasEdits };
+        if (await _dialogs.AskExportAsync(request) is not { } choice) return;
+        await (choice.OnlyLoaded ? tab.Rows.ExportLoadedAsync(rows, choice) : tab.Rows.ExportAsync(tab.Sql(), choice));
+    }
+
+    public async Task ImportCsvAsync(TableTab tab)
+    {
+        if (await _dialogs.PickFileAsync(T.ImportCsv, "*.csv", "*.tsv", "*.txt") is not { } path) return;
+        await tab.Rows.ImportCsvAsync(path, tab.Item.Schema, tab.Item.Name);
+        var message = tab.Rows.Status;
+        if (tab.Rows.HasEdits) return;
+        await tab.ReadRowsAsync(tab.Offset);
+        tab.Rows.Status = message;
     }
 
     /// <summary>Writes the selected result to a file: the rows that are here, or all of them if the query runs again.</summary>
@@ -538,9 +590,14 @@ public sealed partial class MainModel : ViewModel, ITabHost
     {
         tab ??= SelectedTab;
         if (tab == null) return;
+        if (await CanLoseWorkAsync([tab], T.CloseTab)) await RemoveAsync(tab);
+    }
+
+    /// <summary>Closes it without asking.</summary>
+    private async Task RemoveAsync(DocumentTab tab)
+    {
         var at = Tabs.IndexOf(tab);
         if (at < 0) return;
-        if (!await CanLoseWorkAsync([tab], T.CloseTab)) return;
         if (SelectedTab == tab) SelectedTab = at + 1 < Tabs.Count ? Tabs[at + 1] : at > 0 ? Tabs[at - 1] : null;
         Tabs.Remove(tab);
         await tab.CloseAsync();

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Structure;
 
 namespace KinSQL.Desktop.Connections;
 
@@ -15,6 +16,13 @@ public sealed class Catalog(SqlSession session)
     public Task<IReadOnlyList<SchemaObject>> ObjectsAsync(string schema) => Once($"o\0{schema}", () => session.ListObjectsAsync(schema));
 
     public Task<TableInfo> TableAsync(string schema, string table) => Once($"t\0{schema}\0{table}", () => session.DescribeAsync(schema, table));
+
+    /// <summary>Everything that a table or a view has.</summary>
+    public Task<TableDetails> InspectAsync(SchemaObject item) => Once($"i\0{item.Schema}\0{item.Name}", () => session.InspectAsync(item));
+
+    public Task<IReadOnlyList<DefinitionPart>> DefineAsync(SchemaObject item) => Once($"d\0{item.Schema}\0{item.Name}", () => session.DefineAsync(item));
+
+    public Task<IReadOnlyList<Grant>> GrantsAsync(SchemaObject item) => Once($"g\0{item.Schema}\0{item.Name}", () => session.ListGrantsAsync(item));
 
     /// <summary>It changes all the time, so it is asked each time.</summary>
     public Task<long?> EstimateRowsAsync(string schema, string table) => Task.Run(() => session.EstimateRowsAsync(schema, table));

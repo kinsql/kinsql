@@ -182,6 +182,7 @@ public sealed class ResultGrid : Grid
             Add(edits.State(row) == RowState.Deleted ? t.KeepRow : t.DeleteRow, true, DeleteRow);
             Add(t.AddRow, true, AddRow);
         }
+        if (_cells.HeaderPressed is { } sort && Store is { } store) Add(t.SortBy(store.Columns[column].Name), true, () => sort(column));
         menu.Open(_cells);
         e.Handled = true;
 
@@ -246,6 +247,7 @@ public sealed class ResultGrid : Grid
         private static readonly Typeface Regular = new(FontFamily.Default);
         private static readonly Typeface Mono = new(new FontFamily("avares://KinSQL/Assets/Fonts#DM Mono"));
         private static readonly Typeface Italic = new(FontFamily.Default, FontStyle.Italic);
+        private static readonly Cursor Hand = new(StandardCursorType.Hand);
         private static readonly Cursor Resize = new(StandardCursorType.SizeWestEast);
 
         private ResultStore? _store;
@@ -404,7 +406,7 @@ public sealed class ResultGrid : Grid
                 if (_edits != null)
                 {
                     _edits.Changed += OnEdited;
-                    foreach (var key in _edits.Table.Key) _widths[key] = Math.Max(_widths[key], WidthOf(_store!.Columns[key].Name, Mono) + KeyWidth);
+                    MakeRoom();
                 }
                 OnEdited();
             }
@@ -458,6 +460,8 @@ public sealed class ResultGrid : Grid
                 _setByUser = new bool[_widths.Length];
                 _shown = [.. _widths];
                 _sized = false;
+                Order = null;
+                MakeRoom();
                 LookAgain();
                 _rows = 0;
                 _top = _left = 0;
@@ -667,13 +671,24 @@ public sealed class ResultGrid : Grid
             if (!_texts.TryGetValue(key, out var text))
             {
                 text = value != null ? Layout(OneLine(value.Length > MaxShownText ? value[..MaxShownText] + "…" : value), FaceOf(column), _palette!.Text)
-                    : Layout(isSet ? Settings.Current.NullText : Texts.Current.DefaultValue, Italic, _palette!.Faint);
+                    : isSet ? Layout(Settings.Current.NullText, Italic, _palette!.Faint) : Layout(DefaultOf(column), Regular, _palette!.Faint);
                 if (_store!.Columns[column].IsNumber && value != null) FitNumber(column, text);
                 Cut(text, column);
             }
             _nextTexts[key] = text;
             return text;
         }
+
+        /// <summary>What the server writes if nothing is given.</summary>
+        private string DefaultOf(int column) => _edits?.Table.Columns[column] switch
+        {
+            { IsAuto: true } => Texts.Current.Automatic,
+            { Default: { Length: > 0 } value } => OneLine(value.Length > 80 ? value[..80] : value),
+            { IsNullable: true } => Settings.Current.NullText,
+            // It has to be written, or the server refuses the row.
+            { IsGenerated: false } => Texts.Current.Required,
+            _ => Texts.Current.DefaultValue,
+        };
 
         private void Cut(FormattedText text, int column)
         {
@@ -722,18 +737,21 @@ public sealed class ResultGrid : Grid
                     if (!_texts.TryGetValue(key, out var text))
                     {
                         text = Layout(store.Columns[c].Name, Mono, _palette.Header2);
-                        text.MaxTextWidth = Math.Max(1, _shown[c] - 2 * CellPadding - (IsKey(c) ? KeyWidth : 0));
+                        text.MaxTextWidth = Math.Max(1, _shown[c] - 2 * CellPadding - (MarkOf(c) != IconKind.None ? KeyWidth : 0) - (Order?.Column == c ? KeyWidth : 0));
                         text.MaxLineCount = 1;
                         text.Trimming = TextTrimming.CharacterEllipsis;
                     }
                     _nextTexts[key] = text;
                     var start = x + CellPadding;
-                    if (IsKey(c))
+                    var isSorted = Order?.Column == c;
+                    if (MarkOf(c) is not IconKind.None and var mark)
                     {
-                        Icon.Draw(context, IconKind.Key, new Rect(start, 0, 13, HeaderHeight), _palette.Accent, size: 13);
+                        Icon.Draw(context, mark, new Rect(start, 0, 13, HeaderHeight), _palette.Accent, size: 13);
                         start += KeyWidth;
                     }
-                    else if (store.Columns[c].IsNumber) start = x + _shown[c] - CellPadding - text.Width;
+                    // A key also goes over its numbers.
+                    if (store.Columns[c].IsNumber) start = Math.Max(start, x + _shown[c] - CellPadding - text.Width - (isSorted ? KeyWidth - 6 : 0));
+                    if (isSorted) Icon.Draw(context, Order!.Value.IsDescending ? IconKind.ArrowDown : IconKind.ArrowUp, new Rect(start + text.Width + 7, 0, 12, HeaderHeight), _palette.Accent, size: 12);
                     context.DrawText(text, new Point(start, (HeaderHeight - text.Height) / 2));
                     context.FillRectangle(_palette.Line, new Rect(x + _shown[c] - 1, 0, 1, HeaderHeight));
                 }
@@ -743,6 +761,49 @@ public sealed class ResultGrid : Grid
         }
 
         private bool IsKey(int column) => _edits?.Table.Key.Contains(column) == true;
+
+        private IconKind MarkOf(int column) => _marks != null && _marks.TryGetValue(_store!.Columns[column].Name, out var mark) ? mark : IsKey(column) ? IconKind.Key : IconKind.None;
+
+        private IReadOnlyDictionary<string, IconKind>? _marks;
+
+        /// <summary>The icons that go before the names of some columns.</summary>
+        public IReadOnlyDictionary<string, IconKind>? Marks
+        {
+            get => _marks;
+            set
+            {
+                _marks = value;
+                MakeRoom();
+                _texts.Clear();
+                Refresh();
+            }
+        }
+
+        /// <summary>Makes the names fit with their icons.</summary>
+        private void MakeRoom()
+        {
+            for (var c = 0; c < _widths.Length; c++)
+            {
+                var extra = (MarkOf(c) != IconKind.None ? KeyWidth : 0) + (Order?.Column == c ? KeyWidth : 0);
+                if (extra > 0 && !_setByUser[c]) _widths[c] = Math.Max(_widths[c], WidthOf(_store!.Columns[c].Name, Mono) + extra);
+            }
+        }
+
+        /// <summary>The rows are sorted by this column.</summary>
+        public (int Column, bool IsDescending)? Order
+        {
+            get;
+            set
+            {
+                field = value;
+                MakeRoom();
+                _texts.Clear();
+                Refresh();
+            }
+        }
+
+        /// <summary>If it is not null, the names of the columns can be pressed.</summary>
+        public Action<int>? HeaderPressed { get; set; }
 
         private int ColumnAt(double x, out double end)
         {
@@ -777,6 +838,11 @@ public sealed class ResultGrid : Grid
                 e.Pointer.Capture(this);
                 return;
             }
+            if (point.Y < HeaderHeight && ColumnAt(point.X, out _) is >= 0 and var header && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            {
+                HeaderPressed?.Invoke(header);
+                return;
+            }
             var place = (long)(_top + (point.Y - HeaderHeight) / RowHeight);
             if (point.Y < HeaderHeight || place >= _rows || ColumnAt(point.X, out _) is not (>= 0 and var column)) return;
             Select(RowAt(place), column);
@@ -801,7 +867,7 @@ public sealed class ResultGrid : Grid
             var point = e.GetPosition(this);
             if (_resizing < 0)
             {
-                Cursor = GripAt(point) >= 0 ? Resize : null;
+                Cursor = GripAt(point) >= 0 ? Resize : HeaderPressed != null && point.Y < HeaderHeight && ColumnAt(point.X, out _) >= 0 ? Hand : null;
                 return;
             }
             // From here on the user decides, so nothing moves by itself.

@@ -20,6 +20,8 @@ public sealed class RowEdits(EditableTable table, ResultStore store)
 
     public int Count => _changed.Count + _deleted.Count + _added.Count;
     public int Added => _added.Count;
+    public int Edited => _changed.Count;
+    public int Deleted => _deleted.Count;
 
     public RowState State(long row) =>
         row >= store.RowCount ? RowState.Added : _deleted.Contains(row) ? RowState.Deleted : _changed.ContainsKey(row) ? RowState.Changed : RowState.Same;

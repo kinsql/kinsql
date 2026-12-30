@@ -38,6 +38,7 @@ public sealed partial class ExplorerRow(ExplorerKind kind, ExplorerRow? parent, 
         ExplorerKind.Column => IconKind.Columns3,
         _ => IconKind.Info,
     };
+    public bool IsTables => Kind == ExplorerKind.Tables;
     public bool IsConnection => Kind == ExplorerKind.Connection;
     public bool IsData => Kind is ExplorerKind.Table or ExplorerKind.View;
 

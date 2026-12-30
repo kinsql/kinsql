@@ -607,6 +607,170 @@ public abstract class Texts
     public abstract KinSQL.Core.Transfer.DateOrder UsualDates { get; }
     public string SizeOf(long bytes) => Size(bytes);
 
+    public abstract string ContinueEditing { get; }
+    public abstract string OpenInEditor { get; }
+    public abstract string ApplyChanges(int count);
+    public abstract string AppliedTogether { get; }
+    public abstract string AppliedOneByOne { get; }
+    public abstract string AppliedInTransaction { get; }
+    public abstract string OthersChanges { get; }
+    public abstract string OthersChangesText { get; }
+    public abstract string IsProductionTitle(string name);
+    public abstract string IsProductionText { get; }
+    public abstract string Automatic { get; }
+    public abstract string EditsSummary(int added, int changed, int deleted);
+
+    public abstract string ApplyingChanges { get; }
+    public abstract string ChangesApplied(TimeSpan elapsed);
+    public abstract string ChangeFailed(string error, int number, int saved, int all);
+    public abstract string NotConnectedYet { get; }
+    public abstract string WrongFilter { get; }
+    public abstract string DiscardStructureQuestion(string name);
+
+    public abstract string Row { get; }
+    public abstract string ImportShort { get; }
+    public abstract string AddFilter { get; }
+    public abstract string ApplyFilter { get; }
+    public abstract string RemoveFilter(string text);
+    public abstract string PreviousRows { get; }
+    public abstract string NextRows { get; }
+    public abstract string SortBy(string column);
+    public abstract string EmptyTable { get; }
+    public abstract string EmptyTableText { get; }
+    public abstract string Loading { get; }
+    public abstract string Value { get; }
+    public abstract string Condition { get; }
+    public abstract string ColumnLabel { get; }
+    public abstract string TableRange(long first, long last, long? all, bool isGuess);
+    public abstract string Name(Core.Editing.FilterKind kind);
+
+    /// <summary>For the markup of the explorer.</summary>
+    public static string NewTableTip => Current.NewTable;
+
+    public abstract string Yes { get; }
+    public abstract string TryAgain { get; }
+    public abstract string NameLabel { get; }
+    public abstract string Type { get; }
+    public abstract string Comment { get; }
+    public abstract string Default { get; }
+    public abstract string DefaultLabel { get; }
+    public abstract string Nullable { get; }
+    public abstract string Method { get; }
+    public abstract string Definition { get; }
+    public abstract string Indexes { get; }
+    public abstract string Constraints { get; }
+    public abstract string SizeLabel { get; }
+    public abstract string Reads { get; }
+    public abstract string Key { get; }
+    public abstract string PartsOf(string name);
+    public abstract string CouldNotRead(string name);
+    public abstract string AddColumn { get; }
+    public abstract string NewColumn { get; }
+    public abstract string RemoveColumn { get; }
+    public abstract string ColumnTitle(string name);
+    public abstract string ColumnCount(int count);
+    public abstract string AllowsNull { get; }
+    public abstract string CommentOfTable { get; }
+    public abstract string NothingPending { get; }
+    public abstract string KeepColumn { get; }
+    public abstract string DropColumn { get; }
+    public abstract string UsedByTitle { get; }
+    public abstract string UsualTypes { get; }
+    public abstract string OnlyRenames(string engine);
+    public abstract string OnlyWhenCreated(string engine);
+    public abstract string NewIndex { get; }
+    public abstract string CreateIndexAction { get; }
+    public abstract string DropIndex { get; }
+    public abstract string DropIndexAction { get; }
+    public abstract string DropIndexTitle(string name);
+    public abstract string NewConstraint { get; }
+    public abstract string CreateConstraintAction { get; }
+    public abstract string DropConstraint { get; }
+    public abstract string DropConstraintAction { get; }
+    public abstract string DropConstraintTitle(string name);
+    public abstract string IndexCount(int count);
+    public abstract string ConstraintCount(int count);
+    public abstract string ConstraintsNotValid(int all, int wrong);
+    public abstract string NotValidated { get; }
+    public abstract string NoIndexes { get; }
+    public abstract string NoConstraints { get; }
+    public abstract string NoReads { get; }
+    public abstract string InvalidIndex { get; }
+    public abstract string ReadsNote(string since);
+    public abstract string MoreAbout(string name);
+    public abstract string Descending { get; }
+    public abstract string ReferencedColumn { get; }
+    public abstract string ReferencedTable { get; }
+    public abstract string OnUpdate { get; }
+    public abstract string OnDelete { get; }
+    public abstract string UniqueIndex { get; }
+    public abstract string WithoutLocking { get; }
+    public abstract string WithoutLockingHelp { get; }
+    public abstract string AlsoIndex { get; }
+    public abstract string ForeignNotIndexed(string engine);
+    public abstract string ForeignNotIndexedText { get; }
+    public abstract string ConditionHelp { get; }
+    public abstract string DropTable { get; }
+    public abstract string DropView { get; }
+    public abstract string DropTableAction { get; }
+    public abstract string DropViewAction { get; }
+    public abstract string DropTableTitle(string name);
+    public abstract string DropViewTitle(string name);
+    public abstract string DropViewText { get; }
+    public abstract string DropTableText(long? rows, int indexes);
+    public abstract string DropTableAndViews(int count);
+    public abstract string ViewsDepend(int count, bool isView);
+    public abstract string TablesReference(int count);
+    public abstract string StopIfUsed { get; }
+    public abstract string StopIfUsedText(string engine);
+    public abstract string DropDependents(int count);
+    public abstract string DropDependentsText(string names, bool andKeys);
+    public abstract string DropReferences { get; }
+    public abstract string DropReferencesText { get; }
+    public abstract string ViewsWillFail { get; }
+    public abstract string WriteToConfirm(string name);
+    public abstract string OnlyToRead { get; }
+    public abstract string LineCount(int count);
+    public abstract string SaveView { get; }
+    public abstract string SaveViewTitle(string name);
+    public abstract string ViewLoaded { get; }
+    public abstract string ViewKeepsColumns { get; }
+    public abstract string ViewKeepsColumnsText { get; }
+    public abstract string ViewIsMadeAgain { get; }
+    public abstract string ViewIsMadeAgainText { get; }
+    public abstract string MaterializedTitle { get; }
+    public abstract string MaterializedText { get; }
+    public abstract string OnlyOneView { get; }
+    public abstract string DependsOn { get; }
+    public abstract string FirstRows(long count);
+    public abstract string Permissions { get; }
+    public abstract string Who { get; }
+    public abstract string Where { get; }
+    public abstract string CanGrant { get; }
+    public abstract string NoGrants { get; }
+    public abstract string NoGrantsText { get; }
+    public abstract string NewTable { get; }
+    public abstract string NewTableLabel { get; }
+    public abstract string CreateTable { get; }
+    public abstract string CreateTableTitle(string name);
+    public abstract string SqlToRun { get; }
+    public abstract string NewTableMissing { get; }
+    public abstract string NoKey { get; }
+    public abstract string MakeAutomatic { get; }
+    public abstract string NotAutomatic { get; }
+    public abstract string MoveUp { get; }
+    public abstract string MoveDown { get; }
+    public abstract string ForeignKeyOf(string name);
+    public abstract string MakeIndexOn(string name);
+    public abstract string ViewStructure { get; }
+    public abstract string ViewDefinition { get; }
+    public abstract string Name(KinSQL.Desktop.Tables.TablePart part, bool isView);
+    public abstract string Name(Core.Structure.ConstraintKind kind);
+    public abstract string Name(Core.Structure.DefinitionKind kind);
+    public abstract string Name(Core.Structure.GrantScope scope);
+
+    public abstract string Required { get; }
+
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 

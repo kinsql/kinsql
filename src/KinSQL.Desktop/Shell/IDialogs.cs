@@ -1,4 +1,5 @@
 using KinSQL.Core.Connections;
+using KinSQL.Core.Sql;
 using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Queries;
@@ -6,6 +7,28 @@ using KinSQL.Desktop.Storage;
 using KinSQL.Desktop.Transfer;
 
 namespace KinSQL.Desktop.Shell;
+
+public enum ReviewAnswer
+{
+    No,
+    Yes,
+    /// <summary>The user wants to have it in the editor, and to run it from there or not.</summary>
+    Open,
+}
+
+/// <summary>SQL that changes something, to look at it before it runs.</summary>
+/// <param name="Action">What the button says.</param>
+public sealed record ReviewRequest(string Title, string Sql, string Action, SqlDialect Dialect)
+{
+    /// <summary>What happens if a part of it fails.</summary>
+    public string Subtitle { get; init; } = "";
+    /// <summary>Its name, if it is a production database.</summary>
+    public string Production { get; init; } = "";
+    /// <summary>Something to know before, and what it is about.</summary>
+    public (string Title, string Text) Note { get; init; }
+    /// <summary>It cannot be undone.</summary>
+    public bool IsDanger { get; init; }
+}
 
 /// <summary>What has to be asked to the user.</summary>
 public interface IDialogs
@@ -16,6 +39,9 @@ public interface IDialogs
     /// <summary>Shows what is going to run and asks for it.</summary>
     /// <param name="isDanger">It is production, or it changes a whole table.</param>
     Task<bool> ConfirmSqlAsync(string question, string sql, string action, bool isDanger, string title = "");
+
+    /// <summary>Shows the changes that are going to be saved.</summary>
+    Task<ReviewAnswer> ReviewAsync(ReviewRequest request);
 
     /// <summary>Asks before an UPDATE or a DELETE that has no condition.</summary>
     /// <param name="canUndo">It can run in a transaction, that the user saves or undoes later.</param>

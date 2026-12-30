@@ -40,8 +40,8 @@ internal sealed class Dialog : UserControl
         _back = Ui.Button(Texts.Current.GoBack, () => Close(false), classes: "ghost", name: "GoBackButton");
         _accept.Height = _back.Height = 35;
         _problem.Child = _problemText;
-        _icon = new Border { Width = 38, Height = 38, CornerRadius = new(5), Margin = new(0, 0, 11, 0) }.Paint(Border.BackgroundProperty, "AccentSoft");
-        Icon = IconKind.Database;
+        _icon = new Border { Width = 38, Height = 38, CornerRadius = new(5), Margin = new(0, 0, 11, 0) };
+        ShowIcon();
         _subtitle.IsVisible = false;
         var words = Ui.Column(0, Ui.Text(title, "title"), _subtitle);
         words.VerticalAlignment = VerticalAlignment.Center;
@@ -83,8 +83,24 @@ internal sealed class Dialog : UserControl
         }
     }
 
-    public IconKind Icon { init { if (!_isToned) _icon.Child = Ui.Icon(value, "accent", 17); } }
-    private bool _isToned;
+    public IconKind Icon
+    {
+        init
+        {
+            _kind = value;
+            ShowIcon();
+        }
+    }
+
+    private IconKind _kind = IconKind.Database;
+    private string _tone = "accent";
+
+    private void ShowIcon()
+    {
+        // Something to be careful with looks like it, unless it has its own icon.
+        _icon.Child = Ui.Icon(_tone != "accent" && _kind == IconKind.Database ? IconKind.TriangleAlert : _kind, _tone, 17);
+        _icon.Paint(Border.BackgroundProperty, _tone == "bad" ? "DangerSoft" : _tone == "warn" ? "WarningSoft" : "AccentSoft");
+    }
 
     /// <summary>The key Enter does not accept it, so it cannot be done without looking.</summary>
     public bool IsDanger
@@ -117,9 +133,8 @@ internal sealed class Dialog : UserControl
 
     private void Tone(string tone)
     {
-        _isToned = true;
-        _icon.Child = Ui.Icon(IconKind.TriangleAlert, tone, 17);
-        _icon.Paint(Border.BackgroundProperty, tone == "bad" ? "DangerSoft" : "WarningSoft");
+        _tone = tone;
+        ShowIcon();
     }
 
     /// <summary>It only says something, so there is nothing to go back from.</summary>

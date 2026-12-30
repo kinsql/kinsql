@@ -47,10 +47,13 @@ internal sealed class SqlColorizer(SqlEditor editor) : DocumentColorizingTransfo
         var scanner = new SqlScanner(text, sql.Dialect.Syntax);
         while (scanner.Next())
         {
-            var brush = scanner.Kind == TokenKind.Word ? BrushOfWord(sql.Dialect, scanner.Text, text.AsSpan(scanner.End), palette) : Brush(scanner.Kind, palette);
-            Paint(from + scanner.Start, from + scanner.End, brush);
+            Paint(from + scanner.Start, from + scanner.End, BrushOf(sql.Dialect, scanner.Kind, scanner.Text, text.AsSpan(scanner.End), palette));
         }
     }
+
+    /// <param name="after">What follows it. A word before a parenthesis is a function.</param>
+    public static IBrush? BrushOf(SqlDialect dialect, TokenKind kind, ReadOnlySpan<char> text, ReadOnlySpan<char> after, SqlPalette palette) =>
+        kind == TokenKind.Word ? BrushOfWord(dialect, text, after, palette) : Brush(kind, palette);
 
     private static IBrush? BrushOfWord(SqlDialect dialect, ReadOnlySpan<char> word, ReadOnlySpan<char> after, SqlPalette palette) =>
         dialect.IsKeyword(word) ? palette.Keyword : after.TrimStart().StartsWith("(") ? palette.Function : null;
