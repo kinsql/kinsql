@@ -21,12 +21,12 @@ env:
   TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
 
 jobs:
-  mysql:
+  test:
     name: ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
-        image: ["mysql:5.7", "mysql:8.4", "mariadb:10.6", "mariadb:11.8"]
+        image: ["mysql:5.7", "mysql:8.4", "mariadb:10.6", "mariadb:11.8", "postgres:12", "postgres:18"]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -35,9 +35,13 @@ jobs:
         env:
           # A server that only exists during this job.
           MYSQL_ROOT_PASSWORD: kinsql-test
-        ports: ["3306:3306"]
+          POSTGRES_PASSWORD: kinsql-test
+        ports: ["3306:3306", "5432:5432"]
     env:
-      KINSQL_TEST_MYSQL: 127.0.0.1;3306;root;kinsql-test
+      KINSQL_TEST_MYSQL: ${{ !startsWith(matrix.image, 'postgres') && '127.0.0.1;3306;root;kinsql-test' || '' }}
+      KINSQL_TEST_POSTGRESQL: ${{ startsWith(matrix.image, 'postgres') && '127.0.0.1;5432;postgres;kinsql-test' || '' }}
+      PGPASSWORD: kinsql-test
+      SKIP: -class- KinSQL.ProviderTests.${{ startsWith(matrix.image, 'postgres') && 'MySqlTests' || 'PostgreSqlTests' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,12 +52,24 @@ jobs:
       - name: Wait for the server
         run: |
           for i in $(seq 60); do
-            mysql --protocol=tcp -h127.0.0.1 -uroot -pkinsql-test -e "SELECT VERSION()" 2>/dev/null && exit 0
+            if [ -n "$KINSQL_TEST_MYSQL" ]; then mysql --protocol=tcp -h127.0.0.1 -uroot -pkinsql-test -e "SELECT VERSION()" 2>/dev/null && exit 0
+            else psql -h127.0.0.1 -Upostgres -c "SELECT VERSION()" 2>/dev/null && exit 0; fi
             sleep 2
           done
           echo "The server did not start"; exit 1
-      - run: dotnet run --project tests/KinSQL.ProviderTests -c Release -- -failSkips
+      - name: Turn on encryption in PostgreSQL
+        if: startsWith(matrix.image, 'postgres')
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=kinsql-test -keyout server.key -out server.crt 2>/dev/null
+          data=$(psql -h127.0.0.1 -Upostgres -Atc "SHOW data_directory")
+          for file in server.key server.crt; do
+            docker cp $file ${{ job.services.server.id }}:$data/$file
+            docker exec ${{ job.services.server.id }} sh -c "chown postgres $data/$file && chmod 600 $data/$file"
+          done
+          psql -h127.0.0.1 -Upostgres -c "ALTER SYSTEM SET ssl = on" -c "SELECT pg_reload_conf()"
+      - name: Tests
+        run: dotnet run --project tests/KinSQL.ProviderTests -c Release -- $SKIP -failSkips
       - name: The same tests as a native executable
         run: |
           dotnet publish tests/KinSQL.ProviderTests -p:Aot=true -c Release -r linux-x64 -o artifacts/provider-tests
-          artifacts/provider-tests/KinSQL.ProviderTests -failSkips
+          artifacts/provider-tests/KinSQL.ProviderTests $SKIP -failSkips
