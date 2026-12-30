@@ -144,8 +144,16 @@ public abstract partial class SqlSession
             }
             catch (Exception e) when (Answered(e, connection) && !IsStopped(e) && !cancel.IsCancellationRequested)
             {
-                // The server refused the statement and undid it. One by one, it says which rows are wrong.
+                state.Doubtful = 0;
                 if (isInside && !await UndoStepAsync(connection)) throw Lose(connection, e);
+                if (batch is [var only])
+                {
+                    Refuse(only.Line, only.Values, e);
+                    batch.Clear();
+                    length = 0;
+                    return;
+                }
+                // The server refused the statement and undid it. One by one, it says which rows are wrong.
                 foreach (var row in batch)
                 {
                     cancel.ThrowIfCancellationRequested();
@@ -154,8 +162,9 @@ public abstract partial class SqlSession
                         state.Line = row.Line;
                         await InsertAllAsync([row.Text], 1);
                     }
-                    catch (Exception problem) when (batch.Count > 0 && Answered(problem, connection) && !IsStopped(problem))
+                    catch (Exception problem) when (Answered(problem, connection) && !IsStopped(problem))
                     {
+                        state.Doubtful = 0;
                         Refuse(row.Line, row.Values, problem);
                     }
                 }

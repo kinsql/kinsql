@@ -156,6 +156,9 @@ public abstract class SqlDialect
         "default_transaction_read_only", "default_transaction_isolation", "default_transaction_deferrable",
     ];
 
+    /// <summary>Whether its files can have orders for its own program, like \connect of psql.</summary>
+    public virtual bool HasClientCommands => false;
+
     /// <summary>Whether it loads rows that follow it in the file, and that are not SQL.</summary>
     public virtual bool IsCopyFromFile(string sql) => false;
 

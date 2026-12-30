@@ -203,4 +203,6 @@ public class PostgreSqlTests : ServerTests
         await Assert.ThrowsAsync<PostgresException>(() => session.ApplyAsync([table.Insert(new Dictionary<int, string?> { [0] = "9", [1] = "1.5" })], Timeout));
         Assert.Equal(1, await Count("SELECT count(*) FROM t"));
     }
+
+    protected override string ManyRows(long count) => $"SELECT g AS k, repeat(md5(g::text), 31) AS a FROM generate_series(1, {count}) g";
 }

@@ -297,4 +297,7 @@ public class MySqlTests : ServerTests
         await session.RollbackAsync(Timeout);
         await Assert.ThrowsAsync<NotUndoneException>(() => session.ApplyAsync([new("INSERT INTO t VALUES (8, 1)", null, default, []), new("INSERT INTO t VALUES (1, 1)", null, default, [])], Timeout));
     }
+
+    protected override string ManyRows(long count) =>
+        $"WITH RECURSIVE a(k) AS (SELECT 0 UNION ALL SELECT k + 1 FROM a WHERE k < 999) SELECT x.k * 1000000 + y.k * 1000 + z.k AS k, REPEAT(MD5(z.k), 31) AS a FROM a x, a y, a z LIMIT {count}";
 }

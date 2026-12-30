@@ -37,6 +37,10 @@ public sealed class EditableTable
     /// <summary>The columns of the result that say which row it is.</summary>
     public IReadOnlyList<int> Key { get; }
 
+    /// <summary>The table that a query reads, as it is written, or an empty text if it is not only one.</summary>
+    public static string NameIn(string sql, SqlDialect dialect) => TableQuery.Read(sql, dialect.Syntax) is not { } query ? ""
+        : (query.Schema.Length > 0 ? dialect.Write(dialect.Resolve(query.Schema, query.IsSchemaQuoted)) + "." : "") + dialect.Write(dialect.Resolve(query.Table, query.IsTableQuoted));
+
     /// <param name="findSchema">Says where the server finds a table if its schema is not written. Null is for a temporary one, that other connections do not see.</param>
     /// <param name="describe">Gives a table without columns if there is none.</param>
     public static async Task<(EditableTable? Table, NotEditableReason Reason)> FindAsync(

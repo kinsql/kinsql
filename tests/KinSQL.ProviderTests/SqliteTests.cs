@@ -112,4 +112,7 @@ public class SqliteTests : ProviderTests
         Assert.Equal([["text"], ["text"], ["text"], ["integer"], ["real"], ["real"]], (await Run(session, "SELECT typeof(a) FROM free ORDER BY id")).Rows);
         Assert.Equal(values, (await Run(session, "SELECT a FROM free ORDER BY id")).Rows.Select(row => row[0]));
     }
+
+    protected override string ManyRows(long count) =>
+        $"WITH RECURSIVE a(k) AS (SELECT 1 UNION ALL SELECT k + 1 FROM a WHERE k < {count}) SELECT k, printf('%0992d', k) AS a FROM a";
 }

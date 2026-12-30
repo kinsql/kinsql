@@ -50,6 +50,8 @@ public sealed class PostgreSqlDialect : SqlDialect
     // The rows of COPY … FROM STDIN are not SQL.
     protected override bool IsNotFollowed(IReadOnlyList<string> words) => words[0] == "copy" && (words.Contains("stdin") || words.Contains("stdout"));
 
+    public override bool HasClientCommands => true;
+
     public override bool IsCopyFromFile(string sql)
     {
         var words = new List<string>();

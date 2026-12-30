@@ -155,4 +155,64 @@ public abstract partial class ProviderTests
         await StillWorks(session);
         Assert.Equal(QueryOutcome.Failed, (await Run(session, HiddenChange)).Outcome);
     }
+
+    /// <summary>How many GB are exported. A tenth of it is imported. It is long, and it needs the space.</summary>
+    private static readonly string? LargeSize = Environment.GetEnvironmentVariable("KINSQL_TEST_TRANSFER_GB");
+
+    protected abstract string ManyRows(long count);
+
+    [Fact]
+    public async Task MovesMoreThanWhatFitsInMemory()
+    {
+        Assert.SkipWhen(LargeSize == null, "There is no KINSQL_TEST_TRANSFER_GB");
+        var count = (long)(double.Parse(LargeSize!, System.Globalization.CultureInfo.InvariantCulture) * 1_000_000);
+        long highest = 0;
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        using var watch = new Timer(_ =>
+        {
+            process.Refresh();
+            highest = Math.Max(highest, process.PrivateMemorySize64);
+        }, null, 0, 100);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await Export(ManyRows(count), new CsvFile(File("large.csv")));
+        Show("export");
+        System.IO.File.Delete(File("large.csv"));
+        await Export(ManyRows(count / 10), new CsvFile(File("part.csv")));
+        await Export(ManyRows(count / 10), new SqlFile(File("part.sql"), Provider.Dialect, "large"));
+        await Admin("CREATE TABLE large (k INT PRIMARY KEY, a VARCHAR(1000))");
+
+        (clock, highest) = (System.Diagnostics.Stopwatch.StartNew(), 0);
+        await using (var session = await OpenToWrite())
+        {
+            var info = await session.DescribeAsync(Schema, "large", Timeout);
+            using var text = System.IO.File.OpenRead(File("part.csv"));
+            var reader = new CsvReader(CsvReader.Open(text, false), ',');
+            reader.Read([]);
+            var result = await session.InsertAsync(new RowInserter(session.Dialect, Schema, "large", [.. info.Columns], info.CanUndo), Rows(reader), ImportPolicy.AllOrNothing, new(), (_, _, _) => { }, Timeout);
+            Assert.True(result is { Outcome: ImportOutcome.Complete } && result.Saved == count / 10, result.ToString());
+            Show("import CSV");
+            await Admin("DELETE FROM large");
+            (clock, highest) = (System.Diagnostics.Stopwatch.StartNew(), 0);
+            using var sql = System.IO.File.OpenRead(File("part.sql"));
+            result = await session.ImportAsync(new ScriptReader(CsvReader.Open(sql, false), session.Dialect.Syntax, false), ImportPolicy.AllOrNothing, new(), Timeout);
+            Assert.True(result.Outcome == ImportOutcome.Complete, result.ToString());
+            Show("import SQL");
+        }
+        Assert.Equal(count / 10, await Count("SELECT COUNT(*) FROM large"));
+        DeleteFiles();
+
+        void Show(string what)
+        {
+            var size = Directory.GetFiles(_files).Max(path => new FileInfo(path).Length);
+            Console.WriteLine($"{Provider.Id} {what}: {size / 1e9:0.0} GB in {clock.Elapsed.TotalSeconds:0} s, highest private memory {highest / 1e6:0} MB");
+            Assert.InRange(highest, 0, 300_000_000);
+        }
+
+        static IEnumerable<(long, IReadOnlyList<string?>)> Rows(CsvReader reader)
+        {
+            var values = new List<string?>();
+            while (reader.Read(values)) yield return (reader.Line, [.. values]);
+        }
+    }
 }
