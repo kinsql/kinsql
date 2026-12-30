@@ -44,6 +44,12 @@ public sealed class QueryRun
 
     public bool CancelRequested => _cancel.IsCancellationRequested;
     public Exception? Error { get; private set; }
+    /// <summary>The rows that it changed, if the server said it.</summary>
+    public long? Affected { get; internal set; }
+    /// <summary>It ended well, but not all of its rows were kept.</summary>
+    public bool IsTruncated { get; internal set; }
+    /// <summary>The results that it gave after the first one, which are not kept.</summary>
+    public int MoreResults { get; internal set; }
     public TimeSpan Elapsed => _elapsed.Elapsed;
 
     /// <summary>

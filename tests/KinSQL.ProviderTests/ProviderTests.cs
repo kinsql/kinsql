@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
+using KinSQL.Core.Results;
 using Xunit;
 
 namespace KinSQL.ProviderTests;
@@ -75,6 +76,143 @@ public abstract class ProviderTests : IAsyncLifetime
         await StillWorks(session);
     }
 
+    protected static byte[] Cells(params string?[] values)
+    {
+        var row = new RowWriter();
+        foreach (var value in values)
+        {
+            if (value == null) row.Null();
+            else row.Text(value);
+        }
+        return row.Row.ToArray();
+    }
+
+    private Task<SqlSession> OpenToWrite() => Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
+
+    private static async Task<QueryRun> Writes(SqlSession session, string sql, QueryOutcome expected = QueryOutcome.Complete)
+    {
+        var run = session.Start(sql, write: true);
+        await Ends(run, expected);
+        (await run.Store)?.Dispose();
+        return run;
+    }
+
+    /// <summary>Only its parameters change between databases.</summary>
+    private string Lock => Provider.IsFile ? "" : " FOR UPDATE";
+
+    [Fact]
+    public async Task WritesOnlyWhenItIsAsked()
+    {
+        await using (var reading = await Open())
+        {
+            Assert.Throws<QueryRefusedException>(() => reading.Start("DELETE FROM t", write: true));
+            await Assert.ThrowsAsync<QueryRefusedException>(() => reading.BeginAsync(Timeout));
+            await Assert.ThrowsAsync<QueryRefusedException>(() => reading.ApplyAsync([], Timeout));
+        }
+        await using var session = await OpenToWrite();
+        Assert.Throws<QueryRefusedException>(() => session.Start("DELETE FROM t"));
+        var refused = await Run(session, HiddenChange);
+        Assert.True(session.NeedsWriting(refused.Run.Error!));
+        Assert.Equal(0, await Count("SELECT n FROM t"));
+
+        Assert.Equal(1, (await Writes(session, "UPDATE t SET n = 5")).Affected);
+        Assert.Equal(5, await Count("SELECT n FROM t"));
+        Assert.Equal(0, (await Writes(session, "DELETE FROM t WHERE id = 99")).Affected);
+        // Afterwards it refuses changes again, also when it failed.
+        Assert.False(session.NeedsWriting((await Writes(session, "INSERT INTO t VALUES (1, 1)", QueryOutcome.Failed)).Error!));
+        Assert.Equal(QueryOutcome.Failed, (await Run(session, HiddenChange)).Outcome);
+        Assert.Equal(5, await Count("SELECT n FROM t"));
+        Assert.Throws<QueryRefusedException>(() => session.Start("DELETE FROM t; DELETE FROM t", write: true));
+        Assert.Throws<QueryRefusedException>(() => session.Start("SAVEPOINT a", write: true));
+    }
+
+    [Fact]
+    public async Task SavesATransactionOrNothing()
+    {
+        await using var session = await OpenToWrite();
+        await session.BeginAsync(Timeout);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.ListSchemasAsync(Timeout));
+        await Writes(session, "INSERT INTO t VALUES (2, 2)");
+        await Writes(session, "INSERT INTO t VALUES (2, 3)", QueryOutcome.Failed);
+        await Writes(session, "INSERT INTO t VALUES (3, 3)");
+        Assert.Equal("3", (await Run(session, "SELECT COUNT(*) FROM t")).Rows[0][0]);
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM t"));
+        await session.CommitAsync(Timeout);
+        Assert.Equal(TransactionState.None, session.Transaction);
+        Assert.Equal(3, await Count("SELECT COUNT(*) FROM t"));
+
+        await session.BeginAsync(Timeout);
+        await Writes(session, "DELETE FROM t");
+        Assert.True(await session.RollbackAsync(Timeout));
+        Assert.Equal(3, await Count("SELECT COUNT(*) FROM t"));
+        Assert.Equal(QueryOutcome.Failed, (await Run(session, HiddenChange)).Outcome);
+        await StillWorks(session);
+
+        // Closing is like undoing.
+        await session.BeginAsync(Timeout);
+        await Writes(session, "DELETE FROM t");
+        await session.DisposeAsync();
+        Assert.Equal(3, await Count("SELECT COUNT(*) FROM t"));
+    }
+
+    [Fact]
+    public async Task EditsOnlyTheRowThatWasSeen()
+    {
+        await Admin("INSERT INTO t VALUES (2, 20)");
+        await Admin("INSERT INTO t VALUES (3, NULL)");
+        await using var session = await OpenToWrite();
+        RowEdit Edit(int id, string? seen, string change) =>
+            new(change, $"SELECT id, n FROM t WHERE id = {id}{Lock}", Cells($"{id}", seen), ["id", "n"]);
+        async Task<EditConflictException> Conflicts(params RowEdit[] edits)
+        {
+            var before = await Count("SELECT SUM(id * 1000 + COALESCE(n, 0)) FROM t");
+            var conflict = await Assert.ThrowsAsync<EditConflictException>(() => session.ApplyAsync(edits, Timeout));
+            Assert.Equal(before, await Count("SELECT SUM(id * 1000 + COALESCE(n, 0)) FROM t"));
+            return conflict;
+        }
+
+        var good = Edit(2, "20", "UPDATE t SET n = 21 WHERE id = 2");
+        var conflict = await Conflicts(good, Edit(3, "5", "UPDATE t SET n = 6 WHERE id = 3"));
+        Assert.Equal((1, ConflictReason.Changed, "n"), (conflict.Index, conflict.Reason, conflict.Detail));
+        Assert.Equal(ConflictReason.Gone, (await Conflicts(good, Edit(9, "5", "DELETE FROM t WHERE id = 9"))).Reason);
+        Assert.Equal(ConflictReason.NotOneRow, (await Conflicts(good, Edit(3, null, "DELETE FROM t"))).Reason);
+
+        await session.ApplyAsync([good, Edit(3, null, "DELETE FROM t WHERE id = 3"), new("INSERT INTO t VALUES (4, 40)", null, default, [])], Timeout);
+        Assert.Equal(61, await Count("SELECT SUM(n) FROM t"));
+
+        // Inside a transaction, only the edits are undone.
+        await session.BeginAsync(Timeout);
+        await Writes(session, "UPDATE t SET n = 1 WHERE id = 1");
+        await Assert.ThrowsAsync<EditConflictException>(() => session.ApplyAsync([Edit(2, "21", "UPDATE t SET n = 0 WHERE id = 2"), good], Timeout));
+        await session.ApplyAsync([Edit(2, "21", "UPDATE t SET n = 22 WHERE id = 2")], Timeout);
+        Assert.Equal(61, await Count("SELECT SUM(n) FROM t"));
+        await session.CommitAsync(Timeout);
+        Assert.Equal(63, await Count("SELECT SUM(n) FROM t"));
+    }
+
+    [Fact]
+    public async Task CancelsAWriteAndUndoesIt()
+    {
+        await using var session = await OpenToWrite();
+        foreach (var inside in (bool[])[false, true])
+        {
+            if (inside) await session.BeginAsync(Timeout);
+            var run = session.Start(EndlessWrite, write: true);
+            await Task.Delay(700, Timeout);
+            run.Cancel();
+            // SQLite undoes the whole transaction, and it is told.
+            var undoesAll = inside && Provider.IsFile;
+            await Ends(run, undoesAll ? QueryOutcome.Failed : QueryOutcome.Canceled);
+            Assert.Equal(undoesAll ? TransactionState.Lost : inside ? TransactionState.Open : TransactionState.None, session.Transaction);
+            if (inside) await session.RollbackAsync(Timeout);
+        }
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM t"));
+        await StillWorks(session);
+    }
+
+    /// <summary>An INSERT in t that takes more than a minute.</summary>
+    protected abstract string EndlessWrite { get; }
+
     [Fact]
     public async Task CancelStopsTheServerAndKeepsTheConnection()
     {
@@ -97,7 +235,7 @@ public abstract class ProviderTests : IAsyncLifetime
     public async Task StopsWhenTheResultIsTooLarge()
     {
         await using var session = await Open();
-        var run = session.Start(Endless[^1], 500_000);
+        var run = session.Start(Endless[^1], maxResultBytes: 500_000);
         using var store = await run.Store;
         await Ends(run, QueryOutcome.TooLarge);
         Assert.True(store!.RowCount > 1000);

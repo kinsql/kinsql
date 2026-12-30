@@ -16,6 +16,8 @@ public class SqliteTests : ProviderTests
     protected override string Schema => "main";
     protected override string HiddenChange => "WITH a AS (SELECT 1) UPDATE t SET n = 1";
 
+    protected override string EndlessWrite => "INSERT INTO t " + Endless[0].Replace("SELECT COUNT(*)", "SELECT x + 1000, 1") + " WHERE x < 0 OR x > 1e12";
+
     protected override string[] Endless { get; } =
     [
         "WITH RECURSIVE a(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM a) SELECT COUNT(*) FROM a",

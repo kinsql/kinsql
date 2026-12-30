@@ -21,6 +21,9 @@ public class MySqlTests : ServerTests
     protected override string Kill(string id) => $"KILL {id}";
     protected override string HiddenChange => "SELECT change_it()";
 
+    protected override string EndlessWrite =>
+        "INSERT INTO t SELECT 1000 + COUNT(*), 1 FROM information_schema.COLUMNS a, information_schema.COLUMNS b, information_schema.COLUMNS c";
+
     protected override string[] Endless { get; } =
     [
         $"SELECT SLEEP(60) AS {Mark}",
@@ -102,5 +105,67 @@ public class MySqlTests : ServerTests
              "línea 1\nlínea 2 😀", "0x00FF", "0.1", """{"a": 12345678901234567890}""", "ñ", "1.5", "0x010203",
              "0x000000000101000000000000000000F03F0000000000000040", "2026-02-00 00:00:00"], rows[0]);
         Assert.All(rows[1], Assert.Null);
+    }
+
+    [Fact]
+    public async Task TellsWhatDoesNotFollowTheTransaction()
+    {
+        await Admin("CREATE TABLE old (id INT PRIMARY KEY) ENGINE = MyISAM");
+        await Admin("CREATE PROCEDURE saves() BEGIN INSERT INTO t VALUES (50, 1); COMMIT; END");
+        await using var session = await Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
+        Task<QueryOutcome> Write(string sql) => session.Start(sql, write: true).Completion;
+
+        await session.BeginAsync(Timeout);
+        Assert.Throws<QueryRefusedException>(() => session.Start("CREATE TABLE other (id INT)", write: true));
+        Assert.Equal(QueryOutcome.Complete, await Write("INSERT INTO old VALUES (1)"));
+        Assert.False(await session.RollbackAsync(Timeout));
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM old"));
+
+        await session.BeginAsync(Timeout);
+        Assert.Equal(QueryOutcome.Complete, await Write("CALL saves()"));
+        Assert.Equal(TransactionState.Ended, session.Transaction);
+        Assert.Throws<TransactionLostException>(() => session.Start("DELETE FROM t", write: true));
+        await session.RollbackAsync(Timeout);
+        Assert.Equal(1, await Count("SELECT COUNT(*) FROM t WHERE id = 50"));
+    }
+
+    [Fact]
+    public async Task KeepsTheModesThatKinSqlNeeds()
+    {
+        await using var session = await Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
+        async Task Write(string sql) => Assert.Equal(QueryOutcome.Complete, await session.Start(sql, write: true).Completion);
+
+        await Write("SET sql_mode = 'NO_BACKSLASH_ESCAPES,NO_ENGINE_SUBSTITUTION'");
+        Assert.DoesNotContain("BACKSLASH", (await Run(session, "SELECT @@sql_mode")).Rows[0][0]);
+        await Write("USE information_schema");
+        Assert.Equal("information_schema", session.DefaultSchema);
+        await Write($"USE {_database}");
+        await Admin("CREATE TABLE small (id INT PRIMARY KEY, name VARCHAR(3))");
+        // The mode of the session would cut it.
+        await Assert.ThrowsAsync<MySqlException>(() => session.ApplyAsync([new("INSERT INTO small VALUES (1, 'long')", null, default, [])], Timeout));
+        Assert.Equal("NO_ENGINE_SUBSTITUTION", (await Run(session, "SELECT @@sql_mode")).Rows[0][0]!.Trim(','));
+        Assert.Equal(0, await Count("SELECT COUNT(*) FROM small"));
+    }
+
+    [Fact]
+    public async Task ADeadlockLosesTheTransaction()
+    {
+        await Admin("INSERT INTO t VALUES (2, 0)");
+        await using var one = await Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
+        await using var two = await Provider.OpenAsync(Settings with { CanWrite = true }, Timeout);
+        await one.BeginAsync(Timeout);
+        await two.BeginAsync(Timeout);
+        await one.Start("UPDATE t SET n = 1 WHERE id = 1", write: true).Completion;
+        await two.Start("UPDATE t SET n = 2 WHERE id = 2", write: true).Completion;
+        var first = one.Start("UPDATE t SET n = 1 WHERE id = 2", write: true);
+        await Task.Delay(300, Timeout);
+        var second = two.Start("UPDATE t SET n = 2 WHERE id = 1", write: true);
+        var outcomes = await Task.WhenAll(first.Completion, second.Completion);
+        var (loser, winner) = outcomes[0] == QueryOutcome.Failed ? (one, two) : (two, one);
+        Assert.Contains(QueryOutcome.Failed, outcomes);
+        Assert.Equal(TransactionState.Lost, loser.Transaction);
+        await Assert.ThrowsAsync<TransactionLostException>(() => loser.CommitAsync(Timeout));
+        await winner.CommitAsync(Timeout);
+        Assert.Equal(winner == one ? 2 : 4, await Count("SELECT SUM(n) FROM t"));
     }
 }

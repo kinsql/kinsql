@@ -7,10 +7,11 @@ using KinSQL.Core.Sql;
 namespace KinSQL.Core.Connections;
 
 /// <summary>
-/// A connection that only reads. The server itself refuses changes: each query runs in a
-/// read-only transaction. It does one thing at a time.
+/// A connection to a server. It does one thing at a time. The server itself refuses changes: each query runs in a
+/// read-only transaction, unless it is started as a write. What writes is never repeated, and if its end is not
+/// known, it is said.
 /// </summary>
-public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings) : IAsyncDisposable
+public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings settings) : IAsyncDisposable
 {
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(3);
@@ -20,6 +21,7 @@ public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings
     private DbConnection? _connection;
     private QueryRun? _running;
     private long _lastUsed;
+    private bool _hasState;
 
     /// <summary>After this time without use, the connection is tried before it is used.</summary>
     internal TimeSpan CheckAfter { get; set; } = TimeSpan.FromSeconds(30);
@@ -31,6 +33,9 @@ public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings
     public string DefaultSchema { get; protected set; } = "";
 
     protected abstract DbConnection CreateConnection();
+
+    /// <summary>Leaves the connection as it has to be: it refuses changes, and texts are read in the way that KinSQL expects.</summary>
+    protected abstract string Setup { get; }
 
     /// <summary>Sets up a connection that was just opened, and checks that the server refuses changes in it.</summary>
     protected abstract Task PrepareAsync(DbConnection connection, CancellationToken cancel);
@@ -76,20 +81,33 @@ public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings
     }
 
     /// <summary>Starts a query. Its rows can be read while they arrive.</summary>
-    /// <exception cref="QueryRefusedException">It could change something.</exception>
-    public QueryRun Start(string sql, long maxResultBytes = 4L * 1024 * 1024 * 1024)
+    /// <param name="write">
+    /// Lets it change things. Without an open transaction, what it does is saved when it ends.
+    /// </param>
+    /// <exception cref="QueryRefusedException">It could change something and it was not started as a write, or it cannot run.</exception>
+    public QueryRun Start(string sql, bool write = false, long maxResultBytes = 4L * 1024 * 1024 * 1024)
     {
-        if (Dialect.RefuseToRead(sql) is { } refusal) throw new QueryRefusedException(refusal);
+        var info = write ? Dialect.Classify(sql) : new StatementInfo(StatementKind.Read) { Refusal = Dialect.RefuseToRead(sql) };
+        if (info.Refusal is { } refusal) throw new QueryRefusedException(refusal);
+        if (info.Kind is not (StatementKind.Read or StatementKind.Write)) throw new InvalidOperationException("Transactions have their own methods");
+        if (write && !settings.CanWrite) throw new QueryRefusedException(new(RefusalReason.ReadOnlyConnection));
+        if (info.Commits && Transaction == TransactionState.Open) throw new QueryRefusedException(new(RefusalReason.CommitsTransaction));
+        CheckTransaction();
         if (_running is { Completion.IsCompleted: false }) throw new InvalidOperationException("A query is already running");
-        return _running = new QueryRun((run, cancel) => FetchAsync(sql, maxResultBytes, run, cancel));
+        return _running = new QueryRun((run, cancel) => FetchAsync(sql, write ? info : null, maxResultBytes, run, cancel));
     }
 
     private async Task<DbConnection> EnsureOpenAsync(CancellationToken cancel)
     {
         if (_connection is { State: ConnectionState.Open } open && await AnswersAsync(open)) return open;
-        // It was lost. Nothing was open in it, because it only reads.
-        if (_connection != null) await CloseAsync(_connection);
-        _connection = null;
+        if (_connection is { } lost) await DiscardAsync(lost);
+        // Going on in another connection as if nothing had happened could change other data than the user expects.
+        if (Transaction == TransactionState.Open) throw Lose(null);
+        if (_hasState)
+        {
+            _hasState = false;
+            throw new StateLostException(null);
+        }
         if (settings.BeforeOpen is { } before) await before(cancel);
         var connection = CreateConnection();
         try
@@ -127,26 +145,29 @@ public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings
         }
     }
 
-    private async Task FetchAsync(string sql, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    /// <param name="write">What it does, or null if it only reads.</param>
+    private async Task FetchAsync(string sql, StatementInfo? write, long maxResultBytes, QueryRun run, CancellationToken cancel)
     {
         await _busy.WaitAsync(cancel);
         try
         {
+            CheckTransaction();
             var connection = await EnsureOpenAsync(cancel);
-            var reading = ReadAsync(connection, sql, maxResultBytes, run, cancel);
-            await Task.WhenAny(reading, DeadlineAsync(reading, cancel));
-            if (!reading.IsCompleted)
-            {
-                // The network does not answer. The driver ends by itself when it finds out.
-                _connection = null;
-                _ = reading.ContinueWith(ended => { _ = ended.Exception; return CloseAsync(connection); }, TaskScheduler.Default);
+            var work = Transaction == TransactionState.Open ? RunInTransactionAsync(connection, sql, write, maxResultBytes, run, cancel)
+                : write != null ? WriteAsync(connection, sql, write, maxResultBytes, run, cancel)
+                : ReadAsync(connection, sql, maxResultBytes, run, cancel);
+            if (!await EndsAsync(work, connection, cancel))
                 throw new OutcomeUnknownException(new TimeoutException("The server did not answer to the request to stop"));
-            }
             try
             {
-                await reading;
+                await work;
             }
-            catch (Exception e) when (cancel.IsCancellationRequested && e is not ResultTooLargeException)
+            catch (Exception e) when (write == null && _hasState && connection.State != ConnectionState.Open && e is not (OutcomeUnknownException or TransactionLostException))
+            {
+                _hasState = false;
+                throw new StateLostException(e);
+            }
+            catch (Exception e) when (cancel.IsCancellationRequested && e is not (ResultTooLargeException or OutcomeUnknownException or TransactionLostException))
             {
                 // While the connection works, the server has answered that it stopped.
                 if (connection.State != ConnectionState.Open) throw new OutcomeUnknownException(e);
@@ -159,6 +180,19 @@ public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings
             _lastUsed = Environment.TickCount64;
             _busy.Release();
         }
+    }
+
+    /// <summary>Waits for the work. After asking it to stop, only for some time.</summary>
+    /// <returns>False if the network does not answer. Then the connection is not used any more.</returns>
+    private async Task<bool> EndsAsync(Task work, DbConnection connection, CancellationToken cancel)
+    {
+        await Task.WhenAny(work, DeadlineAsync(work, cancel));
+        if (work.IsCompleted) return true;
+        // The driver ends by itself when it finds out.
+        _connection = null;
+        if (Transaction == TransactionState.Open) Transaction = TransactionState.Lost;
+        _ = work.ContinueWith(ended => { _ = ended.Exception; return CloseAsync(connection); }, TaskScheduler.Default);
+        return false;
     }
 
     /// <summary>Ends some time after the query was asked to stop, or when it ended.</summary>
@@ -175,33 +209,7 @@ public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings
         await ExecuteAsync(connection, BeginReadOnly, cancel);
         try
         {
-            await using var command = CreateCommand(connection, sql);
-            using var stopping = StopWhenAsked(command, cancel);
-            var reader = await command.ExecuteReaderAsync(cancel);
-            var finished = false;
-            try
-            {
-                var decoder = CreateDecoder(reader);
-                var store = new ResultStore(decoder.Columns, maxResultBytes);
-                run.HasColumns(store);
-                var row = new RowWriter();
-                while (await reader.ReadAsync(cancel))
-                {
-                    // The rows that already arrived are read without checking it. After
-                    // the deadline nobody waits for this, so nothing may be added.
-                    cancel.ThrowIfCancellationRequested();
-                    row.Clear();
-                    decoder.Read(row);
-                    store.Add(row);
-                }
-                finished = true;
-            }
-            finally
-            {
-                // Closing the reader waits for all the rows, unless the server is told to stop.
-                if (!finished) Stop(command);
-                await reader.DisposeAsync();
-            }
+            await ReadRowsAsync(connection, sql, maxResultBytes, run, cancel);
         }
         catch
         {
@@ -209,6 +217,37 @@ public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings
             throw;
         }
         await ExecuteAsync(connection, "ROLLBACK", CancellationToken.None);
+    }
+
+    private async Task ReadRowsAsync(DbConnection connection, string sql, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    {
+        await using var command = CreateCommand(connection, sql);
+        using var stopping = StopWhenAsked(command, cancel);
+        var reader = await command.ExecuteReaderAsync(cancel);
+        var finished = false;
+        try
+        {
+            var decoder = CreateDecoder(reader);
+            var store = new ResultStore(decoder.Columns, maxResultBytes);
+            run.HasColumns(store);
+            var row = new RowWriter();
+            while (await reader.ReadAsync(cancel))
+            {
+                // The rows that already arrived are read without checking it. After
+                // the deadline nobody waits for this, so nothing may be added.
+                cancel.ThrowIfCancellationRequested();
+                row.Clear();
+                decoder.Read(row);
+                store.Add(row);
+            }
+            finished = true;
+        }
+        finally
+        {
+            // Closing the reader waits for all the rows, unless the server is told to stop.
+            if (!finished) Stop(command);
+            await reader.DisposeAsync();
+        }
     }
 
     /// <summary>Ends the transaction after an error, without hiding that error.</summary>
@@ -232,6 +271,8 @@ public abstract class SqlSession(SqlDialect dialect, ConnectionSettings settings
         await _busy.WaitAsync(cancel);
         try
         {
+            // Starting another transaction would end the one of the user.
+            if (Transaction != TransactionState.None) throw new InvalidOperationException("There is an open transaction");
             var connection = await EnsureOpenAsync(cancel);
             await ExecuteAsync(connection, BeginReadOnly, cancel);
             try

@@ -12,6 +12,9 @@ public sealed class FailingProxy : IDisposable
     private volatile bool _silent;
     private volatile int _generation;
     private volatile int _forgotten = -1;
+    private int _requests;
+    private bool _dropsAnswer;
+    private volatile bool _cutsAtAnswer;
 
     public FailingProxy(TestServer server)
     {
@@ -27,6 +30,16 @@ public sealed class FailingProxy : IDisposable
 
     /// <summary>Nothing passes through the connections that are open, and later ones work.</summary>
     public void Forget() => _forgotten = ++_generation;
+
+    /// <summary>Closes all the connections at one of the next things that are sent to the server. Later ones work.</summary>
+    /// <param name="request">Which one, from 1.</param>
+    /// <param name="arrives">Whether the server receives it, and does it, but its answer is lost.</param>
+    public void CutAt(int request, bool arrives) => (_dropsAnswer, _cutsAtAnswer, _requests) = (arrives, false, request);
+
+    /// <summary>Whether the last <see cref="CutAt"/> is still waiting.</summary>
+    public bool IsWaitingToCut => Volatile.Read(ref _requests) > 0;
+
+    public void DoNotCut() => _requests = 0;
 
     /// <summary>Closes all the connections. Later ones work.</summary>
     public void Cut()
@@ -48,8 +61,8 @@ public sealed class FailingProxy : IDisposable
                 var server = new Socket(SocketType.Stream, ProtocolType.Tcp);
                 lock (_sockets) _sockets.AddRange([client, server]);
                 await server.ConnectAsync(_server.Host, _server.Port);
-                _ = CopyAsync(client, server);
-                _ = CopyAsync(server, client);
+                _ = CopyAsync(client, server, true);
+                _ = CopyAsync(server, client, false);
             }
         }
         catch (Exception e) when (e is SocketException or ObjectDisposedException)
@@ -58,7 +71,7 @@ public sealed class FailingProxy : IDisposable
         }
     }
 
-    private async Task CopyAsync(Socket from, Socket to)
+    private async Task CopyAsync(Socket from, Socket to, bool isRequest)
     {
         var buffer = new byte[64 * 1024];
         var generation = _generation;
@@ -67,6 +80,21 @@ public sealed class FailingProxy : IDisposable
             while (await from.ReceiveAsync(buffer) is > 0 and var count)
             {
                 while (_silent || generation < _forgotten) await Task.Delay(50);
+                if (isRequest && Volatile.Read(ref _requests) > 0 && Interlocked.Decrement(ref _requests) == 0)
+                {
+                    if (_dropsAnswer) _cutsAtAnswer = true;
+                    else
+                    {
+                        Cut();
+                        return;
+                    }
+                }
+                if (!isRequest && _cutsAtAnswer)
+                {
+                    _cutsAtAnswer = false;
+                    Cut();
+                    return;
+                }
                 await to.SendAsync(buffer.AsMemory(0, count));
             }
             to.Shutdown(SocketShutdown.Send);

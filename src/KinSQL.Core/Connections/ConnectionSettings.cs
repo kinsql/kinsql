@@ -31,6 +31,11 @@ public sealed record ConnectionSettings
     public string KeyFile { get; init; } = "";
     /// <summary>The name that the certificate has to have, if it is not the host. It is needed with a tunnel.</summary>
     public string ServerName { get; init; } = "";
+    /// <summary>
+    /// Lets the session change things, only when it is asked to. The rest of its queries still run in a
+    /// transaction that only reads.
+    /// </summary>
+    public bool CanWrite { get; init; }
     /// <summary>Runs before each connection to the server, for example to open a tunnel.</summary>
     public Func<CancellationToken, Task>? BeforeOpen { get; init; }
 

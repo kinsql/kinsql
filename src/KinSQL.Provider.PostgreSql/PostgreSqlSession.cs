@@ -10,9 +10,20 @@ internal sealed class PostgreSqlSession : SqlSession
 
     // The first ones make values and texts be written always in the same way.
     // lock_timeout: a query that waits for a change of structure makes all the later ones wait too.
-    private const string Setup =
+    protected override string Setup =>
         "SET default_transaction_read_only = on; SET standard_conforming_strings = on; SET bytea_output = hex; SET datestyle = 'ISO, YMD'; " +
-        "SET intervalstyle = postgres; SET extra_float_digits = 1; SET lock_timeout = '10s'";
+        "SET intervalstyle = postgres; SET extra_float_digits = 1; SET lock_timeout = '10s'; SET client_encoding = 'UTF8'";
+
+    protected override string AllowWrites => "SET default_transaction_read_only = off";
+    protected override string BeginWrite => "BEGIN TRANSACTION READ WRITE";
+
+    public override bool NeedsWriting(Exception error) => error is PostgresException { SqlState: PostgresErrorCodes.ReadOnlySqlTransaction };
+
+    protected override async Task<string> ReadDefaultSchemaAsync(DbConnection connection, CancellationToken cancel)
+    {
+        await using var command = CreateCommand(connection, "SELECT current_schema()");
+        return await command.ExecuteScalarAsync(cancel) as string ?? "";
+    }
 
     private readonly NpgsqlDataSource _source;
     private readonly string _schema;
@@ -79,13 +90,13 @@ internal sealed class PostgreSqlSession : SqlSession
         // Extensions are usually in public.
         if (_schema.Length > 0) await ExecuteAsync(connection, $"SET search_path = {Dialect.Quote(_schema)}, public", cancel);
         ServerVersion = $"PostgreSQL {connection.ServerVersion}";
-        await using (var command = CreateCommand(connection, "SELECT current_schema(), (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid = pg_catalog.pg_backend_pid())"))
+        await using (var command = CreateCommand(connection, "SELECT (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid = pg_catalog.pg_backend_pid())"))
         {
             await using var reader = await command.ExecuteReaderAsync(cancel);
             await reader.ReadAsync(cancel);
-            DefaultSchema = await reader.IsDBNullAsync(0, cancel) ? "" : reader.GetString(0);
-            IsEncrypted = !await reader.IsDBNullAsync(1, cancel) && reader.GetString(1) == "t";
+            IsEncrypted = !await reader.IsDBNullAsync(0, cancel) && reader.GetString(0) == "t";
         }
+        DefaultSchema = await ReadDefaultSchemaAsync(connection, cancel);
         await ExecuteAsync(connection, BeginReadOnly, cancel);
         try
         {

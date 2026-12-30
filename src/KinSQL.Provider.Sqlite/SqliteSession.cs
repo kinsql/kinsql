@@ -15,7 +15,7 @@ internal sealed class SqliteSession : SqlSession
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = Path.GetFullPath(settings.Database),
-            Mode = SqliteOpenMode.ReadOnly,
+            Mode = settings.CanWrite ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly,
             Pooling = false,
             DefaultTimeout = 10,
         }.ConnectionString;
@@ -33,6 +33,23 @@ internal sealed class SqliteSession : SqlSession
 
     protected override string BeginReadOnly => "BEGIN";
 
+    // Also for databases that are attached.
+    protected override string Setup => "PRAGMA query_only = 1";
+    protected override string AllowWrites => "PRAGMA query_only = 0";
+    // Nobody else can write from the start, so what is compared cannot change before it is written.
+    protected override string BeginWrite => "PRAGMA query_only = 0; BEGIN IMMEDIATE";
+
+    // There is no network in the middle.
+    protected override bool IsAnswer(Exception error) => error is SqliteException;
+
+    public override bool NeedsWriting(Exception error) => error is SqliteException { SqliteErrorCode: SQLITE_READONLY };
+
+    // A SAVEPOINT would start a transaction instead of failing.
+    protected override Task<bool> IsInTransactionAsync(DbConnection connection) =>
+        Task.FromResult(sqlite3_get_autocommit(((SqliteConnection)connection).Handle!) == 0);
+
+    protected override Task<string> ReadDefaultSchemaAsync(DbConnection connection, CancellationToken cancel) => Task.FromResult("main");
+
     protected override DbConnection CreateConnection() => new SqliteConnection(_connectionString);
 
     protected override RowDecoder CreateDecoder(DbDataReader reader) => new SqliteRowDecoder(reader);
@@ -49,9 +66,11 @@ internal sealed class SqliteSession : SqlSession
 
     protected override async Task PrepareAsync(DbConnection connection, CancellationToken cancel)
     {
-        // Also for databases that are attached. It reads the file, so it fails here if it is not a database.
-        await ExecuteAsync(connection, "PRAGMA query_only = 1; SELECT COUNT(*) FROM sqlite_schema", cancel);
-        if (sqlite3_db_readonly(((SqliteConnection)connection).Handle!, "main") != 1) throw new UnsafeServerException(isTooOld: false);
+        // It reads the file, so it fails here if it is not a database.
+        await ExecuteAsync(connection, $"{Setup}; SELECT COUNT(*) FROM sqlite_schema", cancel);
+        if (!CanWrite && sqlite3_db_readonly(((SqliteConnection)connection).Handle!, "main") != 1) throw new UnsafeServerException(isTooOld: false);
+        await using var command = CreateCommand(connection, "PRAGMA query_only");
+        if (await command.ExecuteScalarAsync(cancel) is not 1L) throw new UnsafeServerException(isTooOld: false);
     }
 
     public override async Task<IReadOnlyList<string>> ListSchemasAsync(CancellationToken cancel = default)

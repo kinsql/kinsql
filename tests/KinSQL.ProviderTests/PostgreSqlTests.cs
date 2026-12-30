@@ -21,6 +21,8 @@ public class PostgreSqlTests : ServerTests
     protected override string Kill(string id) => $"SELECT pg_terminate_backend({id})";
     protected override string HiddenChange => "WITH changed AS (UPDATE t SET n = 1 RETURNING n) SELECT * FROM changed";
 
+    protected override string EndlessWrite => "INSERT INTO t SELECT 1000, 1 FROM pg_sleep(60)";
+
     protected override string[] Endless { get; } =
     [
         $"SELECT pg_sleep(60) AS {Mark}",

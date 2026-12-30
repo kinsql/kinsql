@@ -11,8 +11,17 @@ internal sealed class MySqlSession : SqlSession
     // lock_wait_timeout: a query that waits for a change of structure makes all
     // the later ones wait too, and by default for a day or a year.
     // A connection of an account with init_connect could start without autocommit.
-    private const string Setup =
-        "SET SESSION TRANSACTION READ ONLY; SET SESSION autocommit = 1, lock_wait_timeout = 10, net_write_timeout = 600";
+    // sql_mode: with NO_BACKSLASH_ESCAPES a text would have other statements than the ones that KinSQL sees.
+    protected override string Setup =>
+        "SET SESSION TRANSACTION READ ONLY; SET SESSION autocommit = 1, lock_wait_timeout = 10, net_write_timeout = 600, " +
+        "sql_mode = REPLACE(@@sql_mode, 'NO_BACKSLASH_ESCAPES', '')";
+
+    protected override string AllowWrites => "SET SESSION TRANSACTION READ WRITE";
+    protected override string BeginWrite => "START TRANSACTION READ WRITE";
+
+    // Without the strict mode, the server cuts what does not fit and only gives a warning.
+    protected override (string Before, string After)? StrictEdits =>
+        ("SET @kinsql_mode = @@sql_mode; SET SESSION sql_mode = CONCAT(@@sql_mode, ',STRICT_ALL_TABLES')", "SET SESSION sql_mode = @kinsql_mode");
 
     /// <summary>
     /// MySQL 5.7 has no cipher in common with what .NET uses in Linux. The last two are for it, and
@@ -89,8 +98,27 @@ internal sealed class MySqlSession : SqlSession
             await using var reader = await command.ExecuteReaderAsync(cancel);
             IsEncrypted = await reader.ReadAsync(cancel) && reader.GetString(1).Length > 0;
         }
-        DefaultSchema = connection.Database;
+        DefaultSchema = await ReadDefaultSchemaAsync(connection, cancel);
         await CheckProtectionAsync(connection, cancel);
+    }
+
+    protected override async Task<string> ReadDefaultSchemaAsync(DbConnection connection, CancellationToken cancel)
+    {
+        await using var command = CreateCommand(connection, "SELECT DATABASE()");
+        return await command.ExecuteScalarAsync(cancel) as string ?? "";
+    }
+
+    public override bool NeedsWriting(Exception error) => error is MySqlException { ErrorCode: MySqlErrorCode.CannotExecuteInReadOnlyTransaction };
+
+    protected override async Task<bool> WasAllUndoneAsync(DbConnection connection)
+    {
+        await using var command = CreateCommand(connection, "SHOW WARNINGS");
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            if (Convert.ToInt32(reader.GetValue(1), System.Globalization.CultureInfo.InvariantCulture) == (int)MySqlErrorCode.WarningNotCompleteRollback) return false;
+        }
+        return true;
     }
 
     /// <summary>Compatible servers may accept the words of a read-only transaction and ignore them.</summary>
