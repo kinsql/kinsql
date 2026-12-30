@@ -6,12 +6,22 @@
              xmlns:c="using:KinSQL.Desktop.Connections"
              x:Class="KinSQL.Desktop.Queries.QueryView"
              x:DataType="q:QueryTab">
-  <Grid RowDefinitions="Auto,2*,4,Auto,3*,Auto">
+  <Grid RowDefinitions="Auto,2*,4,Auto,3*,Auto,Auto">
     <Border Padding="8,6" Classes="bar">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
           <Border x:Name="EnvironmentBadge" Classes="badge" IsVisible="False"><TextBlock x:Name="EnvironmentText" /></Border>
-          <Border Classes="badge calm"><TextBlock Text="{Binding T.ReadOnly}" /></Border>
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsTransactionOpen}">
+            <Border Classes="badge warning"><TextBlock Text="{Binding T.TransactionOpen}" /></Border>
+            <Button x:Name="CommitButton" Content="{Binding T.Commit}" Command="{Binding CommitCommand}" IsEnabled="{Binding IsIdle}" />
+            <Button x:Name="RollbackButton" Content="{Binding T.Rollback}" Command="{Binding RollbackCommand}" IsEnabled="{Binding IsIdle}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsTransactionLost}">
+            <Border Classes="badge danger"><TextBlock Text="{Binding T.TransactionLost}" /></Border>
+            <Button x:Name="UnderstoodButton" Content="{Binding T.Understood}" Command="{Binding RollbackCommand}" IsEnabled="{Binding IsIdle}" />
+          </StackPanel>
+          <Button x:Name="BeginButton" Classes="mode" Content="{Binding T.Begin}" Command="{Binding BeginCommand}" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{Binding T.BeginTip}" />
+          <Button x:Name="ModeButton" Classes="mode" Click="OnMode" IsEnabled="{Binding IsIdle}" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <Button x:Name="RunButton" Classes="accent" Content="{Binding T.Run}" Click="OnRun" IsEnabled="{Binding IsIdle}" ToolTip.Tip="Ctrl+Enter" />
@@ -59,7 +69,19 @@
 
     <r:ResultGrid x:Name="Results" Grid.Row="4" />
 
-    <Border Grid.Row="5" Padding="10,5" Classes="bar">
+    <Border x:Name="EditBar" Grid.Row="5" Padding="8,4" Classes="bar" IsVisible="False">
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <StackPanel x:Name="EditButtons" Orientation="Horizontal" Spacing="6">
+          <Button x:Name="AddRowButton" Content="{Binding T.AddRow}" Click="OnAddRow" IsEnabled="{Binding IsIdle}" />
+          <Button x:Name="DeleteRowButton" Content="{Binding T.DeleteRow}" Click="OnDeleteRow" IsEnabled="{Binding IsIdle}" ToolTip.Tip="Del" />
+          <Button x:Name="SaveEditsButton" Classes="accent" Content="{Binding T.SaveChanges}" Click="OnSaveEdits" />
+          <Button x:Name="DiscardEditsButton" Content="{Binding T.DiscardEdits}" Click="OnDiscardEdits" />
+        </StackPanel>
+        <TextBlock x:Name="EditText" VerticalAlignment="Center" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="6" Padding="10,5" Classes="bar">
       <SelectableTextBlock x:Name="StatusText" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="90" />
     </Border>
   </Grid>

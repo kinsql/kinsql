@@ -19,4 +19,6 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
   changed key stops the connection.
 - Certificates of an own authority and of the user.
 - Notices when the network forgot a connection, like after the computer slept.
+- Changes, only when the connection allows them: statements, transactions, and rows edited in the results. The SQL is shown
+  before saving, and a row that somebody else changed is not overwritten.
 - Interface in English and Spanish.

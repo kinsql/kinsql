@@ -9,6 +9,10 @@ public interface IDialogs
     /// <summary>Asks for the data of a connection. It is null if the user goes back.</summary>
     Task<Profile?> EditProfileAsync(Profile? profile);
 
+    /// <summary>Shows what is going to run and asks for it.</summary>
+    /// <param name="isDanger">It is production, or it changes a whole table.</param>
+    Task<bool> ConfirmSqlAsync(string question, string sql, string action, bool isDanger);
+
     /// <summary>
     /// Asks for passwords and tries them. It stays open while they do not work.
     /// </summary>

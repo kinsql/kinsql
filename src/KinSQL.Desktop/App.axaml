@@ -63,6 +63,10 @@
     <Style Selector="Border.badge.danger"><Setter Property="Background" Value="#C22F2F" /></Style>
     <Style Selector="Border.badge.calm"><Setter Property="Background" Value="Transparent" /></Style>
     <Style Selector="Border.badge.calm > TextBlock"><Setter Property="Foreground" Value="{DynamicResource FaintBrush}" /></Style>
+    <Style Selector="Border.badge.warning"><Setter Property="Background" Value="#B25E09" /></Style>
+    <Style Selector="Button.danger"><Setter Property="Background" Value="#C22F2F" /><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.mode"><Setter Property="Background" Value="Transparent" /><Setter Property="FontSize" Value="12" /></Style>
+    <Style Selector="Button.mode.on"><Setter Property="Background" Value="#B25E09" /><Setter Property="Foreground" Value="White" /></Style>
     <Style Selector="Border.find">
       <Setter Property="Background" Value="{DynamicResource BarBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}" />

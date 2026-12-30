@@ -1,3 +1,5 @@
+using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Editor;
@@ -127,6 +129,52 @@ public abstract class Texts
     public abstract string TrustQuestion(HostKey key);
     public abstract string HostNotTrusted(HostKey key);
     public abstract string HostChanged(HostKey key);
+    public abstract string Copy { get; }
+    public abstract string EditCell { get; }
+    public abstract string SetNull { get; }
+    public abstract string AddRow { get; }
+    public abstract string DeleteRow { get; }
+    public abstract string KeepRow { get; }
+    public abstract string DefaultValue { get; }
+    public abstract string SaveChanges { get; }
+    public abstract string DiscardEdits { get; }
+    public abstract string GoOn { get; }
+    public abstract string CloseAnyway { get; }
+    public abstract string Writing { get; }
+    public abstract string AllowWriting { get; }
+    public abstract string StopWriting { get; }
+    public abstract string Begin { get; }
+    public abstract string BeginTip { get; }
+    public abstract string Commit { get; }
+    public abstract string Rollback { get; }
+    public abstract string Understood { get; }
+    public abstract string TransactionOpen { get; }
+    public abstract string TransactionLost { get; }
+    public abstract string TransactionStarted { get; }
+    public abstract string TransactionSaved { get; }
+    public abstract string TransactionUndone { get; }
+    public abstract string NoTransaction { get; }
+    public abstract string NotAllUndone { get; }
+    public abstract string StateLost { get; }
+    public abstract string SavingEdits { get; }
+    public abstract string EditsCanceled { get; }
+    public abstract string CommitUnknown(string error);
+    public abstract string CommitFailed(bool isOpen, string error);
+    public abstract string LostTransaction(TransactionState state, string error);
+    public abstract string EditsFailed(string error);
+    public abstract string EditsSaved(int count);
+    public abstract string EditsInTransaction(int count);
+    public abstract string PendingEdits(int count);
+    public abstract string DiscardEditsQuestion(int count);
+    public abstract string OpenTransactionQuestion(string tab);
+    public abstract string AllowWritingQuestion(string name);
+    public abstract string ConfirmEdits(int count, string name, bool isProduction);
+    public abstract string ConfirmWrites(int count, string name, bool isProduction, bool isBroad);
+    public abstract string HiddenWrite(string name);
+    public abstract string Conflict(ConflictReason reason, long row, string detail);
+    public abstract string NotEditable(NotEditableReason reason);
+    /// <param name="rows">Null if it gave no result.</param>
+    public abstract string WriteOutcome(QueryOutcome outcome, QueryRun run, long? rows, TransactionState transaction, string error);
     public abstract string Kind(SuggestionKind kind);
 
     protected string Number(long value) =>

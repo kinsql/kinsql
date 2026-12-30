@@ -18,6 +18,13 @@ public sealed partial class QueryResult(int number, string sql) : ViewModel, IDi
     [ObservableProperty] public partial string Message { get; set; } = "";
     [ObservableProperty] public partial bool HasProblem { get; set; }
 
+    /// <summary>The changes that are not saved. It is null if the rows cannot be edited.</summary>
+    [ObservableProperty] public partial RowEdits? Edits { get; set; }
+    /// <summary>Why the rows cannot be edited, if the connection allows changes.</summary>
+    [ObservableProperty] public partial string EditProblem { get; set; } = "";
+
+    public bool HasEdits => Edits is { Count: > 0 };
+
     /// <summary>Where the user left the grid.</summary>
     internal GridPlace? Place { get; set; }
 
@@ -25,6 +32,7 @@ public sealed partial class QueryResult(int number, string sql) : ViewModel, IDi
     {
         var store = Store;
         Store = null;
+        Edits = null;
         store?.Dispose();
     }
 }

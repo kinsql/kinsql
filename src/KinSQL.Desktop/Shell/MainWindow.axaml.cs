@@ -211,11 +211,33 @@ public sealed partial class MainWindow : Window, IDialogs
         return await ShowAsync(dialog) ? box.Text!.Trim() : null;
     }
 
+    public Task<bool> ConfirmSqlAsync(string question, string sql, string action, bool isDanger)
+    {
+        var text = new TextBox
+        {
+            Text = sql,
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            MaxHeight = 320,
+            FontSize = 12.5,
+            FontFamily = this.TryFindResource("CodeFont", out var font) && font is Avalonia.Media.FontFamily family ? family : FontFamily,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(text, "SQL");
+        var content = new StackPanel { Spacing = 10, Children = { Dialog.Text(question), text } };
+        return ShowAsync(new Dialog("KinSQL", content, action, width: 640) { IsDanger = isDanger });
+    }
+
     public Task<bool> ConfirmAsync(string question, string action) => ShowAsync(new Dialog("KinSQL", Dialog.Text(question), action));
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         if (_closing) return;
+        if (_model.UnsavedWork() is { } work)
+        {
+            e.Cancel = true;
+            if (_dialogs.Count > 0 || !await ConfirmAsync(work, T.CloseAnyway)) return;
+        }
         // What is written has to be saved, and the servers told to stop, before the window goes away.
         e.Cancel = true;
         _closing = true;

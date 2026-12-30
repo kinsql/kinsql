@@ -13,7 +13,31 @@ People use this with databases of production. These rules come before any featur
 6. **Temporary data is encrypted, limited and deleted**, also when the process is killed.
 7. **Tests that write only accept a server of the same computer**, and only databases that they made.
 
-Rules 2 and 3 are for features that do not exist yet: today KinSQL cannot write.
+## Changing data
+
+- **The mode.** A connection is read-only until the user allows changes, and the window always shows it. Only a connection of
+  development remembers it. The connection of the explorer never writes.
+- **What runs.** Also with changes allowed, what looks like a read runs in a read-only transaction. If the server refuses it, the
+  user is asked before running it as a change. The permission to write is given to one statement and taken away when it ends.
+- **Questions.** In production, each change is shown and confirmed. In the other ones, only what deletes an object or changes
+  all the rows of a table.
+- **Transactions.** `BEGIN`, `COMMIT` and `ROLLBACK` are followed, written or with the buttons. Other ways to control them are
+  refused, and so is a statement that would save the open transaction in MySQL. An error undoes only its statement.
+- **When the connection is lost:**
+
+  | When | What is said |
+  |---|---|
+  | Before the statement is sent | It did not run |
+  | While a statement that is saved by itself runs | Unknown |
+  | With an open transaction | Lost: nothing was saved. Nothing else runs until the user knows it |
+  | After asking to commit | Unknown |
+
+  A new connection is never used as if it were the old one: if there were settings or temporary tables, it is said.
+- **Editing rows.** All the edits are saved, or none. Before each one, the row is locked and all the cells that the user saw are
+  compared, byte by byte. The SQL that is shown is exactly the one that runs. If the end is not known, the edits are not
+  kept to be sent again: the rows are read, and they show what happened.
+- **What cannot be undone.** Tables of engines without transactions, like MyISAM, cannot be edited in the grid. If a statement
+  changes one and it is rolled back, it is said.
 
 ## What is written in this computer
 

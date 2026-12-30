@@ -20,35 +20,6 @@ public sealed class ConnectingTests : IDisposable
         if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
     }
 
-    /// <summary>Somebody who answers what the test says.</summary>
-    private sealed class Person : IDialogs
-    {
-        public bool Accepts { get; set; } = true;
-        public Dictionary<string, string> Passwords { get; } = [];
-        public List<string> Questions { get; } = [];
-        public List<string> Problems { get; } = [];
-        public List<string> Asked { get; } = [];
-
-        public Task<Profile?> EditProfileAsync(Profile? profile) => Task.FromResult<Profile?>(null);
-        public Task<string?> AskNameAsync(string title, string name) => Task.FromResult<string?>(name);
-
-        public Task<bool> ConfirmAsync(string question, string action)
-        {
-            Questions.Add(question);
-            return Task.FromResult(Accepts);
-        }
-
-        public async Task<bool> AskSecretsAsync(string title, IReadOnlyList<NeededSecret> needed, IReadOnlyDictionary<string, string> known, bool canSave, string problem,
-            Func<IReadOnlyDictionary<string, string>, bool, CancellationToken, Task<string?>> attempt)
-        {
-            Asked.AddRange(needed.Select(secret => secret.Name));
-            if (problem.Length > 0) Problems.Add(problem);
-            var result = await attempt(needed.ToDictionary(secret => secret.Name, secret => Passwords.GetValueOrDefault(secret.Name, "")), canSave, CancellationToken.None);
-            if (result != null) Problems.Add(result);
-            return result == null;
-        }
-    }
-
     [Fact]
     public async Task AsksOnceAndWritesNoPassword()
     {

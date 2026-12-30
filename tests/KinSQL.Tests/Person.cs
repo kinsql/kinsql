@@ -1,0 +1,43 @@
+using KinSQL.Desktop.Connections;
+using KinSQL.Desktop.Shell;
+using KinSQL.Desktop.Storage;
+
+namespace KinSQL.Tests;
+
+/// <summary>Somebody who answers what the test says.</summary>
+internal sealed class Person : IDialogs
+{
+    public bool Accepts { get; set; } = true;
+    public Dictionary<string, string> Passwords { get; } = [];
+    public List<string> Questions { get; } = [];
+    public List<string> Problems { get; } = [];
+    public List<string> Asked { get; } = [];
+
+    public Task<Profile?> EditProfileAsync(Profile? profile) => Task.FromResult<Profile?>(null);
+    public Task<string?> AskNameAsync(string title, string name) => Task.FromResult<string?>(name);
+
+    /// <summary>The SQL that was shown to be confirmed.</summary>
+    public List<string> Shown { get; } = [];
+
+    public Task<bool> ConfirmSqlAsync(string question, string sql, string action, bool isDanger)
+    {
+        Shown.Add(sql);
+        return ConfirmAsync(question, action);
+    }
+
+    public Task<bool> ConfirmAsync(string question, string action)
+    {
+        Questions.Add(question);
+        return Task.FromResult(Accepts);
+    }
+
+    public async Task<bool> AskSecretsAsync(string title, IReadOnlyList<NeededSecret> needed, IReadOnlyDictionary<string, string> known, bool canSave, string problem,
+        Func<IReadOnlyDictionary<string, string>, bool, CancellationToken, Task<string?>> attempt)
+    {
+        Asked.AddRange(needed.Select(secret => secret.Name));
+        if (problem.Length > 0) Problems.Add(problem);
+        var result = await attempt(needed.ToDictionary(secret => secret.Name, secret => Passwords.GetValueOrDefault(secret.Name, "")), canSave, CancellationToken.None);
+        if (result != null) Problems.Add(result);
+        return result == null;
+    }
+}

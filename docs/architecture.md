@@ -50,6 +50,13 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
 - `SecretStore` has one version for each system. They call the system directly, without another program or library.
 - `LocalData` is a SQLite database in the folder of the user. Passwords are taken out of any text before it is saved.
 
+## Changing data
+
+- `SqlDialect.Classify` says what a statement does. In case of doubt, it writes.
+- `SqlSession.Writing.cs` has everything that changes data: one statement, a transaction, or a list of `RowEdit`.
+- `EditableTable` finds the table and the key of a result from the text of the query, and writes the SQL of each edit.
+  `RowEdits` keeps what the user changed and has not saved.
+
 ## The states of a query
 
 | State | Meaning |

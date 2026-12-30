@@ -3,7 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using KinSQL.Core.Connections;
 using KinSQL.Desktop.Connections;
+using KinSQL.Desktop.Results;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
 
@@ -56,7 +58,12 @@ public sealed partial class QueryView : UserControl
     {
         if (e.PropertyName == nameof(QueryTab.Selected)) ShowResult();
         // While it runs, the text changes with the rows. Both are drawn together.
-        else if (e.PropertyName is nameof(QueryTab.Status) or nameof(QueryTab.IsRunning)) Results.Refresh();
+        else if (e.PropertyName is nameof(QueryTab.Status) or nameof(QueryTab.IsRunning))
+        {
+            Results.Refresh();
+            if (e.PropertyName == nameof(QueryTab.IsRunning)) ShowEdits();
+        }
+        else if (e.PropertyName == nameof(QueryTab.Transaction)) ShowMode();
         else if (e.PropertyName is nameof(QueryTab.Connection) or nameof(QueryTab.Schema)) ShowConnection();
     }
 
@@ -71,15 +78,82 @@ public sealed partial class QueryView : UserControl
         if (_result != null) _result.PropertyChanged += OnResultChanged;
         Results.Store = _result?.Store;
         Results.Place = _result?.Place;
+        FollowEdits();
     }
 
     private void OnResultChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(QueryResult.Store)) Results.Store = _result?.Store;
+        if (e.PropertyName == nameof(QueryResult.Store))
+        {
+            var place = Results.Place;
+            Results.Edits = null;
+            Results.Store = _result?.Store;
+            Results.Place = place;
+        }
+        else if (e.PropertyName is nameof(QueryResult.Edits) or nameof(QueryResult.EditProblem)) FollowEdits();
+    }
+
+    private RowEdits? _edits;
+
+    private void FollowEdits()
+    {
+        if (_edits != null) _edits.Changed -= ShowEdits;
+        _edits = _result?.Edits;
+        if (_edits != null) _edits.Changed += ShowEdits;
+        Results.Edits = _edits;
+        ShowEdits();
+    }
+
+    private void ShowEdits()
+    {
+        var t = Localization.Texts.Current;
+        EditBar.IsVisible = _tab?.Connection is { CanWrite: true } && (_edits != null || _result is { EditProblem.Length: > 0 });
+        EditButtons.IsVisible = _edits != null;
+        SaveEditsButton.IsEnabled = DiscardEditsButton.IsEnabled = _edits is { Count: > 0 } && _tab is { IsIdle: true };
+        EditText.Text = _edits == null ? _result?.EditProblem : _edits.Count > 0 ? t.PendingEdits(_edits.Count) : "";
+    }
+
+    private void OnAddRow(object? sender, RoutedEventArgs e) => Results.AddRow();
+    private void OnDeleteRow(object? sender, RoutedEventArgs e) => Results.DeleteRow();
+    private void OnDiscardEdits(object? sender, RoutedEventArgs e) => _tab?.DiscardEdits();
+
+    private void OnSaveEdits(object? sender, RoutedEventArgs e)
+    {
+        Results.CloseEditor(true);
+        _ = _tab?.SaveEditsAsync();
+    }
+
+    private void ShowMode()
+    {
+        var t = Localization.Texts.Current;
+        var connection = _tab?.Connection;
+        var canWrite = connection is { CanWrite: true };
+        ModeButton.Content = canWrite ? t.Writing : t.ReadOnly;
+        ModeButton.IsVisible = connection != null;
+        ModeButton.Classes.Set("on", canWrite);
+        ToolTip.SetTip(ModeButton, canWrite ? t.StopWriting : t.AllowWriting);
+        BeginButton.IsVisible = canWrite && _tab!.Transaction == TransactionState.None;
+        ShowEdits();
+    }
+
+    private void OnMode(object? sender, RoutedEventArgs e)
+    {
+        if (_tab?.Connection is { } connection) _ = Model?.AllowWritingAsync(connection, !connection.CanWrite);
+    }
+
+    private Connection? _connection;
+
+    private void OnConnectionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(Connection.CanWrite) or nameof(Connection.Profile)) ShowConnection();
     }
 
     private void ShowConnection()
     {
+        if (_connection != null) _connection.PropertyChanged -= OnConnectionChanged;
+        _connection = _tab?.Connection;
+        if (_connection != null) _connection.PropertyChanged += OnConnectionChanged;
+        ShowMode();
         _changing = true;
         ConnectionBox.ItemsSource = Model?.Connections;
         ConnectionBox.SelectedItem = _tab?.Connection;

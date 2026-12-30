@@ -67,6 +67,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public ObservableCollection<SavedQuery> SavedQueries { get; } = [];
     public ObservableCollection<HistoryEntry> History { get; } = [];
     public ExplorerModel Explorer { get; }
+    public IDialogs Dialogs => _dialogs;
     public string Problem { get; }
     public bool HasProblem => Problem.Length > 0;
     public bool HasNoTabs => Tabs.Count == 0;
@@ -86,8 +87,40 @@ public sealed partial class MainModel : ViewModel, ITabHost
         if (Explorer.Rows.FirstOrDefault(row => row.Connection == connection) is { } row) await Explorer.ExpandAsync(row);
     }
 
+    /// <summary>What would be lost by closing everything, or null.</summary>
+    public string? UnsavedWork() => Tabs.Select(tab => tab.UnsavedWork()).FirstOrDefault(work => work != null);
+
+    private async Task<bool> CanLoseWorkAsync(IEnumerable<QueryTab> tabs, string action)
+    {
+        foreach (var tab in tabs)
+        {
+            if (tab.UnsavedWork() is { } work && !await _dialogs.ConfirmAsync(work, action)) return false;
+        }
+        return true;
+    }
+
+    private IEnumerable<QueryTab> TabsOf(Connection connection) => Tabs.Where(tab => tab.Connection == connection).ToList();
+
+    /// <summary>Lets the tabs of a connection change data, or not any more.</summary>
+    public async Task AllowWritingAsync(Connection connection, bool allow)
+    {
+        if (connection.CanWrite == allow) return;
+        var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;
+        if (allow && isProduction && !await _dialogs.ConfirmAsync(T.AllowWritingQuestion(connection.Name), T.AllowWriting)) return;
+        if (!await CanLoseWorkAsync(TabsOf(connection), T.GoOn)) return;
+        // The sessions that are open were made for the other mode.
+        await Task.WhenAll(TabsOf(connection).Select(tab => tab.CloseSessionAsync()));
+        if (connection.Profile.Environment == DatabaseEnvironment.Development)
+        {
+            connection.Profile = connection.Profile with { Options = connection.Profile.Options with { CanWrite = allow } };
+            await WriteAsync(data => data.Save(connection.Profile));
+        }
+        connection.CanWrite = allow;
+    }
+
     public async Task EditConnectionAsync(Connection connection)
     {
+        if (!await CanLoseWorkAsync(TabsOf(connection), T.GoOn)) return;
         if (await _dialogs.EditProfileAsync(connection.Profile) is not { } profile || profile == connection.Profile) return;
         await DisconnectAsync(connection);
         // They could be of another server.
@@ -99,7 +132,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
 
     public async Task DeleteConnectionAsync(Connection connection)
     {
-        if (!await _dialogs.ConfirmAsync(T.DeleteConnection(connection.Name), T.Delete)) return;
+        if (!await CanLoseWorkAsync(TabsOf(connection), T.GoOn) || !await _dialogs.ConfirmAsync(T.DeleteConnection(connection.Name), T.Delete)) return;
         await DisconnectAsync(connection);
         foreach (var tab in Tabs.Where(tab => tab.Connection == connection)) tab.Connection = null;
         Connections.Remove(connection);
@@ -177,6 +210,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
         }
     }
 
+    public async Task AskToDisconnectAsync(Connection connection)
+    {
+        if (await CanLoseWorkAsync(TabsOf(connection), T.Disconnect)) await DisconnectAsync(connection);
+    }
+
     public async Task DisconnectAsync(Connection connection)
     {
         // The tunnel is the last one, because the others go through it.
@@ -218,6 +256,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         var at = Tabs.IndexOf(tab);
         if (at < 0) return;
         if (tab.IsRunning && !await _dialogs.ConfirmAsync(T.CloseRunningTab, T.CloseTab)) return;
+        if (!await CanLoseWorkAsync([tab], T.CloseTab)) return;
         if (SelectedTab == tab) SelectedTab = at + 1 < Tabs.Count ? Tabs[at + 1] : at > 0 ? Tabs[at - 1] : null;
         Tabs.Remove(tab);
         await tab.CloseAsync();

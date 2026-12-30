@@ -1,3 +1,5 @@
+using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Editor;
@@ -58,6 +60,10 @@ internal sealed class SpanishTexts : Texts
         RefusalReason.WritesFile => "La conexión es de solo lectura y no permite escribir archivos en el servidor.",
         RefusalReason.LocksRows => "La conexión es de solo lectura y no permite bloquear filas.",
         RefusalReason.HasEffects => $"La conexión es de solo lectura y no permite {refusal.Word}, que cambia el servidor.",
+        RefusalReason.TransactionControl => $"{refusal.Word} controla transacciones de una forma no admitida. Sí se admiten BEGIN, COMMIT y ROLLBACK solos, y los botones.",
+        RefusalReason.CommitsTransaction => "El servidor guardaría la transacción abierta antes de ejecutar esta sentencia. Primero hay que confirmarla o deshacerla.",
+        RefusalReason.ReadOnlyConnection => "La conexión es de solo lectura.",
+        RefusalReason.NotSupported => $"{refusal.Word} no se admite aquí.",
         _ => refusal.Word.Length > 0
             ? $"La conexión es de solo lectura y no permite {refusal.Word}."
             : "La conexión es de solo lectura y no permite esta instrucción.",
@@ -141,6 +147,68 @@ internal sealed class SpanishTexts : Texts
     public override string TrustQuestion(HostKey key) => $"El servidor SSH {key.Host}:{key.Port} no es conocido.\n\n{key.Type}\n{key.Fingerprint}\n\nCompárala con la que da el administrador. Si es distinta, alguien podría estar leyendo la conexión.";
     public override string HostNotTrusted(HostKey key) => $"No se aceptó el servidor SSH {key.Host}.";
     public override string HostChanged(HostKey key) => $"LA CLAVE DEL SERVIDOR SSH {key.Host} HA CAMBIADO. Alguien podría estar en medio de la conexión, así que no se hizo. Clave nueva: {key.Fingerprint}. Si el administrador confirma el cambio, usa Olvidar servidores SSH, o corrige el archivo known_hosts de OpenSSH.";
+    public override string Copy => "Copiar";
+    public override string EditCell => "Editar valor";
+    public override string SetNull => "Poner NULL";
+    public override string AddRow => "Añadir fila";
+    public override string DeleteRow => "Borrar fila";
+    public override string KeepRow => "No borrar la fila";
+    public override string DefaultValue => "auto";
+    public override string SaveChanges => "Guardar cambios";
+    public override string DiscardEdits => "Descartar cambios";
+    public override string GoOn => "Continuar";
+    public override string CloseAnyway => "Cerrar de todos modos";
+    public override string Writing => "Cambios permitidos";
+    public override string AllowWriting => "Permitir cambios";
+    public override string StopWriting => "Volver a solo lectura";
+    public override string Begin => "Iniciar transacción";
+    public override string BeginTip => "Sin una transacción, cada sentencia se guarda al terminar.";
+    public override string Commit => "Confirmar";
+    public override string Rollback => "Deshacer";
+    public override string Understood => "Entendido";
+    public override string TransactionOpen => "Transacción abierta";
+    public override string TransactionLost => "Transacción terminada";
+    public override string TransactionStarted => "Transacción iniciada. Nada se guarda hasta confirmarla.";
+    public override string TransactionSaved => "Transacción confirmada: los cambios están guardados.";
+    public override string TransactionUndone => "Transacción deshecha: no se guardó nada.";
+    public override string NoTransaction => "No hay ninguna transacción abierta.";
+    public override string NotAllUndone => "La transacción se deshizo, pero algunas tablas no pueden deshacer cambios, y ahí quedaron GUARDADOS. Las tablas MyISAM son así.";
+    public override string StateLost => "Se perdió la conexión, y con ella sus ajustes y tablas temporales. La sentencia no se ejecutó. La siguiente usa una conexión nueva.";
+    public override string SavingEdits => "Guardando cambios…";
+    public override string EditsCanceled => "Cancelado. No se guardó ningún cambio.";
+    public override string CommitUnknown(string error) => $"SE PERDIÓ LA CONEXIÓN AL GUARDAR. No se sabe si los cambios quedaron guardados. Compruébalo antes de intentarlo de nuevo.\n{error}";
+    public override string CommitFailed(bool isOpen, string error) => isOpen ? $"El servidor no guardó la transacción, y sigue abierta: {error}" : $"El servidor se negó a guardar, y deshizo todo: {error}";
+    public override string LostTransaction(TransactionState state, string error) => (state == TransactionState.Ended ? "Una sentencia terminó la transacción desde dentro. Lo anterior puede haber quedado guardado: compruébalo." : "La transacción se perdió antes de confirmarla, así que no se guardó nada de ella.") + (error.Length > 0 ? $"\n{error}" : "");
+    public override string EditsFailed(string error) => $"No se guardó ningún cambio: {error}";
+    public override string EditsSaved(int count) => count == 1 ? "1 cambio guardado." : $"{Number(count)} cambios guardados.";
+    public override string EditsInTransaction(int count) => $"{Number(count)} cambios hechos en la transacción abierta. Se guardan al confirmarla.";
+    public override string PendingEdits(int count) => count == 1 ? "1 cambio sin guardar" : $"{Number(count)} cambios sin guardar";
+    public override string DiscardEditsQuestion(int count) => count == 1 ? "Hay 1 cambio en las filas sin guardar, y se perderá." : $"Hay {Number(count)} cambios en las filas sin guardar, y se perderán.";
+    public override string OpenTransactionQuestion(string tab) => $"{tab} tiene una transacción abierta. Sus cambios se desharán.";
+    public override string AllowWritingQuestion(string name) => $"{name} es PRODUCCIÓN. Sus pestañas podrán cambiar datos, y cada cambio pedirá confirmación. Vuelve a solo lectura al cerrar KinSQL.";
+    public override string ConfirmEdits(int count, string name, bool isProduction) => $"{(isProduction ? "PRODUCCIÓN. " : "")}{(count == 1 ? "1 cambio" : $"{Number(count)} cambios")} en {name}. Se hacen todos, o ninguno:";
+    public override string ConfirmWrites(int count, string name, bool isProduction, bool isBroad) => $"{(isProduction ? "PRODUCCIÓN. " : "")}{(count == 1 ? "1 sentencia cambia" : $"{Number(count)} sentencias cambian")} {name}.{(isBroad ? " Hay alguna que borra un objeto o cambia TODAS las filas de una tabla." : "")}";
+    public override string HiddenWrite(string name) => $"Esta consulta cambia datos en {name}, y el servidor la rechazó como lectura. Todavía no se hizo nada.";
+    public override string Conflict(ConflictReason reason, long row, string detail) => "No se guardó ningún cambio. " + reason switch { ConflictReason.Gone => $"La fila {Number(row)} ya no está en el servidor, o su clave cambió.", ConflictReason.Changed => $"Alguien cambió {detail} de la fila {Number(row)} después de leerla. Ejecuta la consulta otra vez para verlo.", _ => $"El cambio de la fila {Number(row)} afectaría a {detail} filas y no a 1." };
+    public override string NotEditable(NotEditableReason reason) => "Estas filas no se pueden editar: " + reason switch { NotEditableReason.NoKey => "la tabla no tiene clave primaria ni única.", NotEditableReason.KeyNotShown => "la clave de la tabla no está en el resultado.", NotEditableReason.CannotUndo => "el motor de la tabla no puede deshacer cambios.", _ => "no son directamente las de una tabla." };
+    public override string WriteOutcome(QueryOutcome outcome, QueryRun run, long? rows, TransactionState transaction, string error)
+    {
+        var done = (run.Affected is { } affected ? $"{Number(affected)} filas cambiadas" : "Hecho") + $" en {Seconds(run.Elapsed)}"
+            + (rows is { } count ? $"  ·  {Number(count)} filas" : "") + (run.IsTruncated ? "  ·  no se muestran todas las filas" : "")
+            + (run.MoreResults > 0 ? $"  ·  no se muestran {run.MoreResults} resultados más" : "");
+        return outcome switch
+        {
+            QueryOutcome.Complete => transaction switch
+            {
+                TransactionState.Open => $"{done}. No se guarda hasta confirmar la transacción.",
+                TransactionState.Ended => $"{done}. {LostTransaction(transaction, "")}",
+                _ => $"{done}. Guardado.",
+            },
+            QueryOutcome.Canceled => "Cancelada. El servidor confirmó que se detuvo, y deshizo lo que la sentencia había hecho.",
+            QueryOutcome.Unknown => CommitUnknown(error),
+            _ => $"Error: {error}",
+        };
+    }
     public override string Kind(SuggestionKind kind) => kind switch
     {
         SuggestionKind.Table => "tabla",

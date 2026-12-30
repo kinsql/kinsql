@@ -50,6 +50,18 @@ internal sealed class Dialog : Window
         }
     }
 
+    /// <summary>The key Enter does not accept it, so it cannot be done without looking.</summary>
+    public bool IsDanger
+    {
+        init
+        {
+            if (!value) return;
+            _accept.IsDefault = false;
+            _accept.Classes.Remove("accent");
+            _accept.Classes.Add("danger");
+        }
+    }
+
     private async Task AcceptAsync()
     {
         if (!_accept.IsEnabled) return;

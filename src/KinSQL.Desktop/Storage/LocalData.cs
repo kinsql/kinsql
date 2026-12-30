@@ -34,6 +34,8 @@ public sealed record ProfileOptions
     public string AuthorityFile { get; set; } = "";
     public string CertificateFile { get; set; } = "";
     public string KeyFile { get; set; } = "";
+    /// <summary>Only for development. The other ones are always read-only when KinSQL starts.</summary>
+    public bool CanWrite { get; set; }
 }
 
 [JsonSourceGenerationOptions(UseStringEnumConverter = true)]

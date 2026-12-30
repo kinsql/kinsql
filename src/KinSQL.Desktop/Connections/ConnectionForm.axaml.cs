@@ -59,8 +59,10 @@ public sealed partial class ConnectionForm : UserControl
 
     private static string Written(TextBox box) => box.Text?.Trim() ?? "";
 
-    private ProfileOptions Options() => Provider.IsFile ? new() : new()
+    // The mode is not in this form.
+    private ProfileOptions Options() => Provider.IsFile ? new() { CanWrite = _profile.Options.CanWrite } : new()
     {
+        CanWrite = _profile.Options.CanWrite,
         Hops = !UsesSsh ? [] : JumpBox.IsChecked == true ? [JumpForm.ToHop(), SshForm.ToHop()] : [SshForm.ToHop()],
         AuthorityFile = Written(AuthorityBox),
         CertificateFile = Written(CertificateBox),

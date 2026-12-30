@@ -67,7 +67,7 @@ public sealed class MainWindowTests : IDisposable
     }
 
     /// <summary>To look at it by hand: KINSQL_SHOTS is a folder.</summary>
-    private static void Shoot(Window window, string name)
+    internal static void Shoot(Window window, string name)
     {
         Dispatcher.UIThread.RunJobs();
         var frame = window.CaptureRenderedFrame();

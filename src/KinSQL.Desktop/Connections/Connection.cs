@@ -26,6 +26,13 @@ public sealed partial class Connection(Profile profile) : ViewModel
     [NotifyPropertyChangedFor(nameof(IsConnected))]
     public partial ConnectionState State { get; private set; }
 
+    /// <summary>Whether its tabs can change data. It is turned on by the user, and it is always visible.</summary>
+    [ObservableProperty] public partial bool CanWrite { get; set; } = StartsWriting(profile);
+
+    partial void OnProfileChanged(Profile value) => CanWrite = StartsWriting(value);
+
+    private static bool StartsWriting(Profile profile) => profile.Environment == DatabaseEnvironment.Development && profile.Options.CanWrite;
+
     public bool IsConnected => State == ConnectionState.Connected;
     public string Name => Profile.Name;
     public DatabaseProvider Provider => Providers.Find(Profile.Provider);
@@ -58,7 +65,8 @@ public sealed partial class Connection(Profile profile) : ViewModel
             _password = secrets.GetValueOrDefault(Password, "");
             var hops = Profile.Options.Hops;
             if (hops.Count > 0) _tunnel = new SshTunnel(hops, [.. hops.Select((_, i) => secrets.GetValueOrDefault($"ssh{i}", ""))], hosts, Profile.Host, Profile.Port);
-            _session = await OpenSessionAsync("", cancel);
+            // The one of the explorer never writes.
+            _session = await OpenSessionAsync("", false, cancel);
             Catalog = new Catalog(_session);
             State = ConnectionState.Connected;
         }
@@ -70,7 +78,9 @@ public sealed partial class Connection(Profile profile) : ViewModel
     }
 
     /// <summary>A connection to the server of its own, for a tab.</summary>
-    public async Task<SqlSession> OpenSessionAsync(string schema, CancellationToken cancel = default)
+    public Task<SqlSession> OpenSessionAsync(string schema, CancellationToken cancel = default) => OpenSessionAsync(schema, CanWrite, cancel);
+
+    private async Task<SqlSession> OpenSessionAsync(string schema, bool canWrite, CancellationToken cancel)
     {
         var tunnel = _tunnel;
         if (tunnel != null) await tunnel.EnsureAsync(cancel);
@@ -84,6 +94,7 @@ public sealed partial class Connection(Profile profile) : ViewModel
             Password = _password,
             Database = Profile.Database,
             Schema = schema,
+            CanWrite = canWrite,
             Encryption = Profile.Encryption,
             AuthorityFile = Profile.Options.AuthorityFile,
             CertificateFile = Profile.Options.CertificateFile,

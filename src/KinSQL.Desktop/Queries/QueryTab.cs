@@ -2,10 +2,12 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Editor;
+using KinSQL.Desktop.Results;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
 
@@ -107,25 +109,33 @@ public sealed partial class QueryTab : ViewModel
             Status = T.ChooseConnection;
             return;
         }
-        IsRunning = true;
-        _stop = false;
-        try
+        await BusyAsync(async () =>
         {
-            var statements = await find();
+            var texts = await find();
             // All of them are looked at before running the first one.
-            if (statements.Count == 0) throw new QueryRefusedException(new Refusal(RefusalReason.Empty));
-            foreach (var sql in statements)
-            {
-                if (Document.Dialect.RefuseToRead(sql) is { } refusal) throw new QueryRefusedException(refusal);
-            }
+            var statements = Look(texts, connection);
+            if (HasEdits && !await _host.Dialogs.ConfirmAsync(T.DiscardEditsQuestion(EditCount), T.DiscardEdits)) return;
+            if (!await ConfirmWritesAsync(statements, connection)) return;
             if (!connection.IsConnected && !await _host.ConnectAsync(connection)) return;
             Clear();
             Status = T.Connecting;
-            _session ??= await connection.OpenSessionAsync(Schema);
+            var session = await SessionAsync(connection);
             for (var i = 0; i < statements.Count && !_stop; i++)
             {
-                if (!await RunOneAsync(_session, connection, i + 1, statements[i])) break;
+                if (!await RunOneAsync(session, connection, i + 1, statements[i])) break;
             }
+        });
+    }
+
+    private async Task BusyAsync(Func<Task> work)
+    {
+        if (IsRunning) return;
+        IsRunning = true;
+        _stop = false;
+        _waiting = new CancellationTokenSource();
+        try
+        {
+            await work();
         }
         catch (Exception error)
         {
@@ -134,16 +144,56 @@ public sealed partial class QueryTab : ViewModel
         finally
         {
             _run = null;
+            _waiting = null;
             IsRunning = IsStopping = false;
+            ShowTransaction();
         }
     }
 
-    private async Task<bool> RunOneAsync(SqlSession session, Connection connection, int number, string sql)
+    private async Task<SqlSession> SessionAsync(Connection connection) => _session ??= await connection.OpenSessionAsync(Schema);
+
+    private sealed record Ready(string Sql, StatementInfo Info);
+
+    /// <summary>What each statement does.</summary>
+    /// <exception cref="QueryRefusedException">One of them cannot run. None did.</exception>
+    private List<Ready> Look(List<string> texts, Connection connection)
     {
-        var started = DateTimeOffset.Now;
-        var run = _run = session.Start(sql);
-        if (_stop) run.Cancel();
-        var result = new QueryResult(number, sql);
+        if (texts.Count == 0) throw new QueryRefusedException(new Refusal(RefusalReason.Empty));
+        var isOpen = Transaction == TransactionState.Open;
+        var ready = new List<Ready>();
+        foreach (var sql in texts)
+        {
+            var info = connection.CanWrite ? Document.Dialect.Classify(sql) : new(StatementKind.Read) { Refusal = Document.Dialect.RefuseToRead(sql) };
+            if (info.Refusal is { } refusal) throw new QueryRefusedException(refusal);
+            if (info.Commits && isOpen) throw new QueryRefusedException(new(RefusalReason.CommitsTransaction));
+            if (info.Kind == StatementKind.Begin && isOpen) throw new QueryRefusedException(new(RefusalReason.TransactionControl, "BEGIN"));
+            isOpen = info.Kind switch { StatementKind.Begin => true, StatementKind.Commit or StatementKind.Rollback => false, _ => isOpen };
+            ready.Add(new(sql, info));
+        }
+        return ready;
+    }
+
+    /// <summary>In production every change is confirmed. In the other ones, only what changes a whole table.</summary>
+    private async Task<bool> ConfirmWritesAsync(List<Ready> statements, Connection connection)
+    {
+        var writes = statements.Where(statement => statement.Info.Kind == StatementKind.Write).ToList();
+        var isBroad = writes.Any(statement => statement.Info.IsBroad);
+        var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;
+        if (writes.Count == 0 || !(isProduction || isBroad)) return true;
+        var shown = isProduction ? writes : [.. writes.Where(statement => statement.Info.IsBroad)];
+        return await _host.Dialogs.ConfirmSqlAsync(T.ConfirmWrites(writes.Count, connection.Name, isProduction, isBroad), Join(shown.Select(statement => statement.Sql)), T.Run, isDanger: true);
+    }
+
+    private static string Join(IEnumerable<string> statements)
+    {
+        const int Most = 100_000;
+        var text = string.Join(";\n\n", statements) + ";";
+        return text.Length > Most ? $"{text[..Most]}\n…" : text;
+    }
+
+    private async Task<bool> RunOneAsync(SqlSession session, Connection connection, int number, Ready statement)
+    {
+        var result = new QueryResult(number, statement.Sql);
         if (Results.Count == MaxResults)
         {
             Results[0].Dispose();
@@ -152,16 +202,207 @@ public sealed partial class QueryTab : ViewModel
         Results.Add(result);
         HasSeveralResults = Results.Count > 1;
         Selected = result;
+        if (statement.Info.Kind is StatementKind.Begin or StatementKind.Commit or StatementKind.Rollback)
+            return await ControlAsync(session, connection, statement.Info.Kind, result);
+
+        var isWrite = statement.Info.Kind == StatementKind.Write;
+        var (run, outcome) = await FollowAsync(session, connection, result, isWrite);
+        if (!isWrite && connection.CanWrite && outcome == QueryOutcome.Failed && session.NeedsWriting(run.Error!) && !_stop)
+        {
+            // It looked like a read. The server refused it, so nothing was done.
+            var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;
+            if (!await _host.Dialogs.ConfirmSqlAsync(T.HiddenWrite(connection.Name), result.Sql, T.Run, isProduction || statement.Info.IsBroad)) return false;
+            result.Store?.Dispose();
+            result.Store = null;
+            (run, outcome) = await FollowAsync(session, connection, result, write: isWrite = true);
+        }
+        if (isWrite && statement.Info.LeavesState | statement.Info.IsBroad | statement.Info.Commits) connection.Catalog?.Forget();
+        if (outcome == QueryOutcome.Complete && !isWrite) await FindTableAsync(session, connection, result);
+        return outcome == QueryOutcome.Complete && session.Transaction is TransactionState.None or TransactionState.Open;
+    }
+
+    private async Task<(QueryRun Run, QueryOutcome Outcome)> FollowAsync(SqlSession session, Connection connection, QueryResult result, bool write)
+    {
+        var started = DateTimeOffset.Now;
+        var run = _run = session.Start(result.Sql, write);
+        if (_stop) run.Cancel();
         ShowProgress();
         result.Store = await run.Store;
         var outcome = await run.Completion;
         _run = null;
         var rows = result.Store?.RowCount ?? 0;
         result.HasProblem = outcome != QueryOutcome.Complete;
-        result.Message = Status = T.Outcome(outcome, T.Rows(rows, run.Elapsed), run.Error == null ? "" : Errors.Describe(run.Error));
-        _host.Ran(new(connection.Profile.Id, connection.Name, Schema, sql, started, run.Elapsed, rows, outcome.ToString()), session.Dialect.Syntax);
+        result.Message = Status = write
+            ? T.WriteOutcome(outcome, run, result.Store?.RowCount, session.Transaction, run.Error == null ? "" : Errors.Describe(run.Error))
+            : T.Outcome(outcome, T.Rows(rows, run.Elapsed), run.Error == null ? "" : Errors.Describe(run.Error));
+        _host.Ran(new(connection.Profile.Id, connection.Name, Schema, result.Sql, started, run.Elapsed, run.Affected ?? rows, outcome.ToString()), session.Dialect.Syntax);
+        ShowTransaction();
+        return (run, outcome);
+    }
+
+    // Transactions
+
+    private CancellationTokenSource? _waiting;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTransactionOpen), nameof(IsTransactionLost))]
+    public partial TransactionState Transaction { get; private set; }
+
+    public bool IsTransactionOpen => Transaction == TransactionState.Open;
+    public bool IsTransactionLost => Transaction is TransactionState.Lost or TransactionState.Ended;
+
+    private void ShowTransaction() => Transaction = _session?.Transaction ?? TransactionState.None;
+
+    private async Task<bool> ControlAsync(SqlSession session, Connection connection, StatementKind kind, QueryResult? result)
+    {
+        var (started, clock) = (DateTimeOffset.Now, System.Diagnostics.Stopwatch.StartNew());
+        var cancel = _waiting?.Token ?? CancellationToken.None;
+        string message;
+        var outcome = QueryOutcome.Complete;
+        try
+        {
+            switch (kind)
+            {
+                case StatementKind.Begin:
+                    await session.BeginAsync(cancel);
+                    message = T.TransactionStarted;
+                    break;
+                case StatementKind.Commit when session.Transaction == TransactionState.None:
+                    message = T.NoTransaction;
+                    break;
+                case StatementKind.Commit:
+                    await session.CommitAsync(cancel);
+                    message = T.TransactionSaved;
+                    break;
+                default:
+                    var state = session.Transaction;
+                    message = !await session.RollbackAsync(cancel) ? T.NotAllUndone : state == TransactionState.Open ? T.TransactionUndone : T.NoTransaction;
+                    break;
+            }
+        }
+        catch (Exception error)
+        {
+            outcome = error is OutcomeUnknownException ? QueryOutcome.Unknown : QueryOutcome.Failed;
+            message = error is OutcomeUnknownException ? T.CommitUnknown(Errors.Describe(error)) : Errors.Describe(error);
+        }
+        Status = message;
+        if (result != null) (result.Message, result.HasProblem) = (message, outcome != QueryOutcome.Complete);
+        ShowTransaction();
+        _host.Ran(new(connection.Profile.Id, connection.Name, Schema, kind.ToString().ToUpperInvariant(), started, clock.Elapsed, 0, outcome.ToString()), session.Dialect.Syntax);
         return outcome == QueryOutcome.Complete;
     }
+
+    [RelayCommand]
+    private Task BeginAsync() => ControlAsync(StatementKind.Begin);
+
+    [RelayCommand]
+    private Task CommitAsync() => ControlAsync(StatementKind.Commit);
+
+    /// <summary>Also to go on after a transaction that was lost.</summary>
+    [RelayCommand]
+    private Task RollbackAsync() => ControlAsync(StatementKind.Rollback);
+
+    private Task ControlAsync(StatementKind kind) => BusyAsync(async () =>
+    {
+        if (Connection is not { CanWrite: true } connection) return;
+        if (!connection.IsConnected && !await _host.ConnectAsync(connection)) return;
+        await ControlAsync(await SessionAsync(connection), connection, kind, null);
+    });
+
+    // Edits
+
+    public int EditCount => Results.Sum(result => result.Edits?.Count ?? 0);
+    public bool HasEdits => EditCount > 0;
+
+    private async Task FindTableAsync(SqlSession session, Connection connection, QueryResult result)
+    {
+        if (!connection.CanWrite || result.Store is not { } store || connection.Catalog is not { } catalog) return;
+        try
+        {
+            var (table, reason) = await EditableTable.FindAsync(result.Sql, session.Dialect, session.DefaultSchema, store.Columns, catalog.TableAsync);
+            if (table == null) result.EditProblem = T.NotEditable(reason);
+            else result.Edits = new RowEdits(table, store);
+        }
+        catch (Exception error)
+        {
+            // The rows are right. Only that they cannot be edited.
+            result.EditProblem = Errors.Describe(error);
+        }
+    }
+
+    /// <summary>Shows what is going to run, saves all the edits of the selected result or none, and reads the rows again.</summary>
+    public Task SaveEditsAsync() => BusyAsync(async () =>
+    {
+        if (Selected is not { Edits: { Count: > 0 } edits } result || Connection is not { } connection || _session is not { } session) return;
+        var changes = edits.ToEdits();
+        var sql = Join(changes.Select(change => change.Edit.Sql));
+        var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;
+        if (!await _host.Dialogs.ConfirmSqlAsync(T.ConfirmEdits(changes.Count, connection.Name, isProduction), sql, T.SaveChanges, isProduction)) return;
+        var (started, clock) = (DateTimeOffset.Now, System.Diagnostics.Stopwatch.StartNew());
+        var outcome = QueryOutcome.Complete;
+        string message;
+        Status = T.SavingEdits;
+        try
+        {
+            await session.ApplyAsync([.. changes.Select(change => change.Edit)], _waiting!.Token);
+            message = session.Transaction == TransactionState.Open ? T.EditsInTransaction(changes.Count) : T.EditsSaved(changes.Count);
+        }
+        catch (EditConflictException conflict)
+        {
+            outcome = QueryOutcome.Failed;
+            message = T.Conflict(conflict.Reason, changes[conflict.Index].Row + 1, conflict.Detail);
+        }
+        catch (OperationCanceledException)
+        {
+            outcome = QueryOutcome.Canceled;
+            message = T.EditsCanceled;
+        }
+        catch (OutcomeUnknownException error)
+        {
+            outcome = QueryOutcome.Unknown;
+            message = T.CommitUnknown(Errors.Describe(error));
+        }
+        catch (Exception error)
+        {
+            outcome = QueryOutcome.Failed;
+            message = T.EditsFailed(Errors.Describe(error));
+        }
+        ShowTransaction();
+        _host.Ran(new(connection.Profile.Id, connection.Name, Schema, sql, started, clock.Elapsed, outcome == QueryOutcome.Complete ? changes.Count : 0, outcome.ToString()), session.Dialect.Syntax);
+        // If it is not known, a second attempt could insert twice. The rows of the server say what happened.
+        if (outcome is QueryOutcome.Complete or QueryOutcome.Unknown) await ReadAgainAsync(session, connection, result);
+        result.Message = Status = message;
+    });
+
+    private async Task ReadAgainAsync(SqlSession session, Connection connection, QueryResult result)
+    {
+        result.Edits = null;
+        try
+        {
+            var run = _run = session.Start(result.Sql);
+            var store = await run.Store;
+            var outcome = await run.Completion;
+            var old = result.Store;
+            result.Store = store;
+            old?.Dispose();
+            result.HasProblem = outcome != QueryOutcome.Complete;
+            if (outcome == QueryOutcome.Complete) await FindTableAsync(session, connection, result);
+        }
+        catch (Exception error)
+        {
+            result.EditProblem = Errors.Describe(error);
+        }
+        finally
+        {
+            _run = null;
+        }
+    }
+
+    public void DiscardEdits() => Selected?.Edits?.Clear();
+
+    /// <summary>What would be lost by closing the connection of this tab, or null.</summary>
+    public string? UnsavedWork() =>
+        IsTransactionOpen ? T.OpenTransactionQuestion(Title) : HasEdits ? T.DiscardEditsQuestion(EditCount) : null;
 
     /// <summary>Has to be called now and then while it runs.</summary>
     public void ShowProgress()
@@ -179,6 +420,7 @@ public sealed partial class QueryTab : ViewModel
         _stop = IsStopping = true;
         ShowProgress();
         _run?.Cancel();
+        _waiting?.Cancel();
     }
 
     partial void OnSelectedChanged(QueryResult? value)
@@ -201,6 +443,7 @@ public sealed partial class QueryTab : ViewModel
         _session = null;
         if (IsRunning) Cancel();
         await Task.Run(async () => await session.DisposeAsync());
+        ShowTransaction();
     }
 
     public async Task CloseAsync()
@@ -213,6 +456,7 @@ public sealed partial class QueryTab : ViewModel
 /// <summary>What a tab needs from the window.</summary>
 public interface ITabHost
 {
+    IDialogs Dialogs { get; }
     Task<bool> ConnectAsync(Connection connection);
     void Ran(HistoryEntry entry, SqlSyntax syntax);
 }

@@ -1,3 +1,5 @@
+using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Editor;
@@ -58,6 +60,10 @@ internal sealed class EnglishTexts : Texts
         RefusalReason.WritesFile => "The connection is read-only and does not allow writing files in the server.",
         RefusalReason.LocksRows => "The connection is read-only and does not allow locking rows.",
         RefusalReason.HasEffects => $"The connection is read-only and does not allow {refusal.Word}, which changes the server.",
+        RefusalReason.TransactionControl => $"{refusal.Word} controls transactions in a way that is not supported. Plain BEGIN, COMMIT and ROLLBACK are, and the buttons.",
+        RefusalReason.CommitsTransaction => "The server would save the open transaction before running this statement. Commit it or roll it back first.",
+        RefusalReason.ReadOnlyConnection => "The connection is read-only.",
+        RefusalReason.NotSupported => $"{refusal.Word} is not supported here.",
         _ => refusal.Word.Length > 0
             ? $"The connection is read-only and does not allow {refusal.Word}."
             : "The connection is read-only and does not allow this statement.",
@@ -141,6 +147,68 @@ internal sealed class EnglishTexts : Texts
     public override string TrustQuestion(HostKey key) => $"The SSH server {key.Host}:{key.Port} is not known.\n\n{key.Type}\n{key.Fingerprint}\n\nCompare it with the one that the administrator gives. If it is different, somebody could be reading the connection.";
     public override string HostNotTrusted(HostKey key) => $"The SSH server {key.Host} was not accepted.";
     public override string HostChanged(HostKey key) => $"THE KEY OF THE SSH SERVER {key.Host} HAS CHANGED. Somebody could be in the middle of the connection, so it was not made. New key: {key.Fingerprint}. If the administrator confirms the change, use Forget SSH servers, or correct the known_hosts file of OpenSSH.";
+    public override string Copy => "Copy";
+    public override string EditCell => "Edit value";
+    public override string SetNull => "Set to NULL";
+    public override string AddRow => "Add row";
+    public override string DeleteRow => "Delete row";
+    public override string KeepRow => "Do not delete row";
+    public override string DefaultValue => "auto";
+    public override string SaveChanges => "Save changes";
+    public override string DiscardEdits => "Discard changes";
+    public override string GoOn => "Continue";
+    public override string CloseAnyway => "Close anyway";
+    public override string Writing => "Changes allowed";
+    public override string AllowWriting => "Allow changes";
+    public override string StopWriting => "Back to read-only";
+    public override string Begin => "Begin transaction";
+    public override string BeginTip => "Without a transaction, each statement is saved when it ends.";
+    public override string Commit => "Commit";
+    public override string Rollback => "Roll back";
+    public override string Understood => "Understood";
+    public override string TransactionOpen => "Open transaction";
+    public override string TransactionLost => "Transaction ended";
+    public override string TransactionStarted => "Transaction started. Nothing is saved until it is committed.";
+    public override string TransactionSaved => "Transaction committed: the changes are saved.";
+    public override string TransactionUndone => "Transaction rolled back: nothing was saved.";
+    public override string NoTransaction => "There is no open transaction.";
+    public override string NotAllUndone => "The transaction was rolled back, but some tables cannot undo changes, and there they were SAVED. MyISAM tables are like that.";
+    public override string StateLost => "The connection was lost, and with it its settings and temporary tables. The statement did not run. The next one uses a new connection.";
+    public override string SavingEdits => "Saving changes…";
+    public override string EditsCanceled => "Canceled. No change was saved.";
+    public override string CommitUnknown(string error) => $"THE CONNECTION WAS LOST WHILE SAVING. It is not known whether the changes were saved. Check it before trying again.\n{error}";
+    public override string CommitFailed(bool isOpen, string error) => isOpen ? $"The server did not save the transaction, and it is still open: {error}" : $"The server refused to save, and undid everything: {error}";
+    public override string LostTransaction(TransactionState state, string error) => (state == TransactionState.Ended ? "A statement ended the transaction from inside. What was done before it may be saved: check it." : "The transaction was lost before being committed, so nothing of it was saved.") + (error.Length > 0 ? $"\n{error}" : "");
+    public override string EditsFailed(string error) => $"No change was saved: {error}";
+    public override string EditsSaved(int count) => count == 1 ? "1 change saved." : $"{Number(count)} changes saved.";
+    public override string EditsInTransaction(int count) => $"{Number(count)} changes made in the open transaction. They are saved when it is committed.";
+    public override string PendingEdits(int count) => count == 1 ? "1 change not saved" : $"{Number(count)} changes not saved";
+    public override string DiscardEditsQuestion(int count) => count == 1 ? "1 change to the rows is not saved, and will be lost." : $"{Number(count)} changes to the rows are not saved, and will be lost.";
+    public override string OpenTransactionQuestion(string tab) => $"{tab} has an open transaction. Its changes will be undone.";
+    public override string AllowWritingQuestion(string name) => $"{name} is PRODUCTION. Its tabs will be able to change data, and each change will ask for confirmation. It goes back to read-only when KinSQL closes.";
+    public override string ConfirmEdits(int count, string name, bool isProduction) => $"{(isProduction ? "PRODUCTION. " : "")}{(count == 1 ? "1 change" : $"{Number(count)} changes")} in {name}. All of them are made, or none:";
+    public override string ConfirmWrites(int count, string name, bool isProduction, bool isBroad) => $"{(isProduction ? "PRODUCTION. " : "")}{(count == 1 ? "1 statement changes" : $"{Number(count)} statements change")} {name}.{(isBroad ? " There is one that deletes an object or changes ALL the rows of a table." : "")}";
+    public override string HiddenWrite(string name) => $"This query changes data in {name}, and the server refused it as a read. Nothing was done yet.";
+    public override string Conflict(ConflictReason reason, long row, string detail) => "No change was saved. " + reason switch { ConflictReason.Gone => $"Row {Number(row)} is not in the server any more, or its key changed.", ConflictReason.Changed => $"Somebody changed {detail} of row {Number(row)} after it was read. Run the query again to see it.", _ => $"The change of row {Number(row)} would affect {detail} rows and not 1." };
+    public override string NotEditable(NotEditableReason reason) => "These rows cannot be edited: " + reason switch { NotEditableReason.NoKey => "the table has no primary or unique key.", NotEditableReason.KeyNotShown => "the key of the table is not in the result.", NotEditableReason.CannotUndo => "the engine of the table cannot undo changes.", _ => "they are not directly the ones of one table." };
+    public override string WriteOutcome(QueryOutcome outcome, QueryRun run, long? rows, TransactionState transaction, string error)
+    {
+        var done = (run.Affected is { } affected ? $"{Number(affected)} rows changed" : "Done") + $" in {Seconds(run.Elapsed)}"
+            + (rows is { } count ? $"  ·  {Number(count)} rows" : "") + (run.IsTruncated ? "  ·  not all the rows are shown" : "")
+            + (run.MoreResults > 0 ? $"  ·  {run.MoreResults} more results are not shown" : "");
+        return outcome switch
+        {
+            QueryOutcome.Complete => transaction switch
+            {
+                TransactionState.Open => $"{done}. Not saved until the transaction is committed.",
+                TransactionState.Ended => $"{done}. {LostTransaction(transaction, "")}",
+                _ => $"{done}. Saved.",
+            },
+            QueryOutcome.Canceled => "Canceled. The server confirmed that it stopped, and undid what the statement had done.",
+            QueryOutcome.Unknown => CommitUnknown(error),
+            _ => $"Error: {error}",
+        };
+    }
     public override string Kind(SuggestionKind kind) => kind switch
     {
         SuggestionKind.Table => "table",
