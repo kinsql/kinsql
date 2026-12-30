@@ -10,6 +10,8 @@ public sealed class FailingProxy : IDisposable
     private readonly List<Socket> _sockets = [];
     private readonly TestServer _server;
     private volatile bool _silent;
+    private volatile int _generation;
+    private volatile int _forgotten = -1;
 
     public FailingProxy(TestServer server)
     {
@@ -22,6 +24,9 @@ public sealed class FailingProxy : IDisposable
 
     /// <summary>Nothing passes any more, but the connections stay open, like when a cable is pulled out.</summary>
     public void GoSilent() => _silent = true;
+
+    /// <summary>Nothing passes through the connections that are open, and later ones work.</summary>
+    public void Forget() => _forgotten = ++_generation;
 
     /// <summary>Closes all the connections. Later ones work.</summary>
     public void Cut()
@@ -56,11 +61,12 @@ public sealed class FailingProxy : IDisposable
     private async Task CopyAsync(Socket from, Socket to)
     {
         var buffer = new byte[64 * 1024];
+        var generation = _generation;
         try
         {
             while (await from.ReceiveAsync(buffer) is > 0 and var count)
             {
-                while (_silent) await Task.Delay(50);
+                while (_silent || generation < _forgotten) await Task.Delay(50);
                 await to.SendAsync(buffer.AsMemory(0, count));
             }
             to.Shutdown(SocketShutdown.Send);

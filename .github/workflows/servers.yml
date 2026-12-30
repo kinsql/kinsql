@@ -28,7 +28,7 @@ jobs:
       matrix:
         image: ["mysql:5.7", "mysql:8.4", "mariadb:10.6", "mariadb:11.8", "postgres:12", "postgres:18"]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       server:
         image: ${{ matrix.image }}
@@ -49,24 +49,31 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Wait for the server
+      - name: Give the server a certificate
+        env:
+          SERVER: ${{ job.services.server.id }}
         run: |
-          for i in $(seq 60); do
-            if [ -n "$KINSQL_TEST_MYSQL" ]; then mysql --protocol=tcp -h127.0.0.1 -uroot -pkinsql-test -e "SELECT VERSION()" 2>/dev/null && exit 0
-            else psql -h127.0.0.1 -Upostgres -c "SELECT VERSION()" 2>/dev/null && exit 0; fi
-            sleep 2
-          done
-          echo "The server did not start"; exit 1
-      - name: Turn on encryption in PostgreSQL
-        if: startsWith(matrix.image, 'postgres')
-        run: |
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=kinsql-test -keyout server.key -out server.crt 2>/dev/null
-          data=$(psql -h127.0.0.1 -Upostgres -Atc "SHOW data_directory")
-          for file in server.key server.crt; do
-            docker cp $file ${{ job.services.server.id }}:$data/$file
-            docker exec ${{ job.services.server.id }} sh -c "chown postgres $data/$file && chmod 600 $data/$file"
-          done
-          psql -h127.0.0.1 -Upostgres -c "ALTER SYSTEM SET ssl = on" -c "SELECT pg_reload_conf()"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=kinsql-test -addext subjectAltName=DNS:kinsql-test -keyout server.key -out server.crt 2>/dev/null
+          wait_for_it() {
+            for i in $(seq 60); do
+              if [ -n "$KINSQL_TEST_MYSQL" ]; then mysql --protocol=tcp -h127.0.0.1 -uroot -pkinsql-test -e "SELECT VERSION()" 2>/dev/null && return
+              else psql -h127.0.0.1 -Upostgres -c "SELECT VERSION()" 2>/dev/null && return; fi
+              sleep 2
+            done
+            echo "The server did not start"; exit 1
+          }
+          wait_for_it
+          docker exec "$SERVER" mkdir -p /certificate
+          docker cp server.key "$SERVER":/certificate/ && docker cp server.crt "$SERVER":/certificate/
+          docker exec "$SERVER" sh -c "chown -R $([ -n "$KINSQL_TEST_MYSQL" ] && echo mysql || echo postgres) /certificate && chmod 600 /certificate/server.key"
+          if [ -n "$KINSQL_TEST_MYSQL" ]; then
+            printf '[mysqld]\nssl_ca=/certificate/server.crt\nssl_cert=/certificate/server.crt\nssl_key=/certificate/server.key\n' > ssl.cnf
+            chmod 644 ssl.cnf && docker cp ssl.cnf "$SERVER":/etc/mysql/conf.d/
+          else
+            psql -h127.0.0.1 -Upostgres -c "ALTER SYSTEM SET ssl = on" -c "ALTER SYSTEM SET ssl_cert_file = '/certificate/server.crt'" -c "ALTER SYSTEM SET ssl_key_file = '/certificate/server.key'"
+          fi
+          docker restart "$SERVER" && wait_for_it
+          echo "KINSQL_TEST_CA=$PWD/server.crt" >> "$GITHUB_ENV"
       - name: Tests
         run: dotnet run --project tests/KinSQL.ProviderTests -c Release -- $SKIP -failSkips
       - name: The same tests as a native executable

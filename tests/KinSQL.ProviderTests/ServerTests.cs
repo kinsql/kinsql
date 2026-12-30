@@ -64,6 +64,33 @@ public abstract class ServerTests : ProviderTests
     }
 
     [Fact]
+    public async Task NoticesThatTheNetworkForgotTheConnection()
+    {
+        using var proxy = new FailingProxy(Server);
+        await using var session = await OpenThrough(proxy);
+        session.CheckAfter = TimeSpan.Zero;
+        await StillWorks(session);
+        // Like a computer that slept. Later connections work.
+        proxy.Forget();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await StillWorks(session);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 4, 15);
+    }
+
+    [Fact]
+    public async Task ChecksWhoTheServerIs()
+    {
+        // The certificate of the test server, which has the name kinsql-test.
+        var authority = Environment.GetEnvironmentVariable("KINSQL_TEST_CA");
+        if (string.IsNullOrEmpty(authority)) Assert.Skip("There is no KINSQL_TEST_CA");
+        var verified = Settings with { Encryption = Encryption.Verified, AuthorityFile = authority, ServerName = "kinsql-test" };
+        await using (var session = await Provider.OpenAsync(verified, Timeout)) Assert.True(session.IsEncrypted);
+        await Assert.ThrowsAnyAsync<Exception>(() => Provider.OpenAsync(verified with { ServerName = "" }, Timeout));
+        await Assert.ThrowsAnyAsync<Exception>(() => Provider.OpenAsync(verified with { ServerName = "kinsql-test.example.com" }, Timeout));
+        await Assert.ThrowsAnyAsync<Exception>(() => Provider.OpenAsync(verified with { AuthorityFile = "" }, Timeout));
+    }
+
+    [Fact]
     public async Task EncryptsWhenRequiredOrDoesNotConnect()
     {
         var required = Settings with { Encryption = Encryption.Required };
