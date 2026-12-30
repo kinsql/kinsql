@@ -48,6 +48,23 @@ tools/bench/measure.ps1 -Port 3306 -User root -Password test -Tabs 10
 
 Measure it plugged in, three times, and use the median.
 
+## Files
+
+2026-12-30, the same computer and the native build of the tests. Rows of 1 KB. Each server was in the same computer.
+
+| What | SQLite | MariaDB 11.8 | PostgreSQL 18 |
+|---|---|---|---|
+| Export 10 GB to CSV | 43 s, 14 MB | 44 s, 15 MB | 135 s, 16 MB |
+| Import 1 GB from CSV | 32 s, 40 MB | 42 s, 42 MB | 48 s, 46 MB |
+| Import 1 GB from SQL | 21 s, 35 MB | 51 s, 63 MB | 58 s, 38 MB |
+
+The memory is the highest private one of the process, without a window. The test fails if it is more than 300 MB. To repeat it, with
+the variables of the servers and 13 GB free:
+
+```bash
+KINSQL_TEST_TRANSFER_GB=10 dotnet run --project tests/KinSQL.ProviderTests -c Release -- -method "*MovesMoreThan*"
+```
+
 ## Not measured
 
 Linux, macOS, ARM, a computer with 8 GB, and a server in another network.

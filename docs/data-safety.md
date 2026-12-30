@@ -46,6 +46,29 @@ People use this with databases of production. These rules come before any featur
 - **What cannot be undone.** Tables of engines without transactions, like MyISAM, cannot be edited in the grid. If a statement
   changes one and it is rolled back, it is said.
 
+## Exporting and importing
+
+- **Exporting** runs the query again, so the file has the data of that moment and not the one of the screen. It is written with
+  another name and gets its own at the end: a query that fails or is canceled leaves no file, and does not touch the one
+  that was there.
+- **Exported files are not encrypted.** They have what the query has, in the clear, where the user chose.
+- **Before importing**, a file of SQL is read whole without running anything. The question says how many statements it has, and
+  how many delete an object or change a whole table. The file is locked, so what runs is what was read.
+- **All or nothing** is the first choice. It is not offered if the server would save something in the middle, like `CREATE TABLE` in
+  MySQL or a table without transactions.
+- **Keeping the good rows** is only for CSV. What the server refuses goes to a new file, next to the first one, with its line and the
+  reason. For a file of SQL the other choice is to stop at the first error, and what was done stays.
+- **When the connection is lost**, nothing is sent again. It is said how much is saved for sure, and what is not known.
+- A file of SQL can do anything that the user can. Only run the ones that you trust.
+- Orders of the `mysql` and `psql` programs, like `source` or `\connect`, stop the file: they are not SQL.
+
+## Updates
+
+- Nobody looks for a version without the user asking for it. Then the application connects to GitHub, and nothing else.
+- What is downloaded comes from GitHub with TLS, and its checksum is compared with the one that GitHub gives. The files are not
+  signed yet, so this does not protect if somebody takes the account of the project.
+- It is installed only when the user asks for the restart, after closing what is open with its usual questions.
+
 ## What is written in this computer
 
 - Connections, open tabs, saved queries and the last 5,000 queries of the history. Only the user can read that folder.
