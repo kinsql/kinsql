@@ -18,7 +18,7 @@ public sealed class FailingProxy : IDisposable
         _ = AcceptAsync();
     }
 
-    public TestServer Address => _server with { Host = "127.0.0.1", Port = (uint)((IPEndPoint)_listener.LocalEndpoint).Port };
+    public TestServer Address => _server with { Host = "127.0.0.1", Port = ((IPEndPoint)_listener.LocalEndpoint).Port };
 
     /// <summary>Nothing passes any more, but the connections stay open, like when a cable is pulled out.</summary>
     public void GoSilent() => _silent = true;
@@ -42,7 +42,7 @@ public sealed class FailingProxy : IDisposable
                 var client = await _listener.AcceptSocketAsync();
                 var server = new Socket(SocketType.Stream, ProtocolType.Tcp);
                 lock (_sockets) _sockets.AddRange([client, server]);
-                await server.ConnectAsync(_server.Host, (int)_server.Port);
+                await server.ConnectAsync(_server.Host, _server.Port);
                 _ = CopyAsync(client, server);
                 _ = CopyAsync(server, client);
             }

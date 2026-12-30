@@ -1,0 +1,33 @@
+using KinSQL.Core.Sql;
+
+namespace KinSQL.Core.Connections;
+
+/// <summary>A kind of database that KinSQL can use.</summary>
+public abstract class DatabaseProvider
+{
+    /// <summary>Written in saved connections, so it never changes.</summary>
+    public abstract string Id { get; }
+    public abstract string Name { get; }
+    /// <summary>Zero if the database is a file.</summary>
+    public abstract int DefaultPort { get; }
+    public abstract SqlDialect Dialect { get; }
+
+    public bool IsFile => DefaultPort == 0;
+
+    /// <exception cref="UnsafeServerException">The server cannot refuse changes.</exception>
+    public abstract Task<SqlSession> OpenAsync(ConnectionSettings settings, CancellationToken cancel = default);
+}
+
+/// <summary>The server cannot refuse changes, so no connection was made.</summary>
+public sealed class UnsafeServerException(bool isTooOld) : Exception(isTooOld
+    ? "The server is too old to refuse changes."
+    : "The server does not refuse changes in a read-only transaction.")
+{
+    public bool IsTooOld { get; } = isTooOld;
+}
+
+/// <summary>A text that is not allowed was going to run.</summary>
+public sealed class QueryRefusedException(Refusal refusal) : Exception($"The query was refused: {refusal.Reason} {refusal.Word}".TrimEnd())
+{
+    public Refusal Refusal { get; } = refusal;
+}

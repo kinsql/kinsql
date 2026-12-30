@@ -1,5 +1,5 @@
 using KinSQL.Core.Queries;
-using KinSQL.Provider.MySql;
+using KinSQL.Core.Sql;
 
 namespace KinSQL.Desktop.Localization;
 
@@ -7,6 +7,7 @@ internal sealed class SpanishTexts : Texts
 {
     protected override (string Group, string Decimal) Separators => (".", ",");
 
+    public override string Engine => "Motor de base de datos";
     public override string Host => "Servidor";
     public override string Port => "Puerto";
     public override string User => "Usuario";
@@ -27,7 +28,7 @@ internal sealed class SpanishTexts : Texts
     public override string ReadOnly => "Solo lectura";
     public override string Encrypted => "cifrada";
     public override string NotEncrypted => "SIN CIFRAR";
-    public override string ServerTooOld => "El servidor es demasiado antiguo para rechazar cambios. Se necesita MySQL 5.7 o MariaDB 10.0.";
+    public override string ServerTooOld => "El servidor es demasiado antiguo para rechazar cambios. Se necesita MySQL 5.7, MariaDB 10.0 o PostgreSQL 12.";
     public override string ServerUnsafe => "El servidor no rechaza cambios en una transacción de solo lectura. No se estableció la conexión.";
     public override string CannotConnect(string reason) => $"No se pudo conectar: {reason}";
 
@@ -52,6 +53,7 @@ internal sealed class SpanishTexts : Texts
         RefusalReason.ExecutableComment => "La conexión es de solo lectura y no permite comentarios que el servidor ejecuta, como /*! … */.",
         RefusalReason.WritesFile => "La conexión es de solo lectura y no permite escribir archivos en el servidor.",
         RefusalReason.LocksRows => "La conexión es de solo lectura y no permite bloquear filas.",
+        RefusalReason.HasEffects => $"La conexión es de solo lectura y no permite {refusal.Word}, que cambia el servidor.",
         _ => refusal.Word.Length > 0
             ? $"La conexión es de solo lectura y no permite {refusal.Word}."
             : "La conexión es de solo lectura y no permite esta instrucción.",

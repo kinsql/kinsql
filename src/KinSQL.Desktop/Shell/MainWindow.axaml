@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="using:KinSQL.Desktop.Localization"
         xmlns:r="using:KinSQL.Desktop.Results"
+        xmlns:c="using:KinSQL.Core.Connections"
         x:Class="KinSQL.Desktop.Shell.MainWindow"
         x:DataType="l:Texts"
         Title="KinSQL" Icon="/Assets/kinsql.ico" Width="1200" Height="760" MinWidth="720" MinHeight="420">
@@ -9,6 +10,13 @@
     <Border Padding="10,8">
       <Panel>
         <WrapPanel x:Name="ConnectForm" ItemSpacing="8" LineSpacing="8">
+          <ComboBox x:Name="ProviderBox" Width="170" SelectionChanged="OnProviderChanged" AutomationProperties.Name="{Binding Engine}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="c:DatabaseProvider">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
           <TextBox x:Name="HostBox" Width="190" PlaceholderText="{Binding Host}" Text="127.0.0.1" />
           <TextBox x:Name="PortBox" Width="64" PlaceholderText="{Binding Port}" Text="3306" />
           <TextBox x:Name="UserBox" Width="130" PlaceholderText="{Binding User}" />

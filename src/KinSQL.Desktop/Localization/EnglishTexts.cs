@@ -1,5 +1,5 @@
 using KinSQL.Core.Queries;
-using KinSQL.Provider.MySql;
+using KinSQL.Core.Sql;
 
 namespace KinSQL.Desktop.Localization;
 
@@ -7,6 +7,7 @@ internal sealed class EnglishTexts : Texts
 {
     protected override (string Group, string Decimal) Separators => (",", ".");
 
+    public override string Engine => "Database engine";
     public override string Host => "Host";
     public override string Port => "Port";
     public override string User => "User";
@@ -27,7 +28,7 @@ internal sealed class EnglishTexts : Texts
     public override string ReadOnly => "Read-only";
     public override string Encrypted => "encrypted";
     public override string NotEncrypted => "NOT ENCRYPTED";
-    public override string ServerTooOld => "The server is too old to refuse changes. MySQL 5.7 or MariaDB 10.0 is needed.";
+    public override string ServerTooOld => "The server is too old to refuse changes. MySQL 5.7, MariaDB 10.0 or PostgreSQL 12 is needed.";
     public override string ServerUnsafe => "The server does not refuse changes in a read-only transaction. No connection was made.";
     public override string CannotConnect(string reason) => $"Cannot connect: {reason}";
 
@@ -52,6 +53,7 @@ internal sealed class EnglishTexts : Texts
         RefusalReason.ExecutableComment => "The connection is read-only and does not allow comments that the server runs, like /*! … */.",
         RefusalReason.WritesFile => "The connection is read-only and does not allow writing files in the server.",
         RefusalReason.LocksRows => "The connection is read-only and does not allow locking rows.",
+        RefusalReason.HasEffects => $"The connection is read-only and does not allow {refusal.Word}, which changes the server.",
         _ => refusal.Word.Length > 0
             ? $"The connection is read-only and does not allow {refusal.Word}."
             : "The connection is read-only and does not allow this statement.",

@@ -1,0 +1,273 @@
+using System.Data;
+using System.Data.Common;
+using KinSQL.Core.Queries;
+using KinSQL.Core.Results;
+using KinSQL.Core.Sql;
+
+namespace KinSQL.Core.Connections;
+
+/// <summary>
+/// A connection that only reads. The server itself refuses changes: each query runs in a
+/// read-only transaction. It does one thing at a time.
+/// </summary>
+public abstract class SqlSession(SqlDialect dialect) : IAsyncDisposable
+{
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(3);
+
+    private readonly SemaphoreSlim _busy = new(1);
+    private DbConnection? _connection;
+    private QueryRun? _running;
+
+    public SqlDialect Dialect { get; } = dialect;
+    public string ServerVersion { get; protected set; } = "";
+    public bool IsEncrypted { get; protected set; }
+
+    protected abstract DbConnection CreateConnection();
+
+    /// <summary>Sets up a connection that was just opened, and checks that the server refuses changes in it.</summary>
+    protected abstract Task PrepareAsync(DbConnection connection, CancellationToken cancel);
+
+    protected abstract string BeginReadOnly { get; }
+
+    protected abstract RowDecoder CreateDecoder(DbDataReader reader);
+
+    /// <summary>Whether the error is how the server says that it stopped because it was asked to.</summary>
+    protected abstract bool IsStopped(Exception error);
+
+    protected virtual DbCommand CreateCommand(DbConnection connection, string sql)
+    {
+        var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command;
+    }
+
+    protected virtual void Stop(DbCommand command) => command.Cancel();
+
+    /// <summary>For drivers that do not tell the server to stop by themselves.</summary>
+    protected virtual IDisposable? StopWhenAsked(DbCommand command, CancellationToken cancel) => null;
+
+    /// <summary>The schemas or databases that the user can see.</summary>
+    public abstract Task<IReadOnlyList<string>> ListSchemasAsync(CancellationToken cancel = default);
+
+    public abstract Task<IReadOnlyList<SchemaObject>> ListObjectsAsync(string schema, CancellationToken cancel = default);
+
+    public abstract Task<TableInfo> DescribeAsync(string schema, string table, CancellationToken cancel = default);
+
+    /// <summary>Connects. If it fails, nothing is left open.</summary>
+    protected async Task OpenAsync(CancellationToken cancel)
+    {
+        try
+        {
+            await EnsureOpenAsync(cancel);
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Starts a query. Its rows can be read while they arrive.</summary>
+    /// <exception cref="QueryRefusedException">It could change something.</exception>
+    public QueryRun Start(string sql, long maxResultBytes = 4L * 1024 * 1024 * 1024)
+    {
+        if (Dialect.RefuseToRead(sql) is { } refusal) throw new QueryRefusedException(refusal);
+        if (_running is { Completion.IsCompleted: false }) throw new InvalidOperationException("A query is already running");
+        return _running = new QueryRun((run, cancel) => FetchAsync(sql, maxResultBytes, run, cancel));
+    }
+
+    private async Task<DbConnection> EnsureOpenAsync(CancellationToken cancel)
+    {
+        if (_connection is { State: ConnectionState.Open } open) return open;
+        // It was lost before. Nothing was open in it, because it only reads.
+        if (_connection != null) await CloseAsync(_connection);
+        _connection = null;
+        var connection = CreateConnection();
+        try
+        {
+            await connection.OpenAsync(cancel);
+            await PrepareAsync(connection, cancel);
+        }
+        catch
+        {
+            // Without the setup it could change something, so it is never used.
+            await CloseAsync(connection);
+            throw;
+        }
+        return _connection = connection;
+    }
+
+    private async Task FetchAsync(string sql, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    {
+        await _busy.WaitAsync(cancel);
+        try
+        {
+            var connection = await EnsureOpenAsync(cancel);
+            var reading = ReadAsync(connection, sql, maxResultBytes, run, cancel);
+            await Task.WhenAny(reading, DeadlineAsync(reading, cancel));
+            if (!reading.IsCompleted)
+            {
+                // The network does not answer. The driver ends by itself when it finds out.
+                _connection = null;
+                _ = reading.ContinueWith(ended => { _ = ended.Exception; return CloseAsync(connection); }, TaskScheduler.Default);
+                throw new OutcomeUnknownException(new TimeoutException("The server did not answer to the request to stop"));
+            }
+            try
+            {
+                await reading;
+            }
+            catch (Exception e) when (cancel.IsCancellationRequested && e is not ResultTooLargeException)
+            {
+                // While the connection works, the server has answered that it stopped.
+                if (connection.State != ConnectionState.Open) throw new OutcomeUnknownException(e);
+                if (e is OperationCanceledException || IsStopped(e)) throw new OperationCanceledException(cancel);
+                throw;
+            }
+        }
+        finally
+        {
+            _busy.Release();
+        }
+    }
+
+    /// <summary>Ends some time after the query was asked to stop, or when it ended.</summary>
+    private static async Task DeadlineAsync(Task query, CancellationToken cancel)
+    {
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var registration = cancel.Register(asked.SetResult);
+        await Task.WhenAny(query, asked.Task);
+        if (!query.IsCompleted) await Task.WhenAny(query, Task.Delay(StopTimeout, CancellationToken.None));
+    }
+
+    private async Task ReadAsync(DbConnection connection, string sql, long maxResultBytes, QueryRun run, CancellationToken cancel)
+    {
+        await ExecuteAsync(connection, BeginReadOnly, cancel);
+        try
+        {
+            await using var command = CreateCommand(connection, sql);
+            using var stopping = StopWhenAsked(command, cancel);
+            var reader = await command.ExecuteReaderAsync(cancel);
+            var finished = false;
+            try
+            {
+                var decoder = CreateDecoder(reader);
+                var store = new ResultStore(decoder.Columns, maxResultBytes);
+                run.HasColumns(store);
+                var row = new RowWriter();
+                while (await reader.ReadAsync(cancel))
+                {
+                    // The rows that already arrived are read without checking it. After
+                    // the deadline nobody waits for this, so nothing may be added.
+                    cancel.ThrowIfCancellationRequested();
+                    row.Clear();
+                    decoder.Read(row);
+                    store.Add(row);
+                }
+                finished = true;
+            }
+            finally
+            {
+                // Closing the reader waits for all the rows, unless the server is told to stop.
+                if (!finished) Stop(command);
+                await reader.DisposeAsync();
+            }
+        }
+        catch
+        {
+            await UndoAsync(connection);
+            throw;
+        }
+        await ExecuteAsync(connection, "ROLLBACK", CancellationToken.None);
+    }
+
+    /// <summary>Ends the transaction after an error, without hiding that error.</summary>
+    private static async Task UndoAsync(DbConnection connection)
+    {
+        if (connection.State != ConnectionState.Open) return;
+        try
+        {
+            await ExecuteAsync(connection, "ROLLBACK", CancellationToken.None);
+        }
+        catch (DbException)
+        {
+            // What is left in it is not known, so the next query uses another one.
+            await CloseAsync(connection);
+        }
+    }
+
+    /// <summary>For short lists, like the tables of a schema. The parameters are @p0, @p1…</summary>
+    protected async Task<List<string?[]>> ListAsync(string sql, string[] parameters, CancellationToken cancel)
+    {
+        await _busy.WaitAsync(cancel);
+        try
+        {
+            var connection = await EnsureOpenAsync(cancel);
+            await ExecuteAsync(connection, BeginReadOnly, cancel);
+            try
+            {
+                await using var command = CreateCommand(connection, sql);
+                for (var i = 0; i < parameters.Length; i++)
+                {
+                    var parameter = command.CreateParameter();
+                    parameter.ParameterName = $"@p{i}";
+                    parameter.Value = parameters[i];
+                    command.Parameters.Add(parameter);
+                }
+                await using var reader = await command.ExecuteReaderAsync(cancel);
+                var decoder = CreateDecoder(reader);
+                var row = new RowWriter();
+                var rows = new List<string?[]>();
+                while (await reader.ReadAsync(cancel))
+                {
+                    row.Clear();
+                    decoder.Read(row);
+                    var cells = new CellReader(row.Row);
+                    var values = new string?[decoder.Columns.Count];
+                    for (var c = 0; c < values.Length; c++)
+                    {
+                        cells.Next();
+                        values[c] = cells.IsNull ? null : cells.Text();
+                    }
+                    rows.Add(values);
+                }
+                return rows;
+            }
+            finally
+            {
+                await UndoAsync(connection);
+            }
+        }
+        finally
+        {
+            _busy.Release();
+        }
+    }
+
+    protected static async Task ExecuteAsync(DbConnection connection, string sql, CancellationToken cancel)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync(cancel);
+    }
+
+    /// <summary>Says goodbye to the server, but does not wait long for a network that does not answer.</summary>
+    private static async Task CloseAsync(DbConnection connection)
+    {
+        var closing = Task.Run(async () => await connection.DisposeAsync());
+        await Task.WhenAny(closing, Task.Delay(CloseTimeout));
+        _ = closing.ContinueWith(ended => _ = ended.Exception, TaskScheduler.Default);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_running is { } run)
+        {
+            run.Cancel();
+            await run.Completion;
+        }
+        if (_connection is { } connection) await CloseAsync(connection);
+        _connection = null;
+        GC.SuppressFinalize(this);
+    }
+}

@@ -19,7 +19,7 @@ public class ReadOnlyRuleTests
     [InlineData("explain select 1")]
     [InlineData("select 'into outfile'")]
     [InlineData("select 1--1")]
-    public void Allows(string sql) => Assert.Null(ReadOnlyRule.Refuse(sql));
+    public void Allows(string sql) => Assert.Null(MySqlDialect.Instance.RefuseToRead(sql));
 
     [Theory]
     [InlineData("")]
@@ -45,5 +45,5 @@ public class ReadOnlyRuleTests
     [InlineData("select '\\''; drop table orders; -- '")] // two if it does
     [InlineData("select 1 --\u007f ' \n; drop table orders -- '")]
     [InlineData("select 1\0; drop table orders")]
-    public void Refuses(string sql) => Assert.NotNull(ReadOnlyRule.Refuse(sql));
+    public void Refuses(string sql) => Assert.NotNull(MySqlDialect.Instance.RefuseToRead(sql));
 }

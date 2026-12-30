@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
 using KinSQL.Provider.MySql;
 using MySqlConnector;
@@ -21,7 +22,7 @@ public class MySqlSessionTests : IAsyncLifetime
         _admin = new MySqlConnection(new MySqlConnectionStringBuilder
         {
             Server = Server!.Host,
-            Port = Server.Port,
+            Port = (uint)Server.Port,
             UserID = Server.User,
             Password = Server.Password,
             Pooling = false,
@@ -51,13 +52,13 @@ public class MySqlSessionTests : IAsyncLifetime
         return Convert.ToInt64(await command.ExecuteScalarAsync(Timeout));
     }
 
-    private Task<MySqlSession> Open(Encryption encryption = Encryption.Preferred, TestServer? through = null)
+    private Task<SqlSession> Open(Encryption encryption = Encryption.Preferred, TestServer? through = null)
     {
         var server = through ?? Server!;
-        return MySqlSession.OpenAsync(new MySqlSettings(server.Host, server.Port, server.User, server.Password, _database, encryption), Timeout);
+        return new MySqlProvider().OpenAsync(server.Settings with { Database = _database, Encryption = encryption }, Timeout);
     }
 
-    private static async Task<(QueryOutcome Outcome, string?[][] Rows, QueryRun Run)> Run(MySqlSession session, string sql)
+    private static async Task<(QueryOutcome Outcome, string?[][] Rows, QueryRun Run)> Run(SqlSession session, string sql)
     {
         var run = session.Start(sql);
         using var store = await run.Store;

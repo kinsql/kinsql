@@ -1,5 +1,5 @@
 using KinSQL.Core.Queries;
-using KinSQL.Provider.MySql;
+using KinSQL.Core.Sql;
 
 namespace KinSQL.Desktop.Localization;
 
@@ -14,6 +14,7 @@ public abstract class Texts
     /// <summary>For thousands and decimals in the interface. Values of the database are never changed.</summary>
     protected abstract (string Group, string Decimal) Separators { get; }
 
+    public abstract string Engine { get; }
     public abstract string Host { get; }
     public abstract string Port { get; }
     public abstract string User { get; }

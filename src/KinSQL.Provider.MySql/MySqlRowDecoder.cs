@@ -1,17 +1,17 @@
+using KinSQL.Core.Connections;
 using KinSQL.Core.Results;
 using MySqlConnector;
 
 namespace KinSQL.Provider.MySql;
 
-/// <summary>Writes the values of a row as text, the way the server shows them.</summary>
-internal sealed class RowDecoder
+internal sealed class MySqlRowDecoder : RowDecoder
 {
     private delegate void Decode(MySqlDataReader reader, int column, RowWriter row);
 
     private readonly MySqlDataReader _reader;
     private readonly Decode[] _decoders;
 
-    public RowDecoder(MySqlDataReader reader)
+    public MySqlRowDecoder(MySqlDataReader reader)
     {
         _reader = reader;
         var columns = reader.GetColumnSchema().Cast<MySqlDbColumn>().ToArray();
@@ -20,9 +20,9 @@ internal sealed class RowDecoder
             c.ColumnName, reader.GetDataTypeName(c.ColumnOrdinal ?? 0), IsNumber(c.ProviderType)));
     }
 
-    public IReadOnlyList<ResultColumn> Columns { get; }
+    public override IReadOnlyList<ResultColumn> Columns { get; }
 
-    public void Read(RowWriter row)
+    public override void Read(RowWriter row)
     {
         for (var i = 0; i < _decoders.Length; i++)
         {

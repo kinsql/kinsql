@@ -2,10 +2,10 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Results;
 using KinSQL.Desktop.Localization;
-using KinSQL.Provider.MySql;
 
 namespace KinSQL.Desktop.Shell;
 
@@ -14,7 +14,7 @@ public sealed partial class MainWindow : Window
     private static readonly Texts T = Texts.Current;
 
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(60) };
-    private MySqlSession? _session;
+    private SqlSession? _session;
     private QueryRun? _run;
     private ResultStore? _store;
     private bool _closing;
@@ -23,6 +23,8 @@ public sealed partial class MainWindow : Window
     {
         DataContext = T;
         InitializeComponent();
+        ProviderBox.ItemsSource = Providers.All;
+        ProviderBox.SelectedIndex = 0;
         _refresh.Tick += (_, _) => ShowProgress();
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Closing += OnClosing;
@@ -30,21 +32,30 @@ public sealed partial class MainWindow : Window
 
     private async void OnConnect(object? sender, RoutedEventArgs e)
     {
-        if (!uint.TryParse(PortBox.Text, out var port) || port is 0 or > 65535)
+        var provider = (DatabaseProvider)ProviderBox.SelectedItem!;
+        var port = 0;
+        if (!provider.IsFile && (!int.TryParse(PortBox.Text, out port) || port is <= 0 or > 65535))
         {
             StatusText.Text = T.InvalidPort;
             return;
         }
-        var settings = new MySqlSettings(HostBox.Text?.Trim() ?? "", port, UserBox.Text ?? "", PasswordBox.Text ?? "",
-            DatabaseBox.Text?.Trim() ?? "", (Encryption)EncryptionBox.SelectedIndex);
+        var settings = new ConnectionSettings
+        {
+            Host = provider.IsFile ? "" : HostBox.Text?.Trim() ?? "",
+            Port = port,
+            User = UserBox.Text ?? "",
+            Password = PasswordBox.Text ?? "",
+            Database = DatabaseBox.Text?.Trim() ?? "",
+            Encryption = (Encryption)EncryptionBox.SelectedIndex,
+        };
         ConnectForm.IsEnabled = false;
         StatusText.Text = T.Connecting;
         try
         {
-            _session = await Task.Run(() => MySqlSession.OpenAsync(settings));
+            _session = await Task.Run(() => provider.OpenAsync(settings));
             PasswordBox.Text = "";
-            ServerText.Text = $"{T.ReadOnly}  ·  {settings.User}@{settings.Host}:{settings.Port}/{settings.Database}  ·  {_session.ServerVersion}  ·  " +
-                (_session.IsEncrypted ? T.Encrypted : T.NotEncrypted);
+            ServerText.Text = $"{T.ReadOnly}  ·  {settings}  ·  {_session.ServerVersion}" +
+                (provider.IsFile ? "" : $"  ·  {(_session.IsEncrypted ? T.Encrypted : T.NotEncrypted)}");
             StatusText.Text = T.Connected;
             SetConnected(true);
             SqlBox.Focus();
@@ -57,6 +68,13 @@ public sealed partial class MainWindow : Window
         {
             ConnectForm.IsEnabled = true;
         }
+    }
+
+    private void OnProviderChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ProviderBox.SelectedItem is not DatabaseProvider provider) return;
+        PortBox.Text = provider.DefaultPort.ToString();
+        HostBox.IsVisible = PortBox.IsVisible = UserBox.IsVisible = PasswordBox.IsVisible = EncryptionBox.IsVisible = !provider.IsFile;
     }
 
     private async void OnDisconnect(object? sender, RoutedEventArgs e)
