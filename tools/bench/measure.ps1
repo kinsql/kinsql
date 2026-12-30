@@ -148,6 +148,8 @@ try {
     Select-Tab 0
     Push-Button 'RunButton'
     Set-Box 'PasswordBox' $Password
+    # Nothing of the test stays in the store of the system.
+    (Find 'SavePasswordBox').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
     Push-Button 'AcceptButton'
     Wait-Query
     "connected and run    $(Get-Status)"
