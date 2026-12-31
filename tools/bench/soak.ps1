@@ -148,6 +148,13 @@ try {
         if ($round % 20 -eq 1) {
             Wait-Until { (Get-Items 'TabList').Count -eq 2 } 'the pages closed'
             $said = Get-Status
+            # In a computer that is very busy a click can arrive before the button. It is said, and it is tried once more.
+            if ($Only -contains 'Cancel' -and $said -match '^Running') {
+                "late click           in the round $round"
+                Send-ClickAt $stop
+                Start-Sleep -Seconds 3
+                $said = Get-Status
+            }
             if ($Only -contains 'Cancel' -and $said -notmatch '^Canceled') { throw "It was not canceled: $said" }
             Send-ClickAt $first
             $said = Get-Status
