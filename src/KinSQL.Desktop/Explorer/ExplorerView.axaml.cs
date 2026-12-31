@@ -146,39 +146,48 @@ public sealed partial class ExplorerView : UserControl
         Menu.Items.Clear();
         if (Selected is not { Kind: not ExplorerKind.Message } row)
         {
-            Add(t.NewConnection, () => Model.NewConnectionCommand.Execute(null));
+            Add(t.NewConnection, IconKind.Plus, () => Model.NewConnectionCommand.Execute(null));
             return;
         }
-        var connection = row.Connection;
-        if (row.IsData) Add(t.ViewRows, () => _ = Model.OpenTableAsync(row));
-        if (row.IsData) Add(row.Kind == ExplorerKind.View ? t.ViewDefinition : t.ViewStructure, () => _ = Model.OpenTableAsync(row, row.Kind == ExplorerKind.View ? TablePart.Definition : TablePart.Structure));
-        if (row.IsData) Add(t.ExportTable, () => _ = Model.ExportTableAsync(row));
-        // A view is not a place for rows.
-        if (row.Object is { Kind: Core.Connections.ObjectKind.Table } && row.IsData) Add(t.ImportCsv, () => _ = Model.ImportCsvAsync(row), connection.CanWrite);
-        if (row.Kind is ExplorerKind.Schema or ExplorerKind.Tables) Add(t.NewTableLabel, () => Model.NewTable(connection, row.Schema), connection.CanWrite);
-        Add(t.NewQuery, () => Model.Open(connection, row.Schema));
-        if (row.IsConnection || row.Kind == ExplorerKind.Schema) Add(t.RunFile, () => _ = Model.RunFileAsync(row), connection.CanWrite);
-        if (!row.IsConnection && !row.IsGroup) Add(t.CopyName, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(row.Name));
+        var (connection, isView) = (row.Connection, row.Kind == ExplorerKind.View);
+        if (row.IsData)
+        {
+            Add(t.ViewRows, IconKind.Columns3, () => _ = Model.OpenTableAsync(row));
+            Add(isView ? t.ViewDefinition : t.ViewStructure, isView ? IconKind.CodeXml : IconKind.ListTree, () => _ = Model.OpenTableAsync(row, isView ? TablePart.Definition : TablePart.Structure));
+        }
+        if (row.Kind is ExplorerKind.Schema or ExplorerKind.Tables) Add(t.NewTableLabel, IconKind.Plus, () => Model.NewTable(connection, row.Schema), connection.CanWrite);
+        Add(t.NewQuery, IconKind.SquarePen, () => Model.Open(connection, row.Schema));
+        if (row.IsConnection || row.Kind == ExplorerKind.Schema) Add(t.RunFile, IconKind.Play, () => _ = Model.RunFileAsync(row), connection.CanWrite);
+        if (row.IsData)
+        {
+            Separate();
+            Add(t.ExportTable, IconKind.Download, () => _ = Model.ExportTableAsync(row));
+            // A view is not a place for rows.
+            if (row.Object is { Kind: Core.Connections.ObjectKind.Table }) Add(t.ImportCsv, IconKind.Upload, () => _ = Model.ImportCsvAsync(row), connection.CanWrite);
+        }
+        Separate();
+        if (!row.IsConnection && !row.IsGroup) Add(t.CopyName, IconKind.Copy, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(row.Name));
+        if (connection.IsConnected) Add(t.Refresh, IconKind.RefreshCw, () => _ = Model.Explorer.RefreshAsync(row));
         if (row.IsData && Window is { } window)
         {
-            Menu.Items.Add(new Separator());
-            Add(row.Kind == ExplorerKind.View ? t.DropView : t.DropTable, () => _ = DropForm.AskAsync(window, connection, row.Object!), connection.CanWrite);
+            Separate();
+            Add(isView ? t.DropView : t.DropTable, IconKind.Trash2, () => _ = DropForm.AskAsync(window, connection, row.Object!), connection.CanWrite, isDanger: true);
         }
-        if (connection.IsConnected) Add(t.Refresh, () => _ = Model.Explorer.RefreshAsync(row));
         if (!row.IsConnection) return;
-        Menu.Items.Add(new Separator());
-        if (connection.IsConnected) Add(t.Disconnect, () => _ = Model.AskToDisconnectAsync(connection));
-        else Add(t.Connect, () => _ = Model.Explorer.ExpandAsync(row));
-        if (connection.Profile.Options.Hops.Count > 0) Add(t.ForgetHosts, () => _ = Model.ForgetSshHostsAsync(connection));
-        Add(t.Edit, () => _ = Model.EditConnectionAsync(connection));
-        Add(t.Delete, () => _ = Model.DeleteConnectionAsync(connection));
+        if (connection.IsConnected) Add(t.Disconnect, IconKind.Unplug, () => _ = Model.AskToDisconnectAsync(connection));
+        else Add(t.Connect, IconKind.Link, () => _ = Model.Explorer.ExpandAsync(row));
+        if (connection.Profile.Options.Hops.Count > 0) Add(t.ForgetHosts, IconKind.ShieldCheck, () => _ = Model.ForgetSshHostsAsync(connection));
+        Add(t.Edit, IconKind.Pencil, () => _ = Model.EditConnectionAsync(connection));
+        Separate();
+        Add(t.Delete, IconKind.Trash2, () => _ = Model.DeleteConnectionAsync(connection), isDanger: true);
+
+        void Separate()
+        {
+            if (Menu.Items.LastOrDefault() is MenuItem) Menu.Items.Add(new Separator());
+        }
 
         // What needs to change data is shown, and says why it cannot be used.
-        void Add(string text, Action run, bool isAllowed = true)
-        {
-            var item = new MenuItem { Header = isAllowed ? text : $"{text}  ({t.ReadOnly})", IsEnabled = isAllowed };
-            item.Click += (_, _) => run();
-            Menu.Items.Add(item);
-        }
+        void Add(string text, IconKind icon, Action run, bool isAllowed = true, bool isDanger = false) =>
+            Menu.Items.Add(Ui.Item(text, icon, run, isAllowed, isAllowed ? "" : t.ReadOnly, isDanger));
     }
 }

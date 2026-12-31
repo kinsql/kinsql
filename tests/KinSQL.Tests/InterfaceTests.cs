@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
+using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
@@ -179,6 +180,61 @@ public sealed class InterfaceTests : IDisposable
         await model.AllowWritingAsync(connection, true);
         Assert.Null(tab.Selected!.Edits);
         Assert.NotEmpty(tab.Selected.EditProblem);
+    });
+
+    [Fact]
+    public Task TheButtonsOfTheWindowReachTheCorner() => InWindow(async window =>
+    {
+        window.Model.Open(window.Model.Connections[0]);
+        Dispatcher.UIThread.RunJobs();
+        if (OperatingSystem.IsMacOS()) return;
+        var corner = window.CloseButton.TranslatePoint(new(window.CloseButton.Bounds.Width, 0), window)!.Value;
+        Assert.Equal(new Point(window.Bounds.Width, 0), corner);
+        Assert.Equal(new Size(46, 49), window.CloseButton.Bounds.Size);
+        // The panel that it shows is under it, and the button stays when there is no panel.
+        var place = window.SideButton.TranslatePoint(default, window)!.Value;
+        Assert.InRange(place.X, 0, window.Side.Bounds.Width);
+        window.MouseMove(new(corner.X - 1, 1));
+        Shoot(window, "s-close");
+        Click(window.SideButton);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(window.Side.IsVisible);
+        Assert.Equal(place, window.SideButton.TranslatePoint(default, window)!.Value);
+        Shoot(window, "s-noside");
+        await Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task TheMenusSayWhatCannotBeDone() => InWindow(async window =>
+    {
+        var (model, tree) = (window.Model, window.Explorer);
+        await model.Explorer.ExpandAsync(model.Explorer.Rows[0]);
+        await Until(() => model.Explorer.Rows.Any(row => row.Name == "pedidos"));
+        model.Explorer.Selected = model.Explorer.Rows.First(row => row.Name == "pedidos");
+        foreach (var canWrite in new[] { false, true })
+        {
+            if (canWrite) await model.AllowWritingAsync(model.Connections[0], true);
+            Dispatcher.UIThread.RunJobs();
+            var row = tree.Rows.ContainerFromIndex(model.Explorer.Rows.ToList().FindIndex(row => row.Name == "pedidos"))!;
+            var place = row.TranslatePoint(new(40, 10), window)!.Value;
+            window.MouseDown(place, MouseButton.Right);
+            window.MouseUp(place, MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+            var items = tree.Menu.Items.OfType<MenuItem>().ToList();
+            Assert.All(items, item => Assert.NotNull(item.Icon));
+            var drop = items[^1];
+            Assert.Equal((canWrite, true), (drop.IsEnabled, drop.Classes.Contains("danger")));
+            Assert.Equal(!canWrite, Avalonia.Automation.AutomationProperties.GetName(drop)!.Contains(Texts.Current.ReadOnly));
+            // Never two lines together, nor one at an end.
+            Assert.DoesNotContain(tree.Menu.Items.Zip(tree.Menu.Items.Skip(1)), pair => pair is (Separator, Separator));
+            Assert.IsNotType<Separator>(tree.Menu.Items[0]);
+            foreach (var theme in new[] { ColorTheme.Dark, ColorTheme.Light })
+            {
+                model.Settings.Theme = theme;
+                MainWindowTests.Shoot(TopLevel.GetTopLevel(drop)!, $"s-menu{(canWrite ? "" : "-readonly")}{(theme == ColorTheme.Dark ? "-dark" : "")}");
+            }
+            tree.Menu.Close();
+        }
     });
 
     [Fact]

@@ -86,6 +86,16 @@ internal static class Ui
         return button;
     }
 
+    /// <summary>One of the things that a menu can do.</summary>
+    /// <param name="note">Why it cannot be done, or something short about it.</param>
+    public static MenuItem Item(string text, IconKind icon, Action run, bool isEnabled = true, string note = "", bool isDanger = false)
+    {
+        var item = new MenuItem { Header = note.Length == 0 ? text : Spread(Line(text), Line(note, "small muted")), Icon = icon == IconKind.None ? null : Icon(icon), IsEnabled = isEnabled };
+        item.Named(note.Length == 0 ? text : $"{text} ({note})").Classes.Set("danger", isDanger);
+        item.Click += (_, _) => run();
+        return item;
+    }
+
     /// <summary>What a button shows, with an icon or without it.</summary>
     public static object Label(string text, IconKind icon)
     {

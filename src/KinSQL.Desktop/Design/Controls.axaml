@@ -184,6 +184,56 @@
       <Style Selector="^:pointerover"><Setter Property="Background" Value="{DynamicResource NeutralSoft}" /></Style>
       <Style Selector="^:selected"><Setter Property="Background" Value="{DynamicResource AccentSoft}" /></Style>
     </ControlTheme>
+
+    <!-- Menus -->
+    <ControlTheme x:Key="{x:Type ContextMenu}" TargetType="ContextMenu">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="MaxWidth" Value="420" />
+      <Setter Property="MinWidth" Value="190" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="5">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter x:Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" KeyboardNavigation.TabNavigation="Continue" /></ScrollViewer>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="{x:Type MenuFlyoutPresenter}" TargetType="MenuFlyoutPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="MaxWidth" Value="420" />
+      <Setter Property="MinWidth" Value="150" />
+      <Setter Property="MaxHeight" Value="420" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="5">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter x:Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" KeyboardNavigation.TabNavigation="Continue" /></ScrollViewer>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="{x:Type MenuItem}" TargetType="MenuItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="MinHeight" Value="31" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+            <Grid ColumnDefinitions="Auto,*">
+              <ContentPresenter x:Name="PART_IconPresenter" Content="{TemplateBinding Icon}" IsVisible="{TemplateBinding Icon, Converter={x:Static ObjectConverters.IsNotNull}}" Width="14" Margin="0,0,10,0" VerticalAlignment="Center" />
+              <ContentPresenter x:Name="PART_HeaderPresenter" Grid.Column="1" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" RecognizesAccessKey="True" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:selected"><Setter Property="Background" Value="{DynamicResource AccentSoft}" /></Style>
+      <Style Selector="^.danger"><Setter Property="Foreground" Value="{DynamicResource DangerInk}" /></Style>
+      <Style Selector="^.danger:selected"><Setter Property="Background" Value="{DynamicResource DangerSoft}" /></Style>
+      <Style Selector="^:disabled"><Setter Property="Foreground" Value="{DynamicResource InkMuted}" /><Setter Property="Background" Value="Transparent" /></Style>
+    </ControlTheme>
   </Styles.Resources>
 
   <Style Selector="Window, UserControl"><Setter Property="FontSize" Value="12" /></Style>
@@ -234,7 +284,10 @@
   <Style Selector="TextBox.wrong /template/ Border#PART_BorderElement"><Setter Property="BorderBrush" Value="{DynamicResource DangerInk}" /></Style>
   <Style Selector="ComboBox"><Setter Property="MinHeight" Value="33" /><Setter Property="FontSize" Value="12" /><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
   <Style Selector="ComboBoxItem"><Setter Property="FontSize" Value="12" /><Setter Property="MinHeight" Value="30" /></Style>
-  <Style Selector="MenuItem"><Setter Property="FontSize" Value="12" /></Style>
+  <Style Selector="MenuItem d|Icon"><Setter Property="Foreground" Value="{DynamicResource Ink2}" /></Style>
+  <Style Selector="MenuItem.danger d|Icon"><Setter Property="Foreground" Value="{DynamicResource DangerInk}" /></Style>
+  <Style Selector="MenuItem:disabled d|Icon"><Setter Property="Foreground" Value="{DynamicResource InkMuted}" /></Style>
+  <Style Selector="ContextMenu Separator, MenuFlyoutPresenter Separator"><Setter Property="Height" Value="1" /><Setter Property="MinHeight" Value="1" /><Setter Property="Margin" Value="5,5" /><Setter Property="Padding" Value="0" /><Setter Property="Background" Value="{DynamicResource Line}" /></Style>
 
   <!-- What can be written where the caret is. -->
   <Style Selector="Border.suggestions ListBox"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="4" /></Style>

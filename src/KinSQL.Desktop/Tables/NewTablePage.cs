@@ -179,15 +179,15 @@ internal sealed class NewTablePage : UserControl, IPage
         var isForeign = column.IsForeign;
         var key = new Button { Content = column.Column.IsPrimary ? Ui.Badge("PK", "info key") : isForeign ? Ui.Badge("FK", "key") : Ui.Line("–", "muted"), Name = $"NewColumnKey{number}", Width = 46 }.With("ghost small").Named(T.Key);
         key.Flyout = Menu(
-            (T.Name(ConstraintKind.Primary), () => SetKey(column, true, false), true),
-            (T.Name(ConstraintKind.Foreign), () => SetKey(column, false, true), true),
-            (T.NoKey, () => SetKey(column, false, false), true));
+            (T.Name(ConstraintKind.Primary), IconKind.Key, () => SetKey(column, true, false), true),
+            (T.Name(ConstraintKind.Foreign), IconKind.Link, () => SetKey(column, false, true), true),
+            (T.NoKey, IconKind.Minus, () => SetKey(column, false, false), true));
         var more = new Button { Content = Ui.Icon(IconKind.EllipsisVertical) }.With("ghost small").Named(T.MoreAbout(column.Column.Name));
         more.Flyout = Menu(
-            (column.Column.IsAuto ? T.NotAutomatic : T.MakeAutomatic, () => Rebuild(() => column.Column = column.Column with { IsAuto = !column.Column.IsAuto, Default = "", IsNullable = false }), column.Column.IsPrimary),
-            (T.MoveUp, () => Move(column, -1), number > 0),
-            (T.MoveDown, () => Move(column, 1), number < _tab.Columns.Count - 1),
-            (T.RemoveColumn, () => Rebuild(() => _tab.Columns.Remove(column)), _tab.Columns.Count > 1));
+            (column.Column.IsAuto ? T.NotAutomatic : T.MakeAutomatic, IconKind.RefreshCw, () => Rebuild(() => column.Column = column.Column with { IsAuto = !column.Column.IsAuto, Default = "", IsNullable = false }), column.Column.IsPrimary),
+            (T.MoveUp, IconKind.ArrowUp, () => Move(column, -1), number > 0),
+            (T.MoveDown, IconKind.ArrowDown, () => Move(column, 1), number < _tab.Columns.Count - 1),
+            (T.RemoveColumn, IconKind.Trash2, () => Rebuild(() => _tab.Columns.Remove(column)), _tab.Columns.Count > 1));
 
         var grid = new Grid { ColumnDefinitions = new(Shape), MinHeight = 38, Children = { Cell(name, 0), Cell(type, 1), Cell(key, 2, 8), Cell(nullable, 3, 12), Cell(value, 4), Cell(more, 5, 4) } };
         var row = new Border { Child = grid, BorderThickness = new(0, 0, 0, 1) }.Paint(Border.BorderBrushProperty, "LineSoft");
@@ -202,15 +202,10 @@ internal sealed class NewTablePage : UserControl, IPage
         return new Border { Child = control, Padding = new(padding, 0), BorderThickness = new(0, 0, at < 5 ? 1 : 0, 0) }.Paint(Border.BorderBrushProperty, "LineSoft").At(at);
     }
 
-    private static MenuFlyout Menu(params ReadOnlySpan<(string Text, Action Run, bool IsEnabled)> items)
+    private static MenuFlyout Menu(params ReadOnlySpan<(string Text, IconKind Icon, Action Run, bool IsEnabled)> items)
     {
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        foreach (var (text, run, isEnabled) in items)
-        {
-            var item = new MenuItem { Header = text, IsEnabled = isEnabled };
-            item.Click += (_, _) => run();
-            menu.Items.Add(item);
-        }
+        foreach (var (text, icon, run, isEnabled) in items) menu.Items.Add(Ui.Item(text, icon, run, isEnabled, isDanger: icon == IconKind.Trash2));
         return menu;
     }
 

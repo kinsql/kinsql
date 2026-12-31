@@ -177,25 +177,23 @@ public sealed class ResultGrid : Grid
         if (_cells.SelectedRow < 0) return;
         var menu = new ContextMenu();
         var (row, column) = (_cells.SelectedRow, _cells.SelectedColumn);
-        Add(t.Copy, true, () => _ = _cells.CopyAsync());
+        Add(t.Copy, IconKind.Copy, true, () => _ = _cells.CopyAsync());
+        if (_cells.HeaderPressed is { } sort && Store is { } store) Add(t.SortBy(store.Columns[column].Name), IconKind.ArrowDownWideNarrow, true, () => sort(column));
         if (Edits is { } edits)
         {
+            menu.Items.Add(new Separator());
             var canEdit = edits.CanEdit(row, column);
-            Add(t.EditCell, canEdit, () => BeginEdit(null));
-            Add(t.SetNull, canEdit && edits.Table.Columns[column]!.IsNullable, () => edits.Set(row, column, null));
-            Add(edits.State(row) == RowState.Deleted ? t.KeepRow : t.DeleteRow, true, DeleteRow);
-            Add(t.AddRow, true, AddRow);
+            Add(t.EditCell, IconKind.Pencil, canEdit, () => BeginEdit(null));
+            Add(t.SetNull, IconKind.None, canEdit && edits.Table.Columns[column]!.IsNullable, () => edits.Set(row, column, null));
+            Add(t.AddRow, IconKind.Plus, true, AddRow);
+            menu.Items.Add(new Separator());
+            var isDeleted = edits.State(row) == RowState.Deleted;
+            Add(isDeleted ? t.KeepRow : t.DeleteRow, isDeleted ? IconKind.Undo2 : IconKind.Trash2, true, DeleteRow, !isDeleted);
         }
-        if (_cells.HeaderPressed is { } sort && Store is { } store) Add(t.SortBy(store.Columns[column].Name), true, () => sort(column));
         menu.Open(_cells);
         e.Handled = true;
 
-        void Add(string text, bool isEnabled, Action run)
-        {
-            var item = new MenuItem { Header = text, IsEnabled = isEnabled };
-            item.Click += (_, _) => run();
-            menu.Items.Add(item);
-        }
+        void Add(string text, IconKind icon, bool isEnabled, Action run, bool isDanger = false) => menu.Items.Add(Ui.Item(text, icon, run, isEnabled, isDanger: isDanger));
     }
 
     public ResultStore? Store

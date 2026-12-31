@@ -110,12 +110,9 @@ internal sealed class IndexesPart : DockPanel
     private Button MenuOf(string name, Action? drop, string dropText)
     {
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
-        var copy = new MenuItem { Header = T.CopyName };
-        copy.Click += (_, _) => _ = TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard ? Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(clipboard, name) : Task.CompletedTask;
-        var remove = new MenuItem { Header = dropText, IsEnabled = drop != null && _tab.Connection is { CanWrite: true } && !_tab.IsWorking };
-        remove.Click += (_, _) => drop?.Invoke();
-        menu.Items.Add(copy);
-        menu.Items.Add(remove);
+        menu.Items.Add(Ui.Item(T.CopyName, IconKind.Copy, () => _ = TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard ? Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(clipboard, name) : Task.CompletedTask));
+        var canWrite = _tab.Connection is { CanWrite: true };
+        menu.Items.Add(Ui.Item(dropText, IconKind.Trash2, () => drop?.Invoke(), drop != null && canWrite && !_tab.IsWorking, canWrite ? "" : T.ReadOnly, isDanger: true));
         return new Button { Content = Ui.Icon(IconKind.EllipsisVertical), Flyout = menu, Margin = new(-6, 0) }.With("ghost small").Named(T.MoreAbout(name));
     }
 
