@@ -33,6 +33,15 @@ $awake = [TimeSpan]::Zero
 [void][Native]::SetThreadExecutionState([uint32]2147483649)
 
 function Row-Named($Pattern) { Get-Items 'Rows' | Where-Object { $_.Current.Name -match $Pattern } | Select-Object -First 1 }
+# When the computer is busy, a page can still be reading when it is closed, and the application asks about it.
+function Close-Question {
+    $condition = [Windows.Automation.PropertyCondition]::new($Element::AutomationIdProperty, 'AcceptButton')
+    if (-not ($accept = $window.FindFirst($Scope::Descendants, $condition))) { return $false }
+    $accept.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Milliseconds 500
+    "question             answered in the round $round" | Out-Host
+    $true
+}
 function Write-State($What) {
     $app.Refresh()
     $files = @(Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'kinsql-*.rows')
@@ -137,6 +146,7 @@ try {
             if ($round % 20 -eq 1) { Wait-Until { (Get-Items 'TabList').Count -eq 3 } 'the page of the table'; Save-Image 'table' }
             Send-ClickAt $third -Middle
             Start-Sleep -Milliseconds 200
+            if ($round % 20 -eq 1) { [void](Close-Question) }
         }
         # Each tool, one in each round. The analysis is not a page of its own.
         if ($Only -contains 'Tools') {
@@ -147,6 +157,7 @@ try {
             Start-Sleep -Milliseconds 200
         }
         if ($round % 20 -eq 1) {
+            [void](Close-Question)
             Wait-Until { (Get-Items 'TabList').Count -eq 2 } 'the pages closed'
             $said = Get-Status
             # In a computer that is very busy a click can arrive before the button. It is said, and it is tried once more.
@@ -168,6 +179,7 @@ try {
         Write-State ''
         # The clicks can fall in another place, and then it would measure a window where nothing happens.
         if ($Only.Count -eq 4 -and ($app.TotalProcessorTime - $before).TotalSeconds -lt 1) { $idle++ } else { $idle = 0 }
+        if ($idle -eq 2 -and (Close-Question)) { $idle = 0 }
         if ($idle -ge 3) { throw "Nothing happens since the round $($round - 2)" }
         # It keeps the computer awake, so it does not have to finish its battery.
         $battery = Get-CimInstance Win32_Battery | Select-Object -First 1
