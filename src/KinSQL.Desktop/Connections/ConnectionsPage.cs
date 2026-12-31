@@ -13,6 +13,7 @@ internal sealed class ConnectionsPage : UserControl, IPage
 {
     private static readonly Texts T = Texts.Current;
 
+    private readonly PageTab _tab;
     private readonly MainWindow _window;
     private readonly DataList<Connection> _list;
     private readonly TextBox _search = Ui.Search(T.SearchConnections, 290);
@@ -24,7 +25,7 @@ internal sealed class ConnectionsPage : UserControl, IPage
 
     public ConnectionsPage(PageTab tab, MainWindow window)
     {
-        _window = window;
+        (_tab, _window) = (tab, window);
         var model = window.Model;
         _list = new(T.Connections,
         [
@@ -56,7 +57,7 @@ internal sealed class ConnectionsPage : UserControl, IPage
                 new Panel { Children = { _list, _nothing } },
             },
         };
-        model.Connections.CollectionChanged += (_, _) => ShowAll();
+        tab.FollowList(model.Connections, ShowAll);
         ShowAll();
         _list.Selected = model.CurrentConnection ?? model.Connections.FirstOrDefault();
     }
@@ -68,7 +69,7 @@ internal sealed class ConnectionsPage : UserControl, IPage
         var model = _window.Model;
         foreach (var connection in model.Connections)
         {
-            if (_known.Add(connection)) connection.PropertyChanged += (_, _) => ShowSoon();
+            if (_known.Add(connection)) _tab.Follow(connection, ShowSoon);
         }
         var written = (_search.Text ?? "").Trim();
         var found = model.Connections.Where(connection => (_environment == null || connection.Profile.Environment == _environment)

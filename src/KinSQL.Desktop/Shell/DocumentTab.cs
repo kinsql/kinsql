@@ -1,3 +1,5 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using KinSQL.Core.Connections;
 using KinSQL.Desktop.Connections;
@@ -27,6 +29,37 @@ public abstract partial class DocumentTab : ViewModel
     public virtual Task CloseSessionAsync() => Task.CompletedTask;
 
     public virtual Task CloseAsync() => CloseSessionAsync();
+
+    // Null after it was closed: a page that was still reading then does not start to listen.
+    private List<Action>? _following = [];
+
+    /// <summary>
+    /// Listens to something that lives longer than the tab, like its connection, until the tab is closed.
+    /// To listen to it in any other way keeps in memory every page that was closed.
+    /// </summary>
+    internal void Follow(INotifyPropertyChanged source, Action changed)
+    {
+        if (_following == null) return;
+        void Changed(object? sender, PropertyChangedEventArgs e) => changed();
+        source.PropertyChanged += Changed;
+        _following.Add(() => source.PropertyChanged -= Changed);
+    }
+
+    /// <inheritdoc cref="Follow"/>
+    internal void FollowList(INotifyCollectionChanged source, Action changed)
+    {
+        if (_following == null) return;
+        void Changed(object? sender, NotifyCollectionChangedEventArgs e) => changed();
+        source.CollectionChanged += Changed;
+        _following.Add(() => source.CollectionChanged -= Changed);
+    }
+
+    /// <summary>It was closed: nothing outside knows about it any more.</summary>
+    internal void StopFollowing()
+    {
+        foreach (var stop in _following ?? []) stop();
+        _following = null;
+    }
 
     /// <summary>Has to be called now and then, to show how it goes.</summary>
     public virtual void ShowProgress() { }

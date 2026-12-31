@@ -65,7 +65,7 @@ internal sealed class StructurePart : DockPanel
             if (e.PropertyName is nameof(TableTab.Details) or nameof(TableTab.Draft)) Start();
             else if (e.PropertyName == nameof(StructureTab.IsWorking)) Show();
         };
-        tab.Connection.PropertyChanged += (_, _) => { Show(); ShowAside(_list.Selected); };
+        tab.Follow(tab.Connection, () => { Show(); ShowAside(_list.Selected); });
         Start();
     }
 

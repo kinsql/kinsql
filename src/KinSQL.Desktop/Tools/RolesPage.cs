@@ -48,7 +48,7 @@ internal sealed class RolesPage : ToolPage
         {
             Actions.Children.Add(new ModeButton(tab, window));
             _sql = new(connection.Provider.Dialect) { Name = "AccessSql" };
-            connection.PropertyChanged += (_, _) => ShowAccess();
+            tab.Follow(connection, ShowAccess);
         }
         Actions.Children.Add(_new);
 

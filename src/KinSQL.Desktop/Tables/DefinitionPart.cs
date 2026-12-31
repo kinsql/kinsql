@@ -142,7 +142,7 @@ internal sealed class ViewPart : DockPanel, IPage
             if (e.PropertyName == nameof(StructureTab.IsWorking)) Show();
             else if (e.PropertyName == nameof(TableTab.Details)) _ = ReadAsync();
         };
-        connection.PropertyChanged += (_, _) => Show();
+        tab.Follow(connection, Show);
         Show();
     }
 

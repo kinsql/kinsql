@@ -103,7 +103,7 @@ internal sealed class BackupsPage : ToolPage
         });
         made.ClipToBounds = true;
         _page = Ui.Scroll(Ui.Column(14, form, made), 20);
-        tab.Connection!.PropertyChanged += (_, _) => ShowState();
+        tab.Follow(tab.Connection!, ShowState);
         ShowState();
     }
 

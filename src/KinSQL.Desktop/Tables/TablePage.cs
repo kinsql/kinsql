@@ -36,7 +36,7 @@ internal sealed class TablePage : UserControl, IPage
         if (tab.Connection is { } connection)
         {
             _couldWrite = connection.CanWrite;
-            connection.PropertyChanged += (_, _) => FollowConnection();
+            tab.Follow(connection, FollowConnection);
         }
         Show();
     }
@@ -113,7 +113,7 @@ internal sealed class TableHead : UserControl
         var crumb = Ui.Line("", "crumb");
         Actions = Ui.Row(8, new ModeButton(tab, window));
         Content = new Border { Child = Ui.Spread(Ui.Column(0, title, crumb), Actions) }.With("head");
-        connection.PropertyChanged += (_, _) => Show();
+        tab.Follow(connection, Show);
         tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StructureTab.Schema)) Show(); };
         Show();
 
@@ -141,7 +141,7 @@ internal sealed class ModeButton : StackPanel
         var mode = Ui.Button(T.ReadOnly, () => _ = window.Model.AllowWritingAsync(connection, !connection.CanWrite), classes: "ghost", name: "TableModeButton");
         var environment = new Panel();
         Children.AddRange([environment, mode]);
-        connection.PropertyChanged += (_, _) => Show();
+        tab.Follow(connection, Show);
         tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StructureTab.IsWorking)) Show(); };
         Show();
 

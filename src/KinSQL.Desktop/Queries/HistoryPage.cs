@@ -74,7 +74,7 @@ internal sealed class HistoryPage : UserControl, IPage
                 new Panel { Children = { _ran, _saved } },
             },
         };
-        model.SavedQueries.CollectionChanged += (_, _) => ShowSavedList();
+        tab.FollowList(model.SavedQueries, ShowSavedList);
         ShowPart(_parts.SelectedIndex);
     }
 

@@ -27,7 +27,7 @@ internal sealed class IndexesPart : DockPanel
             foot.IsVisible = tab.Message.Length > 0;
         };
         foot.IsVisible = tab.Message.Length > 0;
-        tab.Connection!.PropertyChanged += (_, _) => Show();
+        tab.Follow(tab.Connection!, Show);
         Show();
     }
 

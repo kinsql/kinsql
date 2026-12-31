@@ -81,7 +81,7 @@ internal sealed class NewTablePage : UserControl, IPage
             foot.IsVisible = tab.Message.Length > 0;
             _create.IsEnabled = CanCreate();
         };
-        connection.PropertyChanged += (_, _) => Show();
+        tab.Follow(connection, Show);
         var scroll = Ui.Scroll(form);
         scroll.Padding = new(19, 18);
         Content = new DockPanel { Children = { head.Docked(Dock.Top), foot.Docked(Dock.Bottom), aside.Docked(Dock.Right), scroll } };

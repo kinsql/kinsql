@@ -611,6 +611,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         if (at < 0) return;
         if (SelectedTab == tab) SelectedTab = at + 1 < Tabs.Count ? Tabs[at + 1] : at > 0 ? Tabs[at - 1] : null;
         Tabs.Remove(tab);
+        tab.StopFollowing();
         await tab.CloseAsync();
         await SaveDraftsAsync(all: false);
     }
