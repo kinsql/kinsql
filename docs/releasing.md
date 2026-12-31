@@ -22,6 +22,9 @@ application offers those only to who asked for previews, or already uses one.
 `ci`, `servers` and `platforms` have to pass for all the systems that a version is given for. A private alpha can be given for
 Windows x64 alone. Then the others are not published, and the changelog says so. `0.1.0-alpha.1` is one of these.
 
+When GitHub has no machines for it, `tools/release/check.sh win-x64` does the same in a computer, with a clean copy of the last commit
+and the servers that it is given. It is enough for a private alpha of that system. Nothing public is made without the runs of GitHub.
+
 ## What a version has
 
 | File | For |
@@ -38,15 +41,16 @@ macOS is experimental: it is built and it starts, but nobody has used it, and it
 
 ## Steps
 
-1. `main` is clean, and its last runs of `ci`, `servers` and `platforms` passed.
+1. `main` is clean, and its last runs of `ci`, `servers` and `platforms` passed. For a private alpha, see above.
 2. Change `Version` in `Directory.Build.props`, and give its name and date to `Unreleased` in `CHANGELOG.md`.
 3. Run the `package` workflow, which also checks that each one starts, and download what it built.
 4. Install it in a clean computer of each system. Connect, run a query, update from the version before and uninstall. The data of
    the user has to stay.
 5. Check the checksums: `sha256sum -c SHA256SUMS-win-x64`. In a public repository, also where it was built:
    `gh attestation verify <file> --repo kinsql/kinsql`.
-6. **With the approval of a person:** make the tag, `git tag -a v<version> -m "KinSQL <version>"`, and a release of GitHub with all the
-   files of all the systems, with `--prerelease` if it is not the final one. The application reads the updates from there, so the names cannot change.
+6. Make the tag in the commit that was checked and packed: `git tag -a v<version> -m "KinSQL <version>"`, and push it.
+7. **With the approval of a person:** make a release of GitHub with all the files of all the systems, with `--prerelease` if it is not
+   the final one. The application reads the updates from there, so the names cannot change.
 
 To build one by hand: `tools/release/pack.sh win-x64`, in the same system that it is for.
 
