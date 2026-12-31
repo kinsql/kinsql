@@ -13,7 +13,6 @@ public static class Native {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr what, IntPtr where);
-  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
   [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr process, uint what);
   [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint state);
   public struct Box { public int Left, Top, Right, Bottom; }
@@ -97,7 +96,7 @@ function Wait-Query {
     }
 }
 
-# These go straight to the window, so they do not move the mouse or take the keyboard of who is using the computer.
+# These go straight to the window, so they do not move the mouse.
 function Get-Place($Item, [int]$X = 60) {
     $box = [Native+Box]::new()
     [void][Native]::GetWindowRect($handle, [ref]$box)

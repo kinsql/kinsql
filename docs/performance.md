@@ -84,11 +84,12 @@ tools/bench/measure.ps1 -Port 3306 -User root -Password test -CancelAfterMs 1500
 tools/bench/measure.ps1 -Port 3306 -User root -Password test -CloseAfterMs 1500
 tools/bench/measure.ps1 -Port 3306 -User root -Password test -Tabs 10
 tools/bench/tables.ps1 | mariadb -h127.0.0.1 -uroot -p
-tools/bench/soak.ps1 -Port 3306 -User root -Password test -Minutes 480
+tools/bench/apart.ps1 soak.txt soak.ps1 -Port 3306 -User root -Password test -Minutes 480
 ```
 
 The last one works for hours with a big result, a query that is canceled, a different table each time and all the tools, and
-writes the memory after each round. The hours when the computer sleeps are not counted.
+writes the memory after each round. The hours when the computer sleeps are not counted. `apart.ps1` runs it in a desktop of Windows
+that is not seen, so the computer can be used in the meantime.
 
 Measure it plugged in, three times, and use the median.
 

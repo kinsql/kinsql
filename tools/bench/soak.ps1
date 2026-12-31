@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
 Works with the native application for hours, to see if it keeps asking for memory. Windows only.
+The window takes the keyboard: to use the computer in the meantime, run it with apart.ps1.
 It uses the databases of orders.sql and tables.ps1, and first measures how long the 720 tables take to be seen.
 
 .EXAMPLE
@@ -17,9 +18,7 @@ param(
     [string]$Log = 'soak.csv',
     [string]$Images = '',
     # Only a part of the work, to find which one asks for memory.
-    [ValidateSet('Rows', 'Cancel', 'Table', 'Tools')][string[]]$Only = @('Rows', 'Cancel', 'Table', 'Tools'),
-    # Puts the window where it is not in the way.
-    [switch]$Aside
+    [ValidateSet('Rows', 'Cancel', 'Table', 'Tools')][string[]]$Only = @('Rows', 'Cancel', 'Table', 'Tools')
 )
 . $PSScriptRoot/app.ps1
 
@@ -60,7 +59,6 @@ try {
     Set-Content "$data/slow.sql" 'SELECT a.id FROM kinsql_test_bench.orders a JOIN kinsql_test_bench.orders b ON a.name < b.email WHERE a.score = b.weight + 0.5'
     Start-App @("$data/rows.sql", "$data/slow.sql")
     "window               $($clock.ElapsedMilliseconds) ms"
-    if ($Aside) { [void][Native]::SetWindowPos($handle, [IntPtr]1, 5000, 100, 0, 0, 0x11) }
     Select-Item (Get-Items 'TabList')[0]
     Push-Button 'RunButton'
     Set-Box 'PasswordBox' $Password
