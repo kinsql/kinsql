@@ -49,11 +49,11 @@ function Save-Image($Name) {
     if (-not $Images) { return }
     $app.Refresh()
     $box = [Native+Box]::new()
-    [void][Native]::GetWindowRect($app.MainWindowHandle, [ref]$box)
+    [void][Native]::GetWindowRect($handle, [ref]$box)
     $bitmap = [Drawing.Bitmap]::new($box.Right - $box.Left, $box.Bottom - $box.Top)
     $graphics = [Drawing.Graphics]::FromImage($bitmap)
     $target = $graphics.GetHdc()
-    [void][Native]::PrintWindow($app.MainWindowHandle, $target, 2)
+    [void][Native]::PrintWindow($handle, $target, 2)
     $graphics.ReleaseHdc($target)
     $bitmap.Save("$Images-$Name.png")
     $graphics.Dispose()
@@ -74,10 +74,12 @@ function Start-App($Files) {
         if ($app.HasExited -or $clock.Elapsed.TotalSeconds -gt 30) { throw 'The window did not open' }
         Start-Sleep -Milliseconds 20
     }
+    # The one of the process can be another small window that is not seen.
+    $script:handle = [IntPtr]$window.Current.NativeWindowHandle
 }
 function Close-App([switch]$Asks) {
     if ($app.HasExited) { return }
-    [void]$app.CloseMainWindow()
+    [void][Native]::PostMessage($handle, 0x10, [IntPtr]0, [IntPtr]0)
     if ($Asks) {
         # It asks first, because a query is running.
         [void](Find 'AcceptButton')
@@ -98,23 +100,23 @@ function Wait-Query {
 # These go straight to the window, so they do not move the mouse or take the keyboard of who is using the computer.
 function Get-Place($Item, [int]$X = 60) {
     $box = [Native+Box]::new()
-    [void][Native]::GetWindowRect($app.MainWindowHandle, [ref]$box)
+    [void][Native]::GetWindowRect($handle, [ref]$box)
     $at = $Item.Current.BoundingRectangle
     [IntPtr]((([int]($at.Y + $at.Height / 2) - $box.Top) -shl 16) -bor ([int]($at.X + $X) - $box.Left - $Border))
 }
 function Send-ClickAt([IntPtr]$Place, [int]$Times = 1, [switch]$Middle) {
     $down, $up, $held = if ($Middle) { 0x207, 0x208, 16 } else { 0x201, 0x202, 1 }
-    [void][Native]::PostMessage($app.MainWindowHandle, 0x200, [IntPtr]0, $Place)
+    [void][Native]::PostMessage($handle, 0x200, [IntPtr]0, $Place)
     for ($i = 0; $i -lt $Times; $i++) {
-        [void][Native]::PostMessage($app.MainWindowHandle, $down, [IntPtr]$held, $Place)
-        [void][Native]::PostMessage($app.MainWindowHandle, $up, [IntPtr]0, $Place)
+        [void][Native]::PostMessage($handle, $down, [IntPtr]$held, $Place)
+        [void][Native]::PostMessage($handle, $up, [IntPtr]0, $Place)
     }
     Start-Sleep -Milliseconds 60
 }
 function Send-Click($Item, [int]$X = 60, [int]$Times = 1) { Send-ClickAt (Get-Place $Item $X) $Times }
 function Send-Key([int]$Key) {
-    [void][Native]::PostMessage($app.MainWindowHandle, 0x100, [IntPtr]$Key, [IntPtr]0)
-    [void][Native]::PostMessage($app.MainWindowHandle, 0x101, [IntPtr]$Key, [IntPtr]0)
+    [void][Native]::PostMessage($handle, 0x100, [IntPtr]$Key, [IntPtr]0)
+    [void][Native]::PostMessage($handle, 0x101, [IntPtr]$Key, [IntPtr]0)
 }
 # Windows gives the window an edge that cannot be seen.
 $Border = 8

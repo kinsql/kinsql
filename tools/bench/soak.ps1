@@ -60,7 +60,7 @@ try {
     Set-Content "$data/slow.sql" 'SELECT a.id FROM kinsql_test_bench.orders a JOIN kinsql_test_bench.orders b ON a.name < b.email WHERE a.score = b.weight + 0.5'
     Start-App @("$data/rows.sql", "$data/slow.sql")
     "window               $($clock.ElapsedMilliseconds) ms"
-    if ($Aside) { [void][Native]::SetWindowPos($app.MainWindowHandle, [IntPtr]1, 5000, 100, 0, 0, 0x11) }
+    if ($Aside) { [void][Native]::SetWindowPos($handle, [IntPtr]1, 5000, 100, 0, 0, 0x11) }
     Select-Item (Get-Items 'TabList')[0]
     Push-Button 'RunButton'
     Set-Box 'PasswordBox' $Password
