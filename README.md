@@ -65,7 +65,7 @@ MySQL · MariaDB · PostgreSQL · SQLite
 
 ## Numbers
 
-Measured with `0.1.0-alpha.1`, which is the same program as this beta, in a laptop with a Core i5-10210U, 24 GB and Windows 11, and
+Measured with `0.1.0-alpha.1`, the version before this beta, in a laptop with a Core i5-10210U, 24 GB and Windows 11, and
 MariaDB in the same computer.
 
 | What | Value |

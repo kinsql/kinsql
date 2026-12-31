@@ -159,7 +159,8 @@ public sealed class LocalData : IDisposable
     private void Migrate()
     {
         using var transaction = _connection.BeginTransaction();
-        var version = (int)(long)Command("PRAGMA user_version").ExecuteScalar()!;
+        int version;
+        using (var command = Command("PRAGMA user_version")) version = (int)(long)command.ExecuteScalar()!;
         if (version > Migrations.Length) throw new NewerDataException();
         for (; version < Migrations.Length; version++) Execute(Migrations[version]);
         Execute($"PRAGMA user_version = {version}");
@@ -245,7 +246,7 @@ public sealed class LocalData : IDisposable
         {
             using var transaction = _connection.BeginTransaction();
             Execute("UPDATE tabs SET position = -1");
-            for (var i = 0; i < ids.Count; i++) Command("UPDATE tabs SET position = @0 WHERE id = @1", i, ids[i]).ExecuteNonQuery();
+            for (var i = 0; i < ids.Count; i++) Execute("UPDATE tabs SET position = @0 WHERE id = @1", i, ids[i]);
             Execute("DELETE FROM tabs WHERE position = -1");
             transaction.Commit();
         }
@@ -256,10 +257,10 @@ public sealed class LocalData : IDisposable
         var text = entry.Text.Length > MaxHistoryText ? entry.Text[..MaxHistoryText] : entry.Text;
         lock (_lock)
         {
-            Command("INSERT INTO history (connection_id, connection, schema, text, started, milliseconds, rows, outcome, user, first_row) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8, @9)",
+            Execute("INSERT INTO history (connection_id, connection, schema, text, started, milliseconds, rows, outcome, user, first_row) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8, @9)",
                 entry.ConnectionId, entry.Connection, entry.Schema, text, entry.Started.ToUnixTimeMilliseconds(), (long)entry.Elapsed.TotalMilliseconds, entry.Rows, entry.Outcome,
-                entry.User, (long?)entry.FirstRow?.TotalMilliseconds ?? -1).ExecuteNonQuery();
-            Command("DELETE FROM history WHERE id <= (SELECT max(id) FROM history) - @0", MaxHistory).ExecuteNonQuery();
+                entry.User, (long?)entry.FirstRow?.TotalMilliseconds ?? -1);
+            Execute("DELETE FROM history WHERE id <= (SELECT max(id) FROM history) - @0", MaxHistory);
         }
     }
 
@@ -302,8 +303,8 @@ public sealed class LocalData : IDisposable
         lock (_lock)
         {
             using var transaction = _connection.BeginTransaction();
-            Command("DELETE FROM backups WHERE path = @0 OR id = @1", entry.Path, entry.Id).ExecuteNonQuery();
-            Command("INSERT INTO backups (id, connection_id, database, path, content, created, bytes) VALUES (@0, @1, @2, @3, @4, @5, @6)", entry.Id, entry.ConnectionId, entry.Database, entry.Path, entry.Content, entry.Created.ToUnixTimeMilliseconds(), entry.Bytes).ExecuteNonQuery();
+            Execute("DELETE FROM backups WHERE path = @0 OR id = @1", entry.Path, entry.Id);
+            Execute("INSERT INTO backups (id, connection_id, database, path, content, created, bytes) VALUES (@0, @1, @2, @3, @4, @5, @6)", entry.Id, entry.ConnectionId, entry.Database, entry.Path, entry.Content, entry.Created.ToUnixTimeMilliseconds(), entry.Bytes);
             transaction.Commit();
         }
     }
@@ -322,14 +323,15 @@ public sealed class LocalData : IDisposable
 
     private void Write(string sql, params object[] parameters)
     {
-        lock (_lock)
-        {
-            using var command = Command(sql, parameters);
-            command.ExecuteNonQuery();
-        }
+        lock (_lock) Execute(sql, parameters);
     }
 
-    private void Execute(string sql) => Command(sql).ExecuteNonQuery();
+    /// <summary>A command that is not closed keeps the file open after closing it, until its memory is collected.</summary>
+    private void Execute(string sql, params object[] parameters)
+    {
+        using var command = Command(sql, parameters);
+        command.ExecuteNonQuery();
+    }
 
     private SqliteCommand Command(string sql, params object[] parameters)
     {

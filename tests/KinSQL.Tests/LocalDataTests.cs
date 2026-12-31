@@ -16,6 +16,20 @@ public sealed class LocalDataTests : IDisposable
     }
 
     [Fact]
+    public void LeavesTheFileWhenItIsClosed()
+    {
+        using (var data = new LocalData(_folder))
+        {
+            data.Add(new("a", "Shop", "", "select 1", DateTimeOffset.UnixEpoch, TimeSpan.Zero, 1, "Complete"));
+            data.KeepDrafts(["a", "b"]);
+            // What was not closed until here is forgotten, and SQLite cannot close it either.
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true);
+        }
+        // SQLite deletes this one when it really closes the file.
+        Assert.False(File.Exists(Path.Combine(_folder, "kinsql.db-wal")));
+    }
+
+    [Fact]
     public void RemembersEverythingAfterClosing()
     {
         var profile = new Profile
