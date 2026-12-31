@@ -175,6 +175,8 @@ internal sealed class ProcessesPage : ToolPage
             content.Children.Add(Ui.Note("warn", IconKind.Lock, T.StillBlocked, T.StillBlockedText(blocker.Id, NameOf(blocker).ToLowerInvariant(), blocker.InState is { } since ? T.Clock(since) : "–", process.Id),
                 Ui.Button(T.SeeSession(blocker.Id), () => { next = blocker; dialog.Close(false); }, name: "SeeBlockerButton")));
         }
+        // The mode is about the data. This is a power over the server, and it is asked apart.
+        if (!Connection.CanWrite) content.Children.Add(Ui.Note("warn", IconKind.ShieldCheck, T.StopIsNotReading, T.StopIsNotReadingText).Named(T.StopIsNotReading));
         if (Connection.Profile.Environment == DatabaseEnvironment.Production) content.Children.Add(Ui.Note("bad", IconKind.TriangleAlert, T.IsProductionTitle(Connection.Name), T.IsProductionText));
         var who = new List<string> { process.User };
         if (process.Application.Length > 0) who.Add(process.Application);
@@ -184,7 +186,7 @@ internal sealed class ProcessesPage : ToolPage
             Icon = IconKind.CircleStop,
             Back = T.BackWord,
             IsWarning = true,
-            NeedsClick = ends,
+            NeedsClick = ends || !Connection.CanWrite,
             Subtitle = string.Join(" · ", who),
         };
         var accepted = await Window.ShowAsync(dialog);
@@ -212,7 +214,7 @@ internal sealed class ProcessesPage : ToolPage
             ends = all;
             if (dialog == null) return;
             dialog.Accept = all ? T.EndSession : T.CancelQuery;
-            dialog.NeedsClick = all;
+            dialog.NeedsClick = all || !Connection.CanWrite;
         }
     }
 }

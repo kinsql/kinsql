@@ -17,8 +17,8 @@ internal sealed class PolicyBox : StackPanel
         Spacing = 6;
         _all = new RadioButton { Name = "AllBox", Content = t.AllOrNothing, IsChecked = canUndo, IsEnabled = canUndo };
         var good = new RadioButton { Name = "GoodBox", Content = isScript ? t.StopAtError : t.LeaveWrongRows, IsChecked = !canUndo };
-        Children.AddRange([Ui.Text(t.IfSomethingFails, "bold"), _all, good]);
-        if (!canUndo) Children.Add(Ui.Text(isScript ? t.ScriptCannotUndo : t.TableCannotUndo, "muted"));
+        Children.AddRange([Ui.Text(isScript ? t.IfAStatementFails : t.IfSomethingFails, "bold"), _all, good]);
+        if (!canUndo) Children.Add(Ui.Note("warn", IconKind.TriangleAlert, t.PartCanStay, isScript ? t.ScriptCannotUndo : t.TableCannotUndo));
     }
 
     public ImportPolicy Policy => _all.IsChecked == true ? ImportPolicy.AllOrNothing : ImportPolicy.KeepGood;

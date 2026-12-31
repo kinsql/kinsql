@@ -353,10 +353,12 @@ public sealed partial class QueryTab : DocumentTab
     private CancellationTokenSource? _waiting;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsTransactionOpen), nameof(IsTransactionLost))]
+    [NotifyPropertyChangedFor(nameof(IsTransactionOpen), nameof(IsTransactionLost), nameof(TransactionNote))]
     public partial TransactionState Transaction { get; private set; }
 
     public bool IsTransactionOpen => Transaction == TransactionState.Open;
+    /// <summary>MySQL cannot refuse what a function does when the transaction can write.</summary>
+    public string TransactionNote => Connection?.Provider.Dialect.Syntax.ExecutableComments == true ? $"{T.TransactionOpenText} {T.HiddenWritesInTransaction}" : T.TransactionOpenText;
     public bool IsTransactionLost => Transaction is TransactionState.Lost or TransactionState.Ended;
 
     private void ShowTransaction()

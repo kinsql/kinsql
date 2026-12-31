@@ -1048,6 +1048,14 @@ public abstract class Texts
 
     public abstract string EditNeedsWriting { get; }
 
+    public abstract string StopIsNotReading { get; }
+    public abstract string StopIsNotReadingText { get; }
+    public abstract string HiddenWritesInTransaction { get; }
+
+    public abstract string PartCanStay { get; }
+
+    public abstract string IfAStatementFails { get; }
+
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 

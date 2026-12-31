@@ -1118,4 +1118,12 @@ internal sealed class EnglishTexts : Texts
     public override string ConnectionAddress => "Address of the connection";
 
     public override string EditNeedsWriting => "This connection only reads. To edit the rows, changes have to be allowed.";
+
+    public override string StopIsNotReading => "Stopping a session is not reading";
+    public override string StopIsNotReadingText => "This connection cannot change data, but the server can still end the work of another person. What that work had not saved is undone.";
+    public override string HiddenWritesInTransaction => "Here the server does not tell a SELECT that calls a function that changes data from one that only reads: it runs without asking.";
+
+    public override string PartCanStay => "A part can stay saved";
+
+    public override string IfAStatementFails => "If the server refuses a statement";
 }

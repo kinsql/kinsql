@@ -1118,4 +1118,12 @@ internal sealed class SpanishTexts : Texts
     public override string ConnectionAddress => "Dirección de la conexión";
 
     public override string EditNeedsWriting => "Esta conexión es de solo lectura. Para editar las filas hay que permitir los cambios.";
+
+    public override string StopIsNotReading => "Detener una sesión no es solo lectura";
+    public override string StopIsNotReadingText => "Esta conexión no puede cambiar datos, pero el servidor sí puede terminar el trabajo de otra persona. Lo que ese trabajo no guardó se deshace.";
+    public override string HiddenWritesInTransaction => "Aquí el servidor no distingue un SELECT que llama a una función que cambia datos de uno que solo lee: se ejecuta sin preguntar.";
+
+    public override string PartCanStay => "Una parte puede quedar guardada";
+
+    public override string IfAStatementFails => "Si el servidor no admite una sentencia";
 }

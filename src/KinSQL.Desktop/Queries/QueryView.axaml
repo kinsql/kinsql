@@ -68,7 +68,7 @@
       <Border Classes="note warn" Margin="16,12,16,0" IsVisible="{Binding IsTransactionOpen}">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <d:Icon Kind="TriangleAlert" Classes="warn" VerticalAlignment="Top" Margin="0,2,10,0" />
-          <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Classes="bold" Text="{Binding T.TransactionOpen}" /><TextBlock Text="{Binding T.TransactionOpenText}" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" /></StackPanel>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Classes="bold" Text="{Binding T.TransactionOpen}" /><TextBlock x:Name="TransactionText" Text="{Binding TransactionNote}" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" /></StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
             <Button x:Name="RollbackButton" Content="{Binding T.Rollback}" Command="{Binding RollbackCommand}" IsEnabled="{Binding IsIdle}" />
             <Button x:Name="CommitButton" Classes="primary" Content="{Binding T.Commit}" Command="{Binding CommitCommand}" IsEnabled="{Binding IsIdle}" />

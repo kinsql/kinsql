@@ -195,6 +195,10 @@ public sealed class ToolTests : IDisposable
         Click(page, "StopProcessButton");
         await Until(() => window.Asking != null);
         Shoot(window, $"f-stop-{engine}");
+        // The connection only reads, and this is another power: it is said, and the Enter key is not enough.
+        Assert.False(connection.CanWrite);
+        Assert.Contains("Detener una sesión no es solo lectura", Texts(window.Asking!));
+        Assert.True(window.Asking!.NeedsClick);
         // The one that holds the row is looked at, and nothing is stopped.
         Click(window.Asking!, "SeeBlockerButton");
         await Until(() => list.Selected?.Id == session.ProcessId);
@@ -526,6 +530,80 @@ public sealed class ToolTests : IDisposable
         Assert.Equal(300, (await session.ReadModelAsync(schema, Timeout)).Tables.Count * 75);
         await session.ChangeAsync(["ANALYZE"], false, Timeout);
         Assert.Equal(300, await session.EstimateRowsAsync("public", "pedidos", Timeout));
+    });
+
+    /// <summary>MySQL saves each table at once, so a copy that is broken in the middle leaves a part.</summary>
+    [Fact]
+    public Task SaysWhatStaysOfABrokenCopy() => InServer("mysql", async (window, connection, session) =>
+    {
+        var path = Path.Combine(_folder, "copy.sql");
+        File.WriteAllText(path, "CREATE TABLE one (id INT);\nINSERT INTO one VALUES (1);\nCREATE TABLE two (id NOTHING);\nCREATE TABLE three (id INT);");
+        await window.Model.AllowWritingAsync(connection, true);
+        var page = (BackupsPage)await OpenAsync(window, PageKind.Backups);
+        var restoring = page.RestoreAsync(path);
+        await Until(() => window.Asking != null);
+        Assert.False(Find<RadioButton>(window.Asking!, "AllBox").IsEnabled);
+        Assert.Contains("Una parte puede quedar guardada", Texts(window.Asking!));
+        Shoot(window, "f-restore-part");
+        Click(window.Asking!, "AcceptButton");
+        await restoring;
+        var tab = Assert.IsType<QueryTab>(window.Model.SelectedTab);
+        await Until(() => tab.IsIdle);
+        Assert.Contains("en la línea 3", tab.Status);
+        Assert.Contains("2 sentencias quedaron GUARDADAS", tab.Status);
+        var tables = (await session.ListObjectsAsync(connection.Profile.Database, Timeout)).Select(item => item.Name).ToList();
+        Assert.Contains("one", tables);
+        Assert.DoesNotContain("three", tables);
+    });
+
+    /// <summary>A function that writes, called by something that looks like a read.</summary>
+    [Theory]
+    [InlineData("postgresql")]
+    [InlineData("mysql")]
+    public Task SaysWhenAReadCanWrite(string engine) => InServer(engine, async (window, connection, session) =>
+    {
+        await session.ChangeAsync([engine == "mysql"
+            ? "CREATE FUNCTION change_it() RETURNS INT DETERMINISTIC MODIFIES SQL DATA BEGIN UPDATE inventario SET unidades = 0; RETURN 1; END"
+            : "CREATE FUNCTION change_it() RETURNS INT LANGUAGE sql AS 'UPDATE inventario SET unidades = 0; SELECT 1'"], false, Timeout);
+        var tab = window.Model.Open(connection);
+        // Without permission nothing can be done.
+        await tab.RunAsync(0, "SELECT change_it()");
+        Assert.True(tab.Results[0].HasProblem);
+        Assert.Null(window.Asking);
+        Assert.Equal(42, await Units());
+
+        // With it, it is asked, because it does not look like a change.
+        await window.Model.AllowWritingAsync(connection, true);
+        var running = tab.RunAsync(0, "SELECT change_it()");
+        await Until(() => window.Asking != null);
+        window.Asking!.Close(false);
+        await running;
+        Assert.Equal(42, await Units());
+
+        await tab.BeginCommand.ExecuteAsync(null);
+        window.Query.IsVisible = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(engine == "mysql", window.Query.TransactionText.Text!.Contains("se ejecuta sin preguntar"));
+        Shoot(window, $"f-transaction-{engine}");
+        running = tab.RunAsync(0, "SELECT change_it()");
+        await Until(() => window.Asking != null || running.IsCompleted);
+        // MySQL cannot refuse it there. That is what the notice says, and it can still be undone.
+        Assert.Equal(engine == "mysql", window.Asking == null);
+        window.Asking?.Close(false);
+        await running;
+        await tab.RollbackCommand.ExecuteAsync(null);
+        Assert.Equal(42, await Units());
+
+        async Task<long> Units()
+        {
+            var run = session.Start("SELECT SUM(unidades) FROM inventario");
+            using var store = await run.Store;
+            await run.Completion;
+            Assert.True(store!.TryRead(0, out var row));
+            var cells = row.Cells();
+            cells.Next();
+            return long.Parse(cells.Text());
+        }
     });
 
     private static async Task MakesACopy(MainWindow window, Control page, string name, string end)
