@@ -23,8 +23,8 @@ has no roles.
 
 | System | State |
 |---|---|
-| Windows x64 | Tested by hand and with automatic tests. Installed, updated and uninstalled |
-| Windows ARM64, Linux x64 and ARM64, macOS x64 and ARM64 | The tests pass, and the packaged application starts (2026-12-30). Not used by hand |
+| Windows x64 | The supported one. Tested by hand and with automatic tests. Installed, updated and uninstalled |
+| Windows ARM64, Linux x64 and ARM64, macOS x64 and ARM64 | The tests pass, and the packaged application starts (2026-12-30). A preview: not used by hand |
 
 ## The way to the server
 
@@ -38,4 +38,6 @@ has no roles.
 ## Known limits
 
 - An application opened from the macOS Finder starts in English. The language can be chosen in the preferences.
+- While a screen reader, or any program that reads the window, is working, Windows keeps parts of the pages that were closed. Opening 360
+  tables one after another took 0.5 GB, and then it stopped growing. Without one, it does not grow.
 - Screen readers get the size of the result and the selected cell, not the whole table. Avalonia cannot describe one.

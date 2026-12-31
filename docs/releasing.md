@@ -2,6 +2,26 @@
 
 A person decides each step that others can see. Nothing here publishes by itself.
 
+## Names and tags
+
+A version goes through these steps, and each one has its tag. The number never goes back and a tag never moves: what is wrong in one
+is corrected in the next one.
+
+| Step | Tag | Who it is for | What it needs |
+|---|---|---|---|
+| Alpha | `v0.1.0-alpha.1`, `-alpha.2`… | Who wants to try it, with databases of tests | All the tests of its systems. Things can be missing and change |
+| Beta | `v0.1.0-beta.1`… | More people | Nothing else is added. Weeks of real use, with no known loss of data |
+| Release candidate | `v0.1.0-rc.1`… | Everybody that can test it | It is the final one if nobody finds anything serious. Only corrections |
+| Release | `v0.1.0` | Everybody | The last candidate, with only its number changed |
+
+`Version` in `Directory.Build.props` is the tag without the `v`. In GitHub, all except the last one are marked as *pre-release*: the
+application offers those only to who asked for previews, or already uses one.
+
+### An alpha for only one system
+
+`ci`, `servers` and `platforms` have to pass for all the systems that a version is given for. A private alpha can be given for
+Windows x64 alone. Then the others are not published, and the changelog says so. `0.1.0-alpha.1` is one of these.
+
 ## What a version has
 
 | File | For |
@@ -25,8 +45,8 @@ macOS is experimental: it is built and it starts, but nobody has used it, and it
    the user has to stay.
 5. Check the checksums: `sha256sum -c SHA256SUMS-win-x64`. In a public repository, also where it was built:
    `gh attestation verify <file> --repo kinsql/kinsql`.
-6. **With the approval of a person:** make the tag `v<version>`, and a release of GitHub with all the files of all the systems. The
-   application reads the updates from there, so the names cannot change.
+6. **With the approval of a person:** make the tag, `git tag -a v<version> -m "KinSQL <version>"`, and a release of GitHub with all the
+   files of all the systems, with `--prerelease` if it is not the final one. The application reads the updates from there, so the names cannot change.
 
 To build one by hand: `tools/release/pack.sh win-x64`, in the same system that it is for.
 

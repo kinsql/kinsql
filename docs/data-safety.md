@@ -18,8 +18,8 @@ People use this with databases of production. These rules come before any featur
 - **The mode.** A connection is read-only until the user allows changes, and the window always shows it. Only a connection of
   development remembers it. The connection of the explorer never writes.
 - **What runs.** Also with changes allowed, what looks like a read runs in a read-only transaction. If the server refuses it, the
-  user is asked before running it as a change. MySQL cannot do this inside an open transaction: there, a function that writes and
-  is called from a `SELECT` is not asked about. The permission to write is given to one statement and taken away when it ends.
+  user is asked before running it as a change. MySQL and MariaDB cannot do this inside an open transaction: there, a function that
+  writes and is called from a `SELECT` is not asked about. The notice of the open transaction says it, and it can be undone. The permission to write is given to one statement and taken away when it ends.
 - **Questions.** In production, each change is shown and confirmed. In the other ones, only what deletes an object or changes
   all the rows of a table.
 - **Transactions.** `BEGIN`, `COMMIT` and `ROLLBACK` are followed, written or with the buttons. Other ways to control them are
@@ -51,8 +51,8 @@ People use this with databases of production. These rules come before any featur
 
 ## Sessions and roles
 
-- Another session can be stopped also in read-only mode, after a question: it is the way to help a server that is blocked. What
-  that session had not saved is undone by the server.
+- Another session can be stopped also in read-only mode: it is the way to help a server that is blocked. The question says that this
+  is more than reading, and it needs a click, not only the Enter key. What that session had not saved is undone by the server.
 - Permissions only change when the connection allows changes. What a role has because of another role, or because it owns the table,
   is shown and not changed there.
 - **Passwords of roles.** PostgreSQL gets only the SCRAM verifier, never the password. MySQL and MariaDB need the password itself:
@@ -64,7 +64,7 @@ People use this with databases of production. These rules come before any featur
 - **A copy is not encrypted**, and it has everything. It stays where the user chose, and KinSQL only remembers where.
 - Restoring needs a connection that allows changes, and the name of the database has to be written.
 - A `.dump` file of PostgreSQL is restored whole or not at all. A file of SQL cannot promise that in MySQL and MariaDB: if it stops,
-  a part stays, and it is said. In SQLite the whole file is replaced.
+  a part stays. It is said before starting, and at the end with how many statements were saved. In SQLite the whole file is replaced.
 - The files of SQL are run by KinSQL and not by `psql` or `mysql`, because those can also run programs of the computer.
 
 ## Exporting and importing

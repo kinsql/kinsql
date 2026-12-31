@@ -1,17 +1,19 @@
+<img src="assets/icons/kinsql-128.png" width="64" height="64" alt="">
+
 # KinSQL
 
 A fast, reliable, free and open-source SQL client for the desktop.
 
 **Better tools belong to everyone.** Every feature is free, for any use. There is no paid edition.
 
-> **Status: early development.** There is no release yet. Today KinSQL connects to MySQL, MariaDB,
-> PostgreSQL and SQLite, edits rows and tables, exports and imports files, and makes copies. It has not been used for long by anybody yet, so do not
-> trust it with data you cannot lose.
+> **Status: alpha.** KinSQL connects to MySQL, MariaDB, PostgreSQL and SQLite, edits rows and tables, exports and imports files,
+> and makes copies. Nobody has used it for long yet. **Use it only with databases of development and tests**, and read the
+> [known limits](CHANGELOG.md) of the version.
 
 ## What makes it different
 
-- **Any result size, with little memory.** Rows are read in pages and only the visible ones are drawn. See
-  [performance](docs/performance.md) for measured numbers and how to repeat them.
+- **Big results, with little memory.** Rows are read in pages and only the visible ones are drawn. A result can take up to 4 GB in
+  the disk, and all of them 8 GB. See [performance](docs/performance.md) for measured numbers and how to repeat them.
 - **Careful with production.** Connections are read-only unless you say otherwise, and the server enforces it.
   See [data safety](docs/data-safety.md).
 - **Private.** No account, no telemetry. Temporary results are encrypted and deleted.

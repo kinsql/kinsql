@@ -21,7 +21,7 @@ namespace KinSQL.Desktop.Results;
 internal sealed record GridPlace(double[] Widths, bool[] SetByUser, double Top, double Left, long Row, int Column);
 
 /// <summary>
-/// Shows a result of any size. There are no controls for the cells: only the
+/// Shows a result that does not fit in memory. There are no controls for the cells: only the
 /// text of the visible ones exists, and it is drawn directly.
 /// </summary>
 public sealed class ResultGrid : Grid

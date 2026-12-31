@@ -5,10 +5,30 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ## Unreleased
 
+## 0.1.0-alpha.1 - 2026-12-30
+
+The first version. **Only for databases of development and tests.** Windows x64 is the one that is supported.
+
+### Known limits
+
+- Nobody has used it for long, and not in a computer with 8 GB.
+- The installer is not signed, so Windows warns before it runs.
+- Windows ARM64 and Linux are a preview: their tests pass and the application starts, but nobody has worked with it. macOS is
+  experimental.
+- It cannot find its own updates while the repository is private. A new version is installed over the one before, and the data stays.
+- A result stops at 4 GB in the disk, all of them at 8 GB, or when less than 1 GB is free. It says that it is not complete.
+- In MySQL and MariaDB:
+  - With a transaction open, a `SELECT` that calls a function that writes is run without asking. The window says it while the
+    transaction is open. It can still be undone.
+  - A file of SQL that stops leaves saved what was already done. It is said before and after.
+- A connection that only reads can still stop the session of another person. It asks first, and says so.
+- A program that reads the screen makes Windows keep parts of the pages that were closed: in the measurement, up to 0.6 GB.
+- There is no SQL Server.
+
 ### Added
 
 - Read-only connections to MySQL, MariaDB, PostgreSQL and SQLite, enforced by the server.
-- Results of any size with a fixed amount of memory, kept in an encrypted temporary file.
+- Results of up to 4 GB with a fixed amount of memory, kept in an encrypted temporary file.
 - Cancel, which says whether the server confirmed that it stopped.
 - Several tabs and connections, each tab with its own connection to the server.
 - Explorer of schemas, tables and columns, that asks only for what is opened.
@@ -21,7 +41,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Notices when the network forgot a connection, like after the computer slept.
 - Changes, only when the connection allows them: statements, transactions, and rows edited in the results. The SQL is shown
   before saving, and a row that somebody else changed is not overwritten.
-- Export a query or a table to CSV, JSON, SQL or Excel, of any size.
+- Export a query or a table to CSV, JSON, SQL or Excel, without passing through the memory or the limit of the results.
 - Import CSV into a table and run files of SQL, with progress, cancel and a choice of what to do with errors.
 - Installers for Windows and Linux. The application looks for updates only when it is asked to.
 - Interface in English and Spanish, light and dark, with its own size, density and keyboard shortcuts.
