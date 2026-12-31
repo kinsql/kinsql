@@ -12,7 +12,7 @@ public sealed class TransferTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("kinsql-test-").FullName;
 
-    public void Dispose() => Directory.Delete(_folder, true);
+    public void Dispose() => Finding.Delete(_folder);
 
     private string At(string name) => Path.Combine(_folder, name);
 

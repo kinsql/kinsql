@@ -18,7 +18,7 @@ public sealed class ConnectingTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
+        if (Directory.Exists(_folder)) Finding.Delete(_folder);
     }
 
     [Fact]
