@@ -53,6 +53,25 @@ client took 23 s to write the same number of similar rows to a file in those con
 with the result, 7.5 s for the whole result and 0.4 s for the 200 jumps. With the versions before them, also twice: 112 MB, and
 7.8 and 9.4 s. Exporting 3 GB from SQLite and importing 0.3 GB, three times each, took the same.
 
+### 0.1.0-alpha.1
+
+2026-12-30, the application of the portable file, three times, with a computer that was also doing other things.
+
+| What | Median | Worst |
+|---|---|---|
+| Window visible | 0.6 s | 1.2 s |
+| Private memory when started | 86 MB | 87 MB |
+| Highest private memory with the result, seen in two of them | | 114 MB |
+| Private memory after 200 jumps | 124 MB | 125 MB |
+| Whole result | 9.8 s | 10.9 s |
+| Cancel, measured once | 0.2 s | |
+| Private memory with ten tabs, measured once | 118 MB | |
+
+### A database with 720 tables
+
+2026-12-30. 720 tables with made-up names and 1.38 million rows, 769 MB, in MariaDB. From the key that opens the schema until its
+tables are seen, measured six times: 0.13 to 0.54 s. After opening and closing 360 of them, the memory was the same.
+
 ## Repeat it
 
 In Windows, with a test server that has no real data:
@@ -64,7 +83,12 @@ tools/bench/measure.ps1 -Port 3306 -User root -Password test
 tools/bench/measure.ps1 -Port 3306 -User root -Password test -CancelAfterMs 1500
 tools/bench/measure.ps1 -Port 3306 -User root -Password test -CloseAfterMs 1500
 tools/bench/measure.ps1 -Port 3306 -User root -Password test -Tabs 10
+tools/bench/tables.ps1 | mariadb -h127.0.0.1 -uroot -p
+tools/bench/soak.ps1 -Port 3306 -User root -Password test -Minutes 480
 ```
+
+The last one works for hours with a big result, a query that is canceled, a different table each time and all the tools, and
+writes the memory after each round. The hours when the computer sleeps are not counted.
 
 Measure it plugged in, three times, and use the median.
 
@@ -87,4 +111,4 @@ KINSQL_TEST_TRANSFER_GB=10 dotnet run --project tests/KinSQL.ProviderTests -c Re
 
 ## Not measured
 
-Linux, macOS, ARM, a computer with 8 GB, and a server in another network.
+Linux, macOS, ARM, a computer with 8 GB, a server in another network, and eight hours of work without stopping.
