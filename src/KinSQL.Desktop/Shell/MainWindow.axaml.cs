@@ -223,7 +223,7 @@ public sealed partial class MainWindow : Window, IDialogs
         if (change.Property == WindowStateProperty && MaximizeIcon != null)
         {
             var isMaximized = WindowState == WindowState.Maximized;
-            (MaximizeIcon.Kind, MaximizeIcon.Size) = isMaximized ? (IconKind.Restore, 12) : (IconKind.Square, 11);
+            MaximizeIcon.Kind = isMaximized ? IconKind.Restore : IconKind.Square;
             Avalonia.Automation.AutomationProperties.SetName(MaximizeButton, isMaximized ? T.RestoreSize : T.Maximize);
         }
         // Maximized, Windows puts a part of the window out of the screen.

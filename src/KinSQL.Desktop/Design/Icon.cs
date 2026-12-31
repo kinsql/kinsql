@@ -44,3 +44,32 @@ public sealed class Icon : Control
         context.DrawGeometry(isFilled ? brush : null, new Pen(brush, Stroke, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), shape);
     }
 }
+
+/// <summary>What the buttons of the window have, as thin as the ones that Windows draws in the other applications.</summary>
+public sealed class WindowGlyph : Control
+{
+    private const double Size = 10;
+
+    private static readonly Dictionary<IconKind, Geometry> Shapes = new()
+    {
+        [IconKind.Minus] = StreamGeometry.Parse("M0,5.5H10"),
+        [IconKind.Square] = StreamGeometry.Parse("M1.5,.5H8.5A1,1 0 0 1 9.5,1.5V8.5A1,1 0 0 1 8.5,9.5H1.5A1,1 0 0 1 .5,8.5V1.5A1,1 0 0 1 1.5,.5Z"),
+        [IconKind.Restore] = StreamGeometry.Parse("M1.5,2.5H6.5A1,1 0 0 1 7.5,3.5V8.5A1,1 0 0 1 6.5,9.5H1.5A1,1 0 0 1 .5,8.5V3.5A1,1 0 0 1 1.5,2.5ZM2.7,.5H7.5A2,2 0 0 1 9.5,2.5V7.3"),
+        [IconKind.X] = StreamGeometry.Parse("M.3,.3L9.7,9.7M9.7,.3L.3,9.7"),
+    };
+
+    public static readonly StyledProperty<IconKind> KindProperty = AvaloniaProperty.Register<WindowGlyph, IconKind>(nameof(Kind));
+    public static readonly StyledProperty<IBrush?> ForegroundProperty = TextElement.ForegroundProperty.AddOwner<WindowGlyph>();
+
+    static WindowGlyph() => AffectsRender<WindowGlyph>(KindProperty, ForegroundProperty);
+
+    public IconKind Kind { get => GetValue(KindProperty); set => SetValue(KindProperty, value); }
+    public IBrush? Foreground { get => GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+
+    protected override Size MeasureOverride(Size availableSize) => new(Size, Size);
+
+    public override void Render(DrawingContext context)
+    {
+        if (Shapes.TryGetValue(Kind, out var shape)) context.DrawGeometry(null, new Pen(Foreground, 1), shape);
+    }
+}

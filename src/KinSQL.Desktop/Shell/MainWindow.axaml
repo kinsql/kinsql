@@ -13,18 +13,19 @@
       <Grid x:Name="Shell" RowDefinitions="50,Auto,*,30">
         <Border x:Name="TitleBar" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Background="{DynamicResource SurfaceApp}" WindowDecorationProperties.ElementRole="TitleBar">
           <Panel>
-            <StackPanel x:Name="AppName" Orientation="Horizontal" Spacing="9" Margin="13,0" IsHitTestVisible="False" HorizontalAlignment="Left">
-              <d:AppIcon VerticalAlignment="Center" />
-              <TextBlock Text="KinSQL" FontSize="13" Classes="bold" VerticalAlignment="Center" />
+            <StackPanel x:Name="AppName" Orientation="Horizontal" Spacing="9" Margin="13,0" HorizontalAlignment="Left">
+              <d:AppIcon VerticalAlignment="Center" IsHitTestVisible="False" />
+              <TextBlock Text="KinSQL" FontSize="13" Classes="bold" VerticalAlignment="Center" IsHitTestVisible="False" />
+              <Button x:Name="SideButton" Classes="ghost sq" Margin="3,0" VerticalAlignment="Center" Click="OnToggleSide" WindowDecorationProperties.ElementRole="User" ToolTip.Tip="{Binding T.ShowSide}" AutomationProperties.Name="{Binding T.ShowSide}"><d:Icon Kind="PanelLeft" Size="16" /></Button>
             </StackPanel>
             <StackPanel x:Name="Place" Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center" IsHitTestVisible="False">
               <d:Icon Kind="Database" Classes="ink2" />
               <TextBlock x:Name="PlaceText" Classes="ink2" VerticalAlignment="Center" />
             </StackPanel>
-            <StackPanel x:Name="WindowButtons" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" Margin="0,0,14,0">
-              <Button Classes="ghost window" Click="OnMinimize" WindowDecorationProperties.ElementRole="MinimizeButton" AutomationProperties.Name="{Binding T.Minimize}"><d:Icon Kind="Minus" /></Button>
-              <Button x:Name="MaximizeButton" Classes="ghost window" Click="OnMaximize" WindowDecorationProperties.ElementRole="MaximizeButton" AutomationProperties.Name="{Binding T.Maximize}"><d:Icon x:Name="MaximizeIcon" Kind="Square" Size="11" /></Button>
-              <Button Classes="ghost window" Click="OnCloseWindow" WindowDecorationProperties.ElementRole="CloseButton" AutomationProperties.Name="{Binding T.Close}"><d:Icon Kind="X" /></Button>
+            <StackPanel x:Name="WindowButtons" Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button Classes="window" Click="OnMinimize" WindowDecorationProperties.ElementRole="MinimizeButton" AutomationProperties.Name="{Binding T.Minimize}"><d:WindowGlyph Kind="Minus" /></Button>
+              <Button x:Name="MaximizeButton" Classes="window" Click="OnMaximize" WindowDecorationProperties.ElementRole="MaximizeButton" AutomationProperties.Name="{Binding T.Maximize}"><d:WindowGlyph x:Name="MaximizeIcon" Kind="Square" /></Button>
+              <Button x:Name="CloseButton" Classes="window close" Click="OnCloseWindow" WindowDecorationProperties.ElementRole="CloseButton" AutomationProperties.Name="{Binding T.Close}"><d:WindowGlyph Kind="X" /></Button>
             </StackPanel>
           </Panel>
         </Border>
@@ -65,7 +66,6 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" Margin="12,0,0,0">
               <Button x:Name="UpdateButton" Classes="link" IsVisible="False" Click="OnUpdate"><StackPanel Orientation="Horizontal" Spacing="6"><d:Icon Kind="Download" /><TextBlock x:Name="UpdateText" /></StackPanel></Button>
               <TextBlock x:Name="StatusPlace" Classes="mono small ink2" VerticalAlignment="Center" />
-              <Button Classes="ghost small" Click="OnToggleSide" ToolTip.Tip="{Binding T.ShowSide}" AutomationProperties.Name="{Binding T.ShowSide}"><d:Icon Kind="PanelLeft" /></Button>
             </StackPanel>
           </Grid>
         </Border>
