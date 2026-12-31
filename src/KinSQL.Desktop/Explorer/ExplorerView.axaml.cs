@@ -54,7 +54,12 @@ public sealed partial class ExplorerView : UserControl
 
     internal MainWindow? Window { get; set; }
 
-    private void FitTree() => TreePart.MaxHeight = Math.Max(SmallestTree, Parts.Bounds.Height - ToolsPart.Bounds.Height - 14);
+    private void FitTree()
+    {
+        // In a low window the tools have to be scrolled, so they never cover the preferences.
+        Tools.MaxHeight = Math.Max(SmallestTree, Parts.Bounds.Height - SmallestTree - (ToolsPart.Bounds.Height - Tools.Bounds.Height) - 14);
+        TreePart.MaxHeight = Math.Max(SmallestTree, Parts.Bounds.Height - ToolsPart.Bounds.Height - 14);
+    }
 
     private void ShowNothing(MainModel model)
     {
