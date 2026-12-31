@@ -75,6 +75,21 @@ internal sealed class BackupsPage : ToolPage
             if (maker.HasRoutines) part.Children.Add(_routines);
             fields.Children.Add(part.At(2));
         }
+        // In a small window, the first one goes above the others.
+        if (maker.HasParts) fields.SizeChanged += (_, e) =>
+        {
+            var isNarrow = e.NewSize.Width < 620;
+            if (fields.RowDefinitions.Count == 2 == isNarrow) return;
+            fields.RowDefinitions = isNarrow ? new("Auto,Auto") : [];
+            fields.ColumnDefinitions = new(isNarrow ? "*,*" : "*,*,*");
+            fields.RowSpacing = isNarrow ? 12 : 0;
+            Grid.SetColumnSpan(fields.Children[0], isNarrow ? 2 : 1);
+            for (var i = 1; i < 3; i++)
+            {
+                Grid.SetRow(fields.Children[i], isNarrow ? 1 : 0);
+                Grid.SetColumn(fields.Children[i], isNarrow ? i - 1 : i);
+            }
+        };
         var choose = Ui.Button(T.ChooseWord, () => _ = ChoosePlaceAsync(), name: "ChoosePlaceButton");
         var where = Ui.Field(T.SaveIn, new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8, Children = { _place, choose.At(1) } });
         _commandPart = Ui.Column(5, Ui.Line(T.EqualCommand, "small muted"), new Border { Child = _command }.With("code"));

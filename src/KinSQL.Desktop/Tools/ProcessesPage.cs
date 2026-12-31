@@ -40,7 +40,7 @@ internal sealed class ProcessesPage : ToolPage
         ], "lined grid")
         { Chosen = ShowDetail, Name = "Processes" };
         var split = new GridSplitter { ResizeDirection = GridResizeDirection.Rows }.With("split");
-        _page = new Grid
+        _page = new LowPage(new Grid
         {
             RowDefinitions = new("Auto,*,Auto,262"),
             Children =
@@ -48,7 +48,7 @@ internal sealed class ProcessesPage : ToolPage
                 new Border { Child = Ui.Spread(Ui.Row(6, _count, _active), _search, _state) }.With("bar"),
                 _list.At(0, 1), split.At(0, 2), _detail.At(0, 3),
             },
-        };
+        }, 450);
     }
 
     private static string Text(long id) => id.ToString(CultureInfo.InvariantCulture);
@@ -128,10 +128,10 @@ internal sealed class ProcessesPage : ToolPage
         if (process.Client.Length > 0) details.Add((T.ClientAddress, process.Client));
         left.Children.Add(Ui.Details([.. details]));
 
-        var right = Ui.Column(8, Ui.Spread(Ui.Line(isActive ? T.CurrentQuery : T.LastQuery, "bold")));
+        Control[] copy = process.Sql.Length > 0 ? [Ui.Button(T.CopySql, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(process.Sql), IconKind.Copy)] : [];
+        var right = Ui.Column(8, Ui.Spread(Ui.Line(isActive ? T.CurrentQuery : T.LastQuery, "bold"), copy));
         if (process.Sql.Length > 0)
         {
-            ((StackPanel)((DockPanel)right.Children[0]).Children[0]).Children.Add(Ui.Button(T.CopySql, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(process.Sql), IconKind.Copy));
             right.Children.Add(new Border { Child = new SqlText(Connection.Provider.Dialect, process.Sql) { Name = "ProcessSql" } }.With("code"));
         }
         else right.Children.Add(Ui.Text(process.State == ProcessState.Idle ? "–" : T.NoSqlSeen, "muted"));

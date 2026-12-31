@@ -66,13 +66,12 @@ internal static class Ui
     }
 
     /// <summary>What is on the left takes the room that is left by what is on the right.</summary>
-    public static DockPanel Spread(Control left, params ReadOnlySpan<Control> right)
+    public static Spread Spread(Control left, params ReadOnlySpan<Control> right)
     {
-        var actions = Row(8, right);
-        actions.VerticalAlignment = VerticalAlignment.Center;
-        actions.Margin = new(12, 0, 0, 0);
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        actions.Children.AddRange(right.ToArray());
         left.VerticalAlignment = VerticalAlignment.Center;
-        return new DockPanel { Children = { actions.Docked(Dock.Right), left } };
+        return new Spread(left, actions);
     }
 
     public static Button Button(string text, Action run, IconKind icon = IconKind.None, string classes = "", string name = "")

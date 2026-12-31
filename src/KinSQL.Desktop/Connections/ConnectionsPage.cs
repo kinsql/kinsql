@@ -141,7 +141,7 @@ internal sealed class ConnectionsPage : UserControl, IPage
             new Border { Child = Ui.Column(10, Ui.Text(T.Protection, "bold"), Row(T.ReadOnly, readOnly), Row(T.ConfirmsWrites, confirms), Ui.Text(isProduction ? $"{T.ProtectionText} {T.ProductionConfirms}" : T.ProtectionText, "small muted")) }.With("sec"),
             new Border { Child = Ui.Button(T.DeleteConnectionLabel, () => _ = model.DeleteConnectionAsync(connection), IconKind.Trash2, "ghost quiet") }.With("sec")));
 
-        static DockPanel Row(string text, ToggleSwitch control) => Ui.Spread(Ui.Text(text, "ink2"), control.Named(text));
+        static Spread Row(string text, ToggleSwitch control) => Ui.Spread(Ui.Text(text, "ink2"), control.Named(text));
 
         async Task ShowPasswordAsync(TextBlock where) => where.Text = await model.HasPasswordAsync(connection) ? T.InStore : T.AskedEachTime;
 

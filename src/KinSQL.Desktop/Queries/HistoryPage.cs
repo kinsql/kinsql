@@ -55,7 +55,8 @@ internal sealed class HistoryPage : UserControl, IPage
         { Opened = model.OpenSaved, Chosen = ShowSaved, IsVisible = false };
         _parts = Ui.Tabs(T.History, [T.History, T.SavedCount(model.SavedQueries.Count)], tab.Part == "saved" ? 1 : 0, ShowPart);
 
-        var bar = Ui.Row(8, _search, _connection, _state);
+        var bar = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Margin = new(0, 8) };
+        bar.Children.AddRange([_search, _connection, _state]);
         var head = new Border { Child = Ui.Spread(Ui.Column(0, Ui.Line(T.HistoryTitle, "page"), Ui.Line(T.OnlyHere, "crumb")), Ui.Button(T.ClearHistory, () => _ = ClearAsync(), IconKind.Trash2)) }.With("head big");
         var foot = new Border
         {

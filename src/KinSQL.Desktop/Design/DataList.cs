@@ -22,7 +22,9 @@ internal sealed class DataList<T> : DockPanel where T : class
         _shape = new(string.Join(',', columns.Select(column => column.Width)));
         var header = new Grid { ColumnDefinitions = [.. _shape.Select(Copy)], Height = 32 };
         for (var i = 0; i < columns.Count; i++) header.Children.Add(Place(new TextBlock { Text = columns[i].Header, FontSize = 11.5 }.With("bold ink2"), columns[i], i, hasLines && i < columns.Count - 1));
-        Children.Add(new Border { Child = header, BorderThickness = new(0, 0, 0, 1) }.Paint(Border.BackgroundProperty, "SurfaceApp").Paint(Border.BorderBrushProperty, "Line").Docked(Dock.Top));
+        // The columns that take what is left also need room to be read. If there is not enough, the list is scrolled to the side.
+        var page = new DockPanel { MinWidth = _shape.Sum(column => column.Width.IsAbsolute ? column.Width.Value : 160) };
+        page.Children.Add(new Border { Child = header, BorderThickness = new(0, 0, 0, 1) }.Paint(Border.BackgroundProperty, "SurfaceApp").Paint(Border.BorderBrushProperty, "Line").Docked(Dock.Top));
         List = new ListBox
         {
             ItemTemplate = Ui.Template<T>(item =>
@@ -40,7 +42,8 @@ internal sealed class DataList<T> : DockPanel where T : class
             Opened(item);
         };
         List.SelectionChanged += (_, _) => Chosen?.Invoke(Selected);
-        Children.Add(List);
+        page.Children.Add(List);
+        Children.Add(new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = page });
     }
 
     public ListBox List { get; }

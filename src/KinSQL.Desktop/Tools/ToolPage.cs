@@ -71,6 +71,9 @@ internal abstract class ToolPage : UserControl, IPage
     /// <summary>Asks for everything, and then shows it. If it fails, what was seen stays.</summary>
     protected abstract Task ReadAsync(SqlSession session, CancellationToken cancel);
 
+    /// <summary>It has read what it shows, and it is not reading it again.</summary>
+    internal bool IsReady => _hasRead && !_isReading;
+
     /// <summary>The first time it is read alone. After that, the user says when.</summary>
     public virtual void Shown()
     {

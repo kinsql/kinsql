@@ -45,7 +45,7 @@ internal sealed class StatisticsPage(PageTab tab, MainWindow window) : ToolPage(
             page.Children.Add(Storage(all, parts, isWhole ? Connection.DatabaseName : schema).At(0, 1));
         }
         page.Children.Add(Tables(found, schema).At(0, 2));
-        Body = page;
+        Body = new LowPage(page, 480);
     }
 
     private static Border Storage(long total, List<(string Name, long Bytes, string Color)> parts, string name)

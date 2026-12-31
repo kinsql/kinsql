@@ -65,16 +65,19 @@ internal sealed class NewTablePage : UserControl, IPage
         add.HorizontalAlignment = HorizontalAlignment.Left;
         add.Margin = new(8, 6);
         var columns = Ui.Column(0, new Border { Child = header, BorderThickness = new(0, 0, 0, 1) }.Paint(Border.BackgroundProperty, "SurfaceApp").Paint(Border.BorderBrushProperty, "Line"), _rows, add);
+        columns.MinWidth = 620;
 
         var form = Ui.Column(16, names);
         if (writer.HasComments) form.Children.Add(Ui.Field(T.Comment, comment));
-        form.Children.AddRange([Ui.Card(columns), _foreign]);
+        form.Children.AddRange([Ui.Card(new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = columns }), _foreign]);
 
         var copy = Ui.Button(T.Copy, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(_sql.Sql), IconKind.Copy, "sq");
         var side = Ui.Column(0, new Border { Child = Ui.Column(12, Ui.Spread(Ui.Line(T.SqlToRun, "section"), copy), _code, _missing) }.With("sec"));
         if (!writer.IndexesForeignKeys) side.Children.Add(new Border { Child = Ui.Note("info", IconKind.Info, T.ForeignNotIndexed(connection.Provider.Name), T.ForeignNotIndexedText) }.With("sec"));
         var aside = new Border { Child = Ui.Scroll(side) }.With("aside").Paint(Border.BackgroundProperty, "SurfaceSubtle");
         aside.Width = 372;
+        // The form comes first.
+        SizeChanged += (_, e) => aside.Width = Math.Clamp(e.NewSize.Width - 480, 180, 372);
         var foot = new ChangeFoot(tab, new Panel()) { IsVisible = false };
         tab.PropertyChanged += (_, _) =>
         {

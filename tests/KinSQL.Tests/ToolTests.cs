@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
@@ -531,6 +532,63 @@ public sealed class ToolTests : IDisposable
         await session.ChangeAsync(["ANALYZE"], false, Timeout);
         Assert.Equal(300, await session.EstimateRowsAsync("public", "pedidos", Timeout));
     });
+
+    /// <summary>In the smallest window, and with bigger letters, no control covers another one.</summary>
+    [Theory]
+    [InlineData("mysql")]
+    [InlineData("postgresql")]
+    public Task NothingIsCovered(string engine) => InServer(engine, async (window, connection, session) =>
+    {
+        var model = window.Model;
+        var schema = engine == "mysql" ? connection.Profile.Database : "public";
+        var problems = new List<string>();
+        foreach (var kind in Enum.GetValues<PageKind>().Where(kind => kind != PageKind.Plan)) await SeeAsync(kind.ToString(), () => model.OpenPage(kind));
+        await model.Explorer.ExpandAsync(model.Explorer.Rows[0]);
+        await Until(() => model.Explorer.Rows.Any(row => row.Name == schema));
+        await model.Explorer.ExpandAsync(model.Explorer.Rows.First(row => row.Name == schema));
+        await Until(() => model.Explorer.Rows.Any(row => row.IsData && row.Name == "pedidos"));
+        var table = model.Explorer.Rows.First(row => row.IsData && row.Name == "pedidos");
+        foreach (var part in new[] { TablePart.Data, TablePart.Structure, TablePart.Indexes, TablePart.Definition }) await SeeAsync($"table-{part}", () => _ = model.OpenTableAsync(table, part));
+        await SeeAsync("table-new", () => model.NewTable(connection, schema));
+        await SeeAsync("query", () => _ = model.Open(connection, "", "SELECT * FROM pedidos").RunAllAsync());
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+
+        async Task SeeAsync(string name, Action open)
+        {
+            open();
+            await Task.Delay(100);
+            await Until(() => window.Page.Content is not ToolPage page || page.IsReady);
+            foreach (var (width, height, scale) in new[] { (820.0, 520.0, 100), (1280.0, 824.0, 150) })
+            {
+                (window.Width, window.Height, model.Settings.Scale) = (width, height, scale);
+                for (var i = 0; i < 5; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); }
+                MainWindowTests.Shoot(window, $"small-{engine}-{scale}-{name}");
+                problems.AddRange(Covered(window).Select(what => $"{name} at {width}x{height}, {scale} %: {what}"));
+            }
+            (window.Width, window.Height, model.Settings.Scale) = (1280, 824, 100);
+        }
+    });
+
+    private static IEnumerable<string> Covered(MainWindow window)
+    {
+        var seen = window.GetVisualDescendants().OfType<Control>()
+            .Where(control => control is Button or TextBox or ComboBox or CheckBox or RadioButton or ToggleSwitch or TextBlock && control.TemplatedParent == null && control.IsEffectivelyVisible)
+            .Select(control => (Control: control, Place: PlaceOf(control))).Where(one => one.Place.Width > 3 && one.Place.Height > 3).ToList();
+        for (var i = 0; i < seen.Count; i++)
+        {
+            for (var j = i + 1; j < seen.Count; j++)
+            {
+                var both = seen[i].Place.Intersect(seen[j].Place);
+                if (both.Width <= 2 || both.Height <= 3) continue;
+                if (seen[i].Control.IsVisualAncestorOf(seen[j].Control) || seen[j].Control.IsVisualAncestorOf(seen[i].Control)) continue;
+                yield return $"{NameOf(seen[i].Control)} and {NameOf(seen[j].Control)}";
+            }
+        }
+
+        static string NameOf(Control control) => $"{control.GetType().Name} '{(control as TextBlock)?.Text ?? control.Name ?? AutomationProperties.GetName(control)}'";
+
+        static Rect PlaceOf(Control control) => control.GetTransformedBounds() is { } place ? place.Bounds.TransformToAABB(place.Transform).Intersect(place.Clip) : default;
+    }
 
     /// <summary>MySQL saves each table at once, so a copy that is broken in the middle leaves a part.</summary>
     [Fact]
