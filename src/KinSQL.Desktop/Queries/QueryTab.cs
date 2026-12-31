@@ -128,6 +128,7 @@ public sealed partial class QueryTab : DocumentTab
             var answer = await ConfirmWritesAsync(statements, connection);
             if (answer == WriteAnswer.No) return;
             IsPlan = false;
+            _waiting!.Token.ThrowIfCancellationRequested();
             if (!connection.IsConnected && !await _host.ConnectAsync(connection)) return;
             Clear();
             Status = T.Connecting;
@@ -149,7 +150,8 @@ public sealed partial class QueryTab : DocumentTab
 
     private async Task BusyAsync(Func<Task> work)
     {
-        if (IsRunning) return;
+        // What was still being prepared when the tab was closed does not start.
+        if (IsRunning || _isClosed) return;
         IsRunning = true;
         _stop = false;
         _waiting = new CancellationTokenSource();
@@ -176,15 +178,29 @@ public sealed partial class QueryTab : DocumentTab
         if (_session is { } open) return open;
         var stop = _waiting!.Token;
         stop.ThrowIfCancellationRequested();
-        var session = await connection.OpenSessionAsync(Schema, stop);
-        if (_stop)
+        var opening = OpenAsync();
+        _opening = opening;
+        try
         {
+            return _session = await opening;
+        }
+        finally
+        {
+            _opening = null;
+        }
+
+        async Task<SqlSession> OpenAsync()
+        {
+            var session = await connection.OpenSessionAsync(Schema, stop);
+            if (!_stop) return session;
             // The tab was closed, or its connection was changed, while it was opening. It must not run anything.
             await Task.Run(async () => await session.DisposeAsync());
             throw new OperationCanceledException(stop);
         }
-        return _session = session;
     }
+
+    private Task? _opening;
+    private bool _isClosed;
 
     private sealed record Ready(string Sql, int Start, StatementInfo Info);
 
@@ -634,6 +650,8 @@ public sealed partial class QueryTab : DocumentTab
             result.Edits = null;
             result.EditProblem = T.RunAgainToEdit;
         }
+        // It was told to stop, and then it closes what it opened. How it ended is said by who asked for it.
+        if (_opening is { } opening) await opening.ContinueWith(_ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         if (_session is not { } session) return;
         _session = null;
         await Task.Run(async () => await session.DisposeAsync());
@@ -642,6 +660,7 @@ public sealed partial class QueryTab : DocumentTab
 
     public override async Task CloseAsync()
     {
+        _isClosed = true;
         await CloseSessionAsync();
         Clear();
     }

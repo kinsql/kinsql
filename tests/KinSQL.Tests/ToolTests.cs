@@ -703,6 +703,48 @@ public sealed class ToolTests : IDisposable
         await Until(() => window.Model.SelectedTab is Desktop.Tables.TableTab { Title: "inventario" });
     });
 
+    /// <summary>What was closed while it was still opening does not run later, and leaves no connection that nobody closes.</summary>
+    [Fact]
+    public Task LeavesNothingOpenWhenItIsClosedTooSoon() => InFile(async (window, connection) =>
+    {
+        var model = window.Model;
+        var item = new SchemaObject("main", "pedidos", ObjectKind.Table);
+        for (var i = 0; i < 40; i++)
+        {
+            if (!connection.IsConnected) Assert.True(await model.ConnectAsync(connection));
+            var opening = model.OpenTableAsync(connection, item);
+            // Each time a little later, to fall in each step.
+            for (var wait = System.Diagnostics.Stopwatch.StartNew(); wait.Elapsed.TotalMilliseconds < i / 2.0;) Dispatcher.UIThread.RunJobs();
+            var tab = Assert.IsType<Desktop.Tables.TableTab>(model.SelectedTab);
+            var ran = tab.Rows.IsRunning || tab.Rows.Results.Count > 0;
+            var closing = model.CloseTabCommand.ExecuteAsync(tab);
+            await Until(() =>
+            {
+                // It asks if the query is already running.
+                window.Asking?.Close(true);
+                return closing.IsCompleted && opening.IsCompleted;
+            });
+            await Until(() => !tab.IsLoading && !tab.Rows.IsRunning);
+            if (!ran) Assert.Empty(tab.Rows.Results);
+            await tab.Rows.RunAllAsync();
+            Assert.Empty(tab.Rows.Results);
+            await connection.DisconnectAsync();
+            // Windows only allows it if nobody else has the file.
+            await Until(() =>
+            {
+                try
+                {
+                    using var alone = new FileStream(Path.Combine(_folder, "comercio.db"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    return true;
+                }
+                catch (IOException)
+                {
+                    return false;
+                }
+            }, $"Something stayed open, round {i}");
+        }
+    });
+
     [Fact]
     public Task DrawsHundredsOfTables() => InFile(async (window, _) =>
     {
