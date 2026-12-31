@@ -4,7 +4,7 @@
     <AssemblyName>KinSQL</AssemblyName>
     <RootNamespace>KinSQL.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets/kinsql.ico</ApplicationIcon>
+    <ApplicationIcon>../../assets/icons/kinsql.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Speed</OptimizationPreference>
@@ -25,6 +25,9 @@
     <ProjectReference Include="../KinSQL.Provider.PostgreSql/KinSQL.Provider.PostgreSql.csproj" />
     <ProjectReference Include="../KinSQL.Provider.Sqlite/KinSQL.Provider.Sqlite.csproj" />
     <AvaloniaResource Include="Assets/**" />
+    <AvaloniaResource Include="../../assets/icons/kinsql.ico" Link="Assets/kinsql.ico" />
+    <!-- The one of 512 is only for the package of Linux. -->
+    <AvaloniaResource Include="../../assets/icons/*.png" Exclude="../../assets/icons/kinsql-512.png" Link="Assets/%(Filename)%(Extension)" />
     <!-- They are shown in the application, and are also next to it. -->
     <AvaloniaResource Include="../../LICENSE;../../THIRD-PARTY-LICENSES.txt" Link="%(Filename)%(Extension)" />
     <None Include="../../LICENSE;../../THIRD-PARTY-NOTICES.md;../../THIRD-PARTY-LICENSES.txt" Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />

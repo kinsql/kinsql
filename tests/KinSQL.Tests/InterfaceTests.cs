@@ -607,6 +607,41 @@ public sealed class InterfaceTests : IDisposable
         Assert.Equal(4, model.Connections.Count);
     });
 
+    /// <summary>The window shows the image of the icon as it is, and does not draw its own.</summary>
+    [Fact]
+    public Task ShowsTheIconOfTheFiles() => InWindow(window =>
+    {
+        Assert.Equal([24, 24, 32, 40, 48, 128, 128], new[] { 16, 24, 30, 36, 48, 125, 300 }.Select(pixels => Desktop.Design.AppIcon.SizeFor(pixels)));
+        var icon = window.GetControl<Desktop.Design.AppIcon>().First();
+        using var frame = window.CaptureRenderedFrame()!;
+        using var file = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://KinSQL/Assets/kinsql-24.png")));
+        var at = icon.TranslatePoint(default, window)!.Value;
+        Assert.Equal((at.X, at.Y), (Math.Round(at.X), Math.Round(at.Y)));
+        // The corners let see what is behind.
+        var middle = new PixelRect(4, 4, 16, 16);
+        Assert.Equal(Read(file, middle), Read(frame, middle.Translate(new((int)at.X, (int)at.Y))));
+        foreach (var scale in new[] { 125, 150, 200 })
+        {
+            window.Model.Settings.Scale = scale;
+            Shoot(window, $"icon-{scale}");
+            // At any scale, what is in the side does not cover the rest.
+            var tools = window.Explorer.Tools;
+            Assert.True(tools.TranslatePoint(new(0, tools.Bounds.Height), window)!.Value.Y <= window.Explorer.PreferencesItem.TranslatePoint(default, window)!.Value.Y, $"The tools cover the preferences at {scale} %");
+        }
+        window.Model.Settings.Scale = 100;
+        return Task.CompletedTask;
+
+        static byte[] Read(Avalonia.Media.Imaging.Bitmap image, PixelRect part)
+        {
+            var pixels = new byte[part.Width * part.Height * 4];
+            var held = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+            image.CopyPixels(part, held.AddrOfPinnedObject(), pixels.Length, part.Width * 4);
+            held.Free();
+            if (image.Format == Avalonia.Platform.PixelFormat.Rgba8888) for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
+            return pixels;
+        }
+    });
+
     [Fact]
     public Task DeletesTheLocalData() => InWindow(async window =>
     {

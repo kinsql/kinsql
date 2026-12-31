@@ -22,7 +22,9 @@ public sealed class UpdateTests : IDisposable
     [InlineData("0.1.0-alpha.1", "0.1.0-alpha.1 0.1.0-alpha.2", "0.1.0-alpha.2")]
     [InlineData("0.1.0-alpha.2", "0.1.0-alpha.1 0.1.0-alpha.2 0.1.0-beta.1", "0.1.0-beta.1")]
     [InlineData("0.1.0-alpha.9", "0.1.0-alpha.9 0.1.0-alpha.10", "0.1.0-alpha.10")]
-    [InlineData("0.1.0-beta.1", "0.1.0-alpha.2 0.1.0-beta.1 0.1.0", "0.1.0")]
+    [InlineData("0.1.0-beta.2", "0.1.0-beta.2 0.1.0-rc.1", "0.1.0-rc.1")]
+    [InlineData("0.1.0-rc.1", "0.1.0-alpha.2 0.1.0-beta.1 0.1.0-rc.1 0.1.0", "0.1.0")]
+    [InlineData("0.1.0", "0.1.0-rc.2 0.1.0 0.2.0-alpha.1", "0.2.0-alpha.1")]
     [InlineData("0.1.0", "0.1.0-beta.1 0.1.0", "")]
     [InlineData("0.1.0-alpha.2", "0.1.0-alpha.1", "")]
     public async Task OffersTheNextVersion(string installed, string published, string expected)

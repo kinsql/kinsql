@@ -23,9 +23,9 @@ find "$app" -maxdepth 1 \( -name '*.pdb' -o -name '*.dbg' -o -name '*.dSYM' \) -
 tar -czf "$out/KinSQL-$version-$rid-symbols.tar.gz" -C "$symbols" .
 
 case "$rid" in
-  win-*) options=(--mainExe KinSQL.exe --icon src/KinSQL.Desktop/Assets/kinsql.ico --shortcuts StartMenuRoot) ;;
-  linux-*) options=(--mainExe KinSQL --icon src/KinSQL.Desktop/Assets/kinsql.png --categories Development) ;;
-  *) options=(--mainExe KinSQL --icon tools/release/kinsql.icns) ;;
+  win-*) options=(--mainExe KinSQL.exe --icon assets/icons/kinsql.ico --shortcuts StartMenuRoot) ;;
+  linux-*) options=(--mainExe KinSQL --icon assets/icons/kinsql-512.png --categories Development) ;;
+  *) options=(--mainExe KinSQL --icon assets/icons/kinsql.icns) ;;
 esac
 
 # Its folder in Windows is %LocalAppData%\KinSQL.Desktop. It is deleted with the application, so the data is in another one.

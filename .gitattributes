@@ -2,5 +2,6 @@
 *.sln text eol=crlf
 *.ps1 text eol=lf
 *.ico binary
+*.icns binary
 *.ttf binary
 *.png binary
