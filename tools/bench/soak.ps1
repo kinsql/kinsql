@@ -31,13 +31,6 @@ $round = 0
 [void][Native]::SetThreadExecutionState([uint32]2147483649)
 
 function Row-Named($Pattern) { Get-Items 'Rows' | Where-Object { $_.Current.Name -match $Pattern } | Select-Object -First 1 }
-function Close-ThisTab {
-    $isButton = [Windows.Automation.PropertyCondition]::new($Element::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
-    # A page opens next to the tab that was being seen, so it is not always the last one.
-    $shown = Get-Items 'TabList' | Where-Object { $_.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected } | Select-Object -First 1
-    $shown.FindAll($Scope::Descendants, $isButton)[0].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Start-Sleep -Milliseconds 150
-}
 function Write-State($What) {
     $app.Refresh()
     $files = @(Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'kinsql-*.rows')
@@ -88,52 +81,77 @@ try {
     "720 tables seen      $($clock.ElapsedMilliseconds) ms or less"
     Save-Image 'tables'
 
+    # What asks a window for its controls, as this does, makes Windows keep them. So it only asks where each thing is, once,
+    # and from then on it only clicks and types. It looks again now and then, to be sure that all goes on.
+    $tabs = Get-Items 'TabList'
+    $first = Get-Place $tabs[0]
+    $second = Get-Place $tabs[1]
+    # A page opens after the tab that is being seen.
+    $third = Get-Place $tabs[1] ($tabs[1].Current.BoundingRectangle.Width + 30)
+    # This one is always there, so to write in it does not add anything.
+    $filter = (Find 'FilterBox').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+    $tools = @(Get-Items 'Tools' | Where-Object { $_.Current.Name -ne 'Query analysis' } | ForEach-Object { Get-Place $_ })
+    Send-ClickAt $first
+    $run = Get-Place (Find 'RunButton')
+    Send-ClickAt $second
+    Push-Button 'RunButton'
+    $stop = Get-Place (Find 'CancelButton')
+    Push-Button 'CancelButton'
+    Wait-Query
+    $filter.SetValue('_037')
+    Wait-Until { Row-Named '_037$' } 'the table that is looked for'
+    $table = Get-Place (Row-Named '_037$') 110
+    $tabs = $null
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+
     $total = [Diagnostics.Stopwatch]::StartNew()
     Write-State 'start'
     while ($total.Elapsed.TotalMinutes -lt $Minutes) {
         $round++
-        $cancel = 0
+        if ($app.HasExited) { throw "The application ended by itself, code $($app.ExitCode)" }
         # A big result.
         if ($Only -contains 'Rows') {
-            Select-Item (Get-Items 'TabList')[0]
-            Push-Button 'RunButton'
-            Wait-Query
-            if ((Get-Status) -match 'lost|error|fail') { throw "Round $round`: $(Get-Status)" }
+            Send-ClickAt $first
+            Send-ClickAt $run
+            Start-Sleep -Milliseconds 3500
         }
         # One that does not end, canceled.
         if ($Only -contains 'Cancel') {
-            Select-Item (Get-Items 'TabList')[1]
-            Push-Button 'RunButton'
+            Send-ClickAt $second
+            Send-ClickAt $run
             Start-Sleep -Milliseconds 1500
-            $clock.Restart()
-            Push-Button 'CancelButton'
-            Wait-Query
-            $cancel = $clock.ElapsedMilliseconds
+            Send-ClickAt $stop
+            Start-Sleep -Milliseconds 700
         }
         # A table is looked for, its rows are seen, and it is closed. A different one each time.
+        Send-ClickAt $second
         if ($Only -contains 'Table') {
-            $name = '_{0:000}$' -f ($round * 37 % 720)
-            Set-Box 'FilterBox' $name.TrimEnd('$')
-            Wait-Until { Row-Named $name } "the table $name"
+            $filter.SetValue(('_{0:000}' -f ($round * 37 % 720)))
+            Start-Sleep -Milliseconds 900
+            Send-ClickAt $table 2
+            Start-Sleep -Milliseconds 1500
+            if ($round % 20 -eq 1) { Wait-Until { (Get-Items 'TabList').Count -eq 3 } 'the page of the table'; Save-Image 'table' }
+            Send-ClickAt $third -Middle
             Start-Sleep -Milliseconds 200
-            Send-Click (Row-Named $name) 110 2
-            Wait-Until { (Get-Items 'TabList').Count -eq 3 } 'the page of the table'
-            Start-Sleep -Milliseconds 1200
-            Close-ThisTab
         }
         # Each tool, one in each round. The analysis is not a page of its own.
         if ($Only -contains 'Tools') {
-            $tools = @(Get-Items 'Tools' | Where-Object { $_.Current.Name -ne 'Query analysis' })
-            $tool = $tools[$round % $tools.Count]
-            Select-Item $tool
-            Wait-Until { (Get-Items 'TabList').Count -eq 3 } "the page of $($tool.Current.Name)"
+            Send-ClickAt $tools[$round % $tools.Count]
             Start-Sleep -Milliseconds 2500
-            Close-ThisTab
+            if ($round % 20 -eq 1) { Wait-Until { (Get-Items 'TabList').Count -eq 3 } 'the page of the tool'; Save-Image 'tool' }
+            Send-ClickAt $third -Middle
+            Start-Sleep -Milliseconds 200
         }
-        Wait-Until { (Get-Items 'TabList').Count -eq 2 } 'the tab closed'
-        # What this script looked at stays in the memory of the application until it is let go here.
-        [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
-        Write-State "cancel $cancel ms"
+        if ($round % 20 -eq 1) {
+            Wait-Until { (Get-Items 'TabList').Count -eq 2 } 'the pages closed'
+            $said = Get-Status
+            if ($Only -contains 'Cancel' -and $said -notmatch '^Canceled') { throw "It was not canceled: $said" }
+            Send-ClickAt $first
+            $said = Get-Status
+            if ($Only -contains 'Rows' -and $said -notmatch '^Query completed') { throw "The rows are not there: $said" }
+            [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+        }
+        Write-State ''
         Start-Sleep -Seconds $RestSeconds
     }
     Save-Image 'end'

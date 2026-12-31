@@ -96,17 +96,22 @@ function Wait-Query {
 }
 
 # These go straight to the window, so they do not move the mouse or take the keyboard of who is using the computer.
-function Send-Click($Item, [int]$X = 60, [int]$Times = 1) {
+function Get-Place($Item, [int]$X = 60) {
     $box = [Native+Box]::new()
     [void][Native]::GetWindowRect($app.MainWindowHandle, [ref]$box)
     $at = $Item.Current.BoundingRectangle
-    $place = [IntPtr]((([int]($at.Y + $at.Height / 2) - $box.Top) -shl 16) -bor ([int]($at.X + $X) - $box.Left - $Border))
+    [IntPtr]((([int]($at.Y + $at.Height / 2) - $box.Top) -shl 16) -bor ([int]($at.X + $X) - $box.Left - $Border))
+}
+function Send-ClickAt([IntPtr]$Place, [int]$Times = 1, [switch]$Middle) {
+    $down, $up, $held = if ($Middle) { 0x207, 0x208, 16 } else { 0x201, 0x202, 1 }
+    [void][Native]::PostMessage($app.MainWindowHandle, 0x200, [IntPtr]0, $Place)
     for ($i = 0; $i -lt $Times; $i++) {
-        [void][Native]::PostMessage($app.MainWindowHandle, 0x201, [IntPtr]1, $place)
-        [void][Native]::PostMessage($app.MainWindowHandle, 0x202, [IntPtr]0, $place)
+        [void][Native]::PostMessage($app.MainWindowHandle, $down, [IntPtr]$held, $Place)
+        [void][Native]::PostMessage($app.MainWindowHandle, $up, [IntPtr]0, $Place)
     }
     Start-Sleep -Milliseconds 60
 }
+function Send-Click($Item, [int]$X = 60, [int]$Times = 1) { Send-ClickAt (Get-Place $Item $X) $Times }
 function Send-Key([int]$Key) {
     [void][Native]::PostMessage($app.MainWindowHandle, 0x100, [IntPtr]$Key, [IntPtr]0)
     [void][Native]::PostMessage($app.MainWindowHandle, 0x101, [IntPtr]$Key, [IntPtr]0)
