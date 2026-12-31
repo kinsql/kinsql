@@ -54,6 +54,11 @@ internal sealed class DataPart : DockPanel
 
         _rows.Changed += Show;
         _rows.Grid.Seen += Show;
+        _rows.Grid.EditRefused += () =>
+        {
+            _wantsToEdit = true;
+            Show();
+        };
         _rows.Grid.View.HeaderPressed = column => { if (tab.Rows.IsIdle && _rows.Grid.Store is { } store) _ = tab.SortAsync(store.Columns[column].Name); };
         tab.PropertyChanged += (_, e) =>
         {
@@ -94,6 +99,8 @@ internal sealed class DataPart : DockPanel
     }
 
     private Core.Results.ResultStore? _marked;
+    // Somebody tried to write in a cell while the connection only reads.
+    private bool _wantsToEdit;
 
     private void Show()
     {
@@ -136,7 +143,7 @@ internal sealed class DataPart : DockPanel
         _status.Classes.Set("bold", hasEdits);
         _status.Text = hasEdits ? T.PendingEdits(edits!.Count) : _tab.IsLoading ? T.Loading : rows.Status;
         ToolTip.SetTip(_status, rows.Status);
-        _summary.Text = hasEdits ? T.EditsSummary(edits!.Added, edits.Edited, edits.Deleted) : canWrite && rows.Selected?.EditProblem is { Length: > 0 } why ? why : "";
+        _summary.Text = hasEdits ? T.EditsSummary(edits!.Added, edits.Edited, edits.Deleted) : canWrite ? rows.Selected?.EditProblem ?? "" : _wantsToEdit ? T.EditNeedsWriting : "";
 
         var count = grid.Store?.RowCount ?? 0;
         var isWhole = _tab is { Offset: 0, HasMore: false };
