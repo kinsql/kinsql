@@ -1,3 +1,4 @@
+using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using KinSQL.Desktop.Storage;
 using Velopack;
@@ -12,7 +13,8 @@ public enum UpdateState { Nothing, Looking, IsLast, Found, Downloading, Ready, F
 /// Looks for a later version. It only connects if the user asks for it, or turned on in the preferences that it looks
 /// once a day.
 /// </summary>
-public sealed partial class Updates(Settings settings) : ObservableObject
+/// <param name="manager">What knows the versions, if it is not GitHub.</param>
+public sealed partial class Updates(Settings settings, Func<UpdateManager>? manager = null) : ObservableObject
 {
     public const string Repository = "https://github.com/kinsql/kinsql";
 
@@ -22,10 +24,15 @@ public sealed partial class Updates(Settings settings) : ObservableObject
     private UpdateManager? _manager;
     private UpdateInfo? _found;
 
-    public static string Version { get; } = typeof(Updates).Assembly.GetName().Version is { } version ? version.ToString(3) : "";
+    /// <summary>The whole version, and after a plus sign the commit that it was built from.</summary>
+    public static string Build { get; } = typeof(Updates).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
+    public static string Version { get; } = Build.Split('+')[0];
+
+    /// <summary>It has something after the number, like 0.1.0-alpha.1.</summary>
+    public static bool IsPreview { get; } = Version.Contains('-');
 
     /// <summary>If not, it was copied or built by hand, and it is updated in the same way.</summary>
-    public bool IsInstalled { get; } = IsKnown && new UpdateManager(new GithubSource(Repository, null, false)).IsInstalled;
+    public bool IsInstalled { get; } = manager?.Invoke().IsInstalled ?? (IsKnown && new UpdateManager(new GithubSource(Repository, null, false)).IsInstalled);
 
     [ObservableProperty] public partial UpdateState State { get; private set; }
     [ObservableProperty] public partial string Found { get; private set; } = "";
@@ -38,7 +45,7 @@ public sealed partial class Updates(Settings settings) : ObservableObject
         State = UpdateState.Looking;
         try
         {
-            _manager = new(new GithubSource(Repository, null, settings.UsesPreviews));
+            _manager = manager?.Invoke() ?? new(new GithubSource(Repository, null, settings.UsesPreviews));
             _found = await _manager.CheckForUpdatesAsync();
             settings.LastCheck = DateTimeOffset.Now;
             Found = _found?.TargetFullRelease.Version.ToString() ?? "";
@@ -52,11 +59,11 @@ public sealed partial class Updates(Settings settings) : ObservableObject
 
     public async Task DownloadAsync()
     {
-        if (State != UpdateState.Found || _manager is not { } manager || _found is not { } found) return;
+        if (State != UpdateState.Found || _manager is not { } source || _found is not { } found) return;
         (State, Percent) = (UpdateState.Downloading, 0);
         try
         {
-            await manager.DownloadUpdatesAsync(found, percent => Avalonia.Threading.Dispatcher.UIThread.Post(() => Percent = percent));
+            await source.DownloadUpdatesAsync(found, percent => Avalonia.Threading.Dispatcher.UIThread.Post(() => Percent = percent));
             State = UpdateState.Ready;
         }
         catch (Exception error)

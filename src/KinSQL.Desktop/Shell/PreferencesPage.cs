@@ -358,7 +358,7 @@ internal sealed class PreferencesPage : UserControl, IPage
     {
         var system = $"{System.Runtime.InteropServices.RuntimeInformation.OSDescription} · {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}";
         // Nothing of the connections is here, so it can be sent to anybody.
-        var diagnosis = $"KinSQL {Updates.Version}\n{system}\n.NET {Environment.Version}\n{T.InstalledWord}: {(_window.Updates.IsInstalled ? "yes" : "no")}";
+        var diagnosis = $"KinSQL {Updates.Build}\n{system}\n.NET {Environment.Version}\n{T.InstalledWord}: {(_window.Updates.IsInstalled ? "yes" : "no")}";
         var licenses = Ui.Button(T.Licenses, () => _ = _window.ShowAsync(new Dialog(T.Licenses, new AvaloniaEdit.TextEditor { IsReadOnly = true, Height = 420, FontSize = 12, Text = ReadLicenses() }.Named(T.Licenses), T.Close, width: 720) { IsNotice = true }), IconKind.FileText, name: "LicensesButton");
         var motto = new TextBlock { Text = "Better tools belong to everyone.", FontSize = 21, LineHeight = 28, FontWeight = FontWeight.Bold, Margin = new(0, 18, 0, 6) };
         motto[!TextBlock.FontFamilyProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("BrandFont");

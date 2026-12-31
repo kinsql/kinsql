@@ -54,7 +54,8 @@ public sealed partial class Settings : ObservableObject
     /// <summary>It is the only thing that connects without being asked each time, so it starts turned off.</summary>
     [ObservableProperty] public partial bool ChecksUpdates { get; set; }
     [ObservableProperty] public partial bool DownloadsUpdates { get; set; }
-    [ObservableProperty] public partial bool UsesPreviews { get; set; }
+    /// <summary>Who starts with a preview is told of the next one.</summary>
+    [ObservableProperty] public partial bool UsesPreviews { get; set; } = Shell.Updates.IsPreview;
     [ObservableProperty] public partial DateTimeOffset LastCheck { get; set; }
     /// <summary>Zero keeps no history.</summary>
     [ObservableProperty] public partial int HistoryDays { get; set; } = 90;
