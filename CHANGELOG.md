@@ -5,6 +5,22 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ## Unreleased
 
+## 0.1.0-beta.1 - 2026-12-31
+
+The first version that anybody can download. It does the same as `0.1.0-alpha.1`: only its number changed, and what is measured and
+written about it. **Only for databases of development and tests.** Windows x64 is the one that is supported.
+
+### Known limits
+
+- It has not been tested for eight hours without stopping. The longest time was 2 hours and 43 minutes, without errors.
+- Nobody has used it for weeks yet, and not in a computer with 8 GB.
+- The installer is not signed, so Windows warns before it runs. Compare its checksum with `SHA256SUMS-win-x64`.
+- Windows ARM64 and Linux are a preview: their tests pass and the application starts, but nobody has worked with it. macOS is
+  experimental, and it is not signed.
+- When another program reads the window, like a screen reader, the pages that are closed stay in memory, about 2 MB each one. After
+  360 tables it was 0.5 GB. It is an error of Avalonia (its issue 23093) that is corrected there, but not in a published version yet.
+- The limits of `0.1.0-alpha.1` with results, MySQL, MariaDB and sessions are the same. There is no SQL Server.
+
 ## 0.1.0-alpha.1 - 2026-12-30
 
 The first version. **Only for databases of development and tests.** Windows x64 is the one that is supported.

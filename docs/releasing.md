@@ -10,8 +10,8 @@ is corrected in the next one.
 | Step | Tag | Who it is for | What it needs |
 |---|---|---|---|
 | Alpha | `v0.1.0-alpha.1`, `-alpha.2`… | Who wants to try it, with databases of tests | All the tests of its systems. Things can be missing and change |
-| Beta | `v0.1.0-beta.1`… | More people | Nothing else is added. Weeks of real use, with no known loss of data |
-| Release candidate | `v0.1.0-rc.1`… | Everybody that can test it | It is the final one if nobody finds anything serious. Only corrections |
+| Beta | `v0.1.0-beta.1`… | More people, still with databases of tests | Nothing else is added. All the tests in GitHub, and no known loss of data |
+| Release candidate | `v0.1.0-rc.1`… | Everybody that can test it | Weeks of real use, and eight hours of `soak.ps1` without stopping. It is the final one if nobody finds anything serious. Only corrections |
 | Release | `v0.1.0` | Everybody | The last candidate, with only its number changed |
 
 `Version` in `Directory.Build.props` is the tag without the `v`. In GitHub, all except the last one are marked as *pre-release*: the
