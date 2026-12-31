@@ -28,6 +28,8 @@ $data = Join-Path ([IO.Path]::GetTempPath()) "kinsql-bench-$([guid]::NewGuid().T
 $clock = [Diagnostics.Stopwatch]::new()
 $round = 0
 $idle = 0
+# Somebody can still make the computer sleep, and those hours are not hours of work.
+$awake = [TimeSpan]::Zero
 # The computer does not sleep while this runs. It is forgotten when it ends.
 [void][Native]::SetThreadExecutionState([uint32]2147483649)
 
@@ -36,7 +38,7 @@ function Write-State($What) {
     $app.Refresh()
     $files = @(Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'kinsql-*.rows')
     $line = [ordered]@{
-        minutes = [Math]::Round($total.Elapsed.TotalMinutes, 1); round = $round; what = $What
+        minutes = [Math]::Round($awake.TotalMinutes, 1); round = $round; what = $What
         private_mb = [Math]::Round($app.PrivateMemorySize64 / 1MB, 1); working_mb = [Math]::Round($app.WorkingSet64 / 1MB, 1)
         handles = $app.HandleCount; threads = $app.Threads.Count; gdi = [Native]::GetGuiResources($app.Handle, 0)
         cpu_s = [Math]::Round($app.TotalProcessorTime.TotalSeconds, 1); files = $files.Count; files_mb = [Math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB)
@@ -107,7 +109,8 @@ try {
 
     $total = [Diagnostics.Stopwatch]::StartNew()
     Write-State 'start'
-    while ($total.Elapsed.TotalMinutes -lt $Minutes) {
+    $seen = [TimeSpan]::Zero
+    while ($awake.TotalMinutes -lt $Minutes) {
         $round++
         $app.Refresh()
         $before = $app.TotalProcessorTime
@@ -161,6 +164,9 @@ try {
             if ($Only -contains 'Rows' -and $said -notmatch '^Query completed') { throw "The rows are not there: $said" }
             [GC]::Collect(); [GC]::WaitForPendingFinalizers()
         }
+        $now = $total.Elapsed
+        if (($now - $seen).TotalMinutes -lt 5) { $awake += $now - $seen } else { "not counted          $([Math]::Round(($now - $seen).TotalMinutes)) minutes before the round $round, the computer slept" }
+        $seen = $now
         Write-State ''
         # The clicks can fall in another place, and then it would measure a window where nothing happens.
         if ($Only.Count -eq 4 -and ($app.TotalProcessorTime - $before).TotalSeconds -lt 1) { $idle++ } else { $idle = 0 }
@@ -171,7 +177,7 @@ try {
         Start-Sleep -Seconds $RestSeconds
     }
     Save-Image 'end'
-    "rounds               $round in $([Math]::Round($total.Elapsed.TotalMinutes)) minutes"
+    "rounds               $round in $([Math]::Round($awake.TotalMinutes)) minutes"
 }
 finally {
     if (-not $app.HasExited) { Save-Image 'last' }
