@@ -27,6 +27,7 @@ $data = Join-Path ([IO.Path]::GetTempPath()) "kinsql-bench-$([guid]::NewGuid().T
 [void](New-Item -ItemType Directory $data)
 $clock = [Diagnostics.Stopwatch]::new()
 $round = 0
+$idle = 0
 # The computer does not sleep while this runs. It is forgotten when it ends.
 [void][Native]::SetThreadExecutionState([uint32]2147483649)
 
@@ -108,12 +109,14 @@ try {
     Write-State 'start'
     while ($total.Elapsed.TotalMinutes -lt $Minutes) {
         $round++
+        $app.Refresh()
+        $before = $app.TotalProcessorTime
         if ($app.HasExited) { throw "The application ended by itself, code $($app.ExitCode)" }
         # A big result.
         if ($Only -contains 'Rows') {
             Send-ClickAt $first
             Send-ClickAt $run
-            Start-Sleep -Milliseconds 3500
+            Start-Sleep -Milliseconds 6000
         }
         # One that does not end, canceled.
         if ($Only -contains 'Cancel') {
@@ -152,6 +155,12 @@ try {
             [GC]::Collect(); [GC]::WaitForPendingFinalizers()
         }
         Write-State ''
+        # The clicks can fall in another place, and then it would measure a window where nothing happens.
+        if ($Only.Count -eq 4 -and ($app.TotalProcessorTime - $before).TotalSeconds -lt 1) { $idle++ } else { $idle = 0 }
+        if ($idle -ge 3) { throw "Nothing happens since the round $($round - 2)" }
+        # It keeps the computer awake, so it does not have to finish its battery.
+        $battery = Get-CimInstance Win32_Battery | Select-Object -First 1
+        if ($battery.BatteryStatus -eq 1 -and $battery.EstimatedChargeRemaining -lt 40) { "stopped              the battery is at $($battery.EstimatedChargeRemaining) %"; break }
         Start-Sleep -Seconds $RestSeconds
     }
     Save-Image 'end'
