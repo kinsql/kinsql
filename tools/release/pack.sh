@@ -25,7 +25,7 @@ tar -czf "$out/KinSQL-$version-$rid-symbols.tar.gz" -C "$symbols" .
 case "$rid" in
   win-*) options=(--mainExe KinSQL.exe --icon src/KinSQL.Desktop/Assets/kinsql.ico --shortcuts StartMenuRoot) ;;
   linux-*) options=(--mainExe KinSQL --icon src/KinSQL.Desktop/Assets/kinsql.png --categories Development) ;;
-  *) options=(--mainExe KinSQL --icon "$(tools/release/icns.sh)") ;;
+  *) options=(--mainExe KinSQL --icon tools/release/kinsql.icns) ;;
 esac
 
 # Its folder in Windows is %LocalAppData%\KinSQL.Desktop. It is deleted with the application, so the data is in another one.

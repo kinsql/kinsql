@@ -22,7 +22,10 @@ internal static class Brand
     ];
 }
 
-/// <summary>The icon of the application.</summary>
+/// <summary>
+/// The icon of the application. When it is small the K is bigger, so it can still be read, like in the files of the icon: it
+/// has to be the same as the one that is in the taskbar at the same time.
+/// </summary>
 internal sealed class AppIcon : Control
 {
     public AppIcon() : this(23) { }
@@ -31,10 +34,13 @@ internal sealed class AppIcon : Control
 
     public override void Render(DrawingContext context)
     {
+        // For the taskbar, Windows takes the one of 32 at the scale of the screen.
+        var isSmall = Math.Max(Bounds.Width, 32) * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) <= 32;
+        var (size, left, top) = isSmall ? (0.37037, 3.1481, 4.1481) : (0.275, 7.25, 7.2);
         var scale = Bounds.Width / 32;
         using var sized = context.PushTransform(Matrix.CreateScale(scale, scale));
         context.DrawRectangle(new SolidColorBrush(Color.Parse("#5157D6")), null, new RoundedRect(new Rect(0, 0, 32, 32), 7));
-        using var inside = context.PushTransform(Matrix.CreateScale(0.37037, 0.37037) * Matrix.CreateTranslation(3.1481, 4.1481));
+        using var inside = context.PushTransform(Matrix.CreateScale(size, size) * Matrix.CreateTranslation(left, top));
         context.DrawGeometry(Brushes.White, null, Brand.Mark);
     }
 }
