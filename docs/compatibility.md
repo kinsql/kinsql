@@ -39,5 +39,6 @@ has no roles.
 
 - An application opened from the macOS Finder starts in English. The language can be chosen in the preferences.
 - While a screen reader, or any program that reads the window, is working, Windows keeps parts of the pages that were closed. Opening 360
-  tables one after another took 0.5 GB, and then it stopped growing. Without one, it does not grow.
+  tables one after another took 0.5 GB, and then it stopped growing. Without one, it does not grow. It is an error of Avalonia 12.2.2 (its issue
+  23093), corrected there and not published yet.
 - Screen readers get the size of the result and the selected cell, not the whole table. Avalonia cannot describe one.

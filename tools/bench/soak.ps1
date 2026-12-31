@@ -17,6 +17,7 @@ param(
     [int]$RestSeconds = 20,
     [string]$Log = 'soak.csv',
     [string]$Images = '',
+    [switch]$Asks,
     # Only a part of the work, to find which one asks for memory.
     [ValidateSet('Rows', 'Cancel', 'Table', 'Tools')][string[]]$Only = @('Rows', 'Cancel', 'Table', 'Tools')
 )
@@ -42,6 +43,7 @@ function Close-Question {
     "question             answered in the round $round" | Out-Host
     $true
 }
+function Get-Rows { @(Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'kinsql-*.rows').Count }
 function Write-State($What) {
     $app.Refresh()
     $files = @(Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'kinsql-*.rows')
@@ -91,8 +93,10 @@ try {
     "720 tables seen      $($clock.ElapsedMilliseconds) ms or less"
     Save-Image 'tables'
 
-    # What asks a window for its controls, as this does, makes Windows keep them. So it only asks where each thing is, once,
-    # and from then on it only clicks and types. It looks again now and then, to be sure that all goes on.
+    # Avalonia 12.2.2 keeps a page that was closed if another program asked for its controls, as this does (its issue 23093).
+    # So it only asks where each thing is, once, and from then on it only clicks and types. To be sure that all goes on, it
+    # reads the status, which is always the same control, and looks at the files of the rows. With -Asks it asks for everything
+    # in each round, like a screen reader could do, to measure that.
     $tabs = Get-Items 'TabList'
     $first = Get-Place $tabs[0]
     $second = Get-Place $tabs[1]
@@ -143,22 +147,25 @@ try {
             Start-Sleep -Milliseconds 900
             Send-ClickAt $table 2
             Start-Sleep -Milliseconds 1500
-            if ($round % 20 -eq 1) { Wait-Until { (Get-Items 'TabList').Count -eq 3 } 'the page of the table'; Save-Image 'table' }
+            if ($Asks) { [void]$window.FindAll($Scope::Descendants, [Windows.Automation.Condition]::TrueCondition) }
+            if ($round % 20 -eq 1) {
+                Save-Image 'table'
+                $open = Get-Rows
+            }
             Send-ClickAt $third -Middle
             Start-Sleep -Milliseconds 200
-            if ($round % 20 -eq 1) { [void](Close-Question) }
+            # The rows of a table are in a file of its own while its page is open.
+            if ($round % 20 -eq 1) { Wait-Until { (Get-Rows) -lt $open } 'the page of a table that opens and closes' }
         }
         # Each tool, one in each round. The analysis is not a page of its own.
         if ($Only -contains 'Tools') {
             Send-ClickAt $tools[$round % $tools.Count]
             Start-Sleep -Milliseconds 2500
-            if ($round % 20 -eq 1) { Wait-Until { (Get-Items 'TabList').Count -eq 3 } 'the page of the tool'; Save-Image 'tool' }
+            if ($round % 20 -eq 1) { Save-Image 'tool' }
             Send-ClickAt $third -Middle
             Start-Sleep -Milliseconds 200
         }
         if ($round % 20 -eq 1) {
-            [void](Close-Question)
-            Wait-Until { (Get-Items 'TabList').Count -eq 2 } 'the pages closed'
             $said = Get-Status
             # In a computer that is very busy a click can arrive before the button. It is said, and it is tried once more.
             if ($Only -contains 'Cancel' -and $said -match '^Running') {
@@ -186,6 +193,7 @@ try {
         if ($battery.BatteryStatus -eq 1 -and $battery.EstimatedChargeRemaining -lt 40) { "stopped              the battery is at $($battery.EstimatedChargeRemaining) %"; break }
         Start-Sleep -Seconds $RestSeconds
     }
+    Wait-Until { (Get-Items 'TabList').Count -eq 2 } 'the pages closed'
     Save-Image 'end'
     "rounds               $round in $([Math]::Round($awake.TotalMinutes)) minutes"
 }

@@ -72,6 +72,23 @@ with the result, 7.5 s for the whole result and 0.4 s for the 200 jumps. With th
 2026-12-30. 720 tables with made-up names and 1.38 million rows, 769 MB, in MariaDB. From the key that opens the schema until its
 tables are seen, measured six times: 0.13 to 0.54 s. After opening and closing 360 of them, the memory was the same.
 
+### Hours of work
+
+2026-12-31, `0.1.0-alpha.1`, with `soak.ps1`: 0.2 million rows, a query that is canceled, a table and a tool in each round.
+
+The longest time was 2 hours and 43 minutes, 373 rounds, without errors. The memory did not stop growing, 22 MB each hour, from 125
+to 207 MB. The cause was the script. It asked the window for its controls each 20 rounds, and Avalonia 12.2.2 keeps what was asked
+for when its page is closed (its issue 23093, corrected but not published). Opening and closing 60 tables shows it:
+
+| | Start | After 60 tables |
+|---|---|---|
+| Nobody asks for the controls | 122 MB | 152 MB, the same as after 10 |
+| Asking for them in each table | 120 MB | 280 MB, and growing |
+
+The whole work without asking for them, 150 rounds without a rest in 41 minutes: the middle value of each ten minutes was 140, 143,
+148 and 148 MB. Only the last of the 150 pages was still in memory at the end.
+Now the script does not ask for them, unless it is told to with `-Asks`.
+
 ## Repeat it
 
 In Windows, with a test server that has no real data:
@@ -112,4 +129,5 @@ KINSQL_TEST_TRANSFER_GB=10 dotnet run --project tests/KinSQL.ProviderTests -c Re
 
 ## Not measured
 
-Linux, macOS, ARM, a computer with 8 GB, a server in another network, and eight hours of work without stopping.
+Linux, macOS, ARM, a computer with 8 GB, a server in another network, eight hours of work without stopping, and
+a screen reader used by a person.
