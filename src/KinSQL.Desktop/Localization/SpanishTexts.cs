@@ -1116,4 +1116,6 @@ internal sealed class SpanishTexts : Texts
     public override string OpenTabs => "Pestañas abiertas";
 
     public override string ConnectionAddress => "Dirección de la conexión";
+
+    public override string EditNeedsWriting => "Esta conexión es de solo lectura. Para editar las filas hay que permitir los cambios.";
 }

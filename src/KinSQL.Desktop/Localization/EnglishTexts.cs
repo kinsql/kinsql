@@ -1116,4 +1116,6 @@ internal sealed class EnglishTexts : Texts
     public override string OpenTabs => "Open tabs";
 
     public override string ConnectionAddress => "Address of the connection";
+
+    public override string EditNeedsWriting => "This connection only reads. To edit the rows, changes have to be allowed.";
 }

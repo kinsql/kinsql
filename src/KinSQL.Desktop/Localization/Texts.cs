@@ -1046,6 +1046,8 @@ public abstract class Texts
 
     public abstract string ConnectionAddress { get; }
 
+    public abstract string EditNeedsWriting { get; }
+
     protected string Size(long bytes) => bytes < 1024 * 1024 ? $"{Number((bytes + 1023) / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{Number(bytes / (1024 * 1024))} MB" : $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = Separators.Decimal })} GB";
 

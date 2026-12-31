@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -138,6 +139,75 @@ public sealed class InterfaceTests : IDisposable
         await tab.RunAsync(0, "select * frm pedidos");
         Assert.Equal(ErrorKind.Syntax, tab.Results[0].Failure!.Error.Kind);
         Assert.NotNull(tab.Results[0].Failure!.Place);
+    });
+
+    /// <summary>The rows were read before the changes were allowed, and they are the ones that somebody wants to change.</summary>
+    [Fact]
+    public Task EditsTheRowsThatWereAlreadyRead() => InWindow(async window =>
+    {
+        var (model, connection) = (window.Model, window.Model.Connections[0]);
+        var tab = model.Open(connection, "", "select * from pedidos");
+        await tab.RunAllAsync();
+        window.Query.ResultFilter.Text = "1045";
+        await Until(() => window.Query.Results.Range.All == 1);
+        var grid = window.Query.Results;
+        grid.View.Focus();
+        window.KeyPress(Key.Home, HeadlessApp.MainKey, PhysicalKey.Home, null);
+        // Until then, it is said why nothing can be written.
+        Assert.False(window.Query.EditBar.IsVisible);
+        window.KeyPress(Key.F2, RawInputModifiers.None, PhysicalKey.F2, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(window.Query.EditBar.IsVisible);
+        Shoot(window, "s-readonly");
+        Click(window.Query.AllowButton);
+        await Until(() => connection.CanWrite && tab.Selected!.Edits != null);
+        Assert.False(window.Query.AllowButton.IsVisible);
+        Assert.Equal(1, grid.Range.All);
+
+        tab.Selected!.Edits!.Set(grid.SelectedRow, 2, "Devuelto");
+        var saving = tab.SaveEditsAsync();
+        await Until(() => window.Asking != null);
+        Click(Find(window.Asking!, "AcceptButton"));
+        await saving;
+        Assert.False(tab.HasEdits, tab.Status);
+        await tab.RunAsync(0, "select * from pedidos where id = 1045 and estado = 'Devuelto'");
+        Assert.Equal(1, tab.Selected!.Store!.RowCount);
+
+        // What was read with another connection to the server may be of another table.
+        await model.DisconnectAsync(connection);
+        await model.AllowWritingAsync(connection, false);
+        await model.AllowWritingAsync(connection, true);
+        Assert.Null(tab.Selected!.Edits);
+        Assert.NotEmpty(tab.Selected.EditProblem);
+    });
+
+    [Fact]
+    public Task TheResultsTakeTheHeightThatTheyAreGiven() => InWindow(async window =>
+    {
+        var tab = window.Model.Open(window.Model.Connections[0], "", "select * from pedidos");
+        await tab.RunAllAsync();
+        Dispatcher.UIThread.RunJobs();
+        var (bar, grid, splitter) = (window.Query.ResultBar, window.Query.Results, window.Query.Splitter);
+        var (barHeight, gridHeight) = (bar.Bounds.Height, grid.Bounds.Height);
+        Move(-120);
+        Assert.Equal((barHeight, gridHeight + 120), (bar.Bounds.Height, grid.Bounds.Height));
+        // Neither part can be lost.
+        Move(-900);
+        Assert.InRange(window.Query.Editor.Bounds.Height, 60, 61);
+        Assert.Equal(barHeight, bar.Bounds.Height);
+        Shoot(window, "s-split");
+        Move(900);
+        Assert.InRange(grid.Bounds.Height, 60, 61);
+        Assert.Equal(barHeight, bar.Bounds.Height);
+
+        void Move(double by)
+        {
+            var from = splitter.TranslatePoint(new(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(from, MouseButton.Left);
+            window.MouseMove(from.WithY(from.Y + by));
+            window.MouseUp(from.WithY(from.Y + by), MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
     });
 
     [Fact]

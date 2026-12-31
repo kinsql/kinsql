@@ -7,7 +7,14 @@
              xmlns:d="using:KinSQL.Desktop.Design"
              x:Class="KinSQL.Desktop.Queries.QueryView"
              x:DataType="q:QueryTab">
-  <Grid x:Name="Parts" RowDefinitions="Auto,Auto,226*,8,Auto,Auto,362*,Auto,Auto" Background="{DynamicResource Surface}">
+  <Grid x:Name="Parts" Background="{DynamicResource Surface}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+      <RowDefinition Height="226*" MinHeight="60" />
+      <RowDefinition Height="8" />
+      <RowDefinition Height="412*" MinHeight="110" />
+      <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
     <Border Classes="head">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
@@ -77,7 +84,7 @@
       </Border>
     </StackPanel>
 
-    <Panel Grid.Row="2" MinHeight="60">
+    <Panel Grid.Row="2">
       <e:SqlEditor x:Name="Editor" FontFamily="{StaticResource CodeFont}" FontSize="13" AutomationProperties.Name="SQL" />
       <Border x:Name="FindBar" Classes="card" Padding="6" Margin="0,8,24,0" BoxShadow="{DynamicResource Shadow}" ClipToBounds="False" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top">
         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -92,55 +99,58 @@
 
     <GridSplitter x:Name="Splitter" Grid.Row="3" Classes="split" ResizeDirection="Rows" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding T.ResizeResults}" />
 
-    <Border x:Name="ResultBar" Grid.Row="4" Classes="bar">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock x:Name="ResultTitle" Classes="section" VerticalAlignment="Center" />
-          <Panel x:Name="ResultBadge" />
-          <Border x:Name="OldBadge" Classes="badge warn" IsVisible="False"><StackPanel Orientation="Horizontal" Spacing="5"><d:Icon Kind="Clock" /><TextBlock x:Name="OldText" /></StackPanel></Border>
-        </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-          <TextBox x:Name="ResultFilter" Width="170" PlaceholderText="{Binding T.FilterResults}" AutomationProperties.Name="{Binding T.FilterResults}">
-            <TextBox.InnerLeftContent><d:Icon Kind="Search" Classes="ink2" Margin="10,0,0,0" /></TextBox.InnerLeftContent>
-          </TextBox>
-          <Button x:Name="CopyErrorButton" Click="OnCopyError" IsVisible="False">
-            <StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="Copy" /><TextBlock Text="{Binding T.CopyError}" VerticalAlignment="Center" /></StackPanel>
-          </Button>
-          <Button x:Name="ExportButton" Click="OnExport" IsEnabled="{Binding IsIdle}" IsVisible="False" ToolTip.Tip="{Binding T.ExportTip}">
-            <StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="Download" /><TextBlock Text="{Binding T.ExportResult}" VerticalAlignment="Center" /></StackPanel>
-          </Button>
-        </StackPanel>
-      </Grid>
-    </Border>
+    <Grid Grid.Row="4" RowDefinitions="Auto,Auto,*">
+      <Border x:Name="ResultBar" Classes="bar">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock x:Name="ResultTitle" Classes="section" VerticalAlignment="Center" />
+            <Panel x:Name="ResultBadge" />
+            <Border x:Name="OldBadge" Classes="badge warn" IsVisible="False"><StackPanel Orientation="Horizontal" Spacing="5"><d:Icon Kind="Clock" /><TextBlock x:Name="OldText" /></StackPanel></Border>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <TextBox x:Name="ResultFilter" Width="170" PlaceholderText="{Binding T.FilterResults}" AutomationProperties.Name="{Binding T.FilterResults}">
+              <TextBox.InnerLeftContent><d:Icon Kind="Search" Classes="ink2" Margin="10,0,0,0" /></TextBox.InnerLeftContent>
+            </TextBox>
+            <Button x:Name="CopyErrorButton" Click="OnCopyError" IsVisible="False">
+              <StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="Copy" /><TextBlock Text="{Binding T.CopyError}" VerticalAlignment="Center" /></StackPanel>
+            </Button>
+            <Button x:Name="ExportButton" Click="OnExport" IsEnabled="{Binding IsIdle}" IsVisible="False" ToolTip.Tip="{Binding T.ExportTip}">
+              <StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="Download" /><TextBlock Text="{Binding T.ExportResult}" VerticalAlignment="Center" /></StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
 
-    <Border Grid.Row="5" IsVisible="{Binding HasSeveralResults}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="10,0">
-      <ListBox x:Name="ResultList" Classes="sub" Margin="0,0,0,-1" ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding T.Results}">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="q:QueryResult">
-            <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Summary}">
-              <Ellipse Classes="dot bad" IsVisible="{Binding HasProblem}" />
-              <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding Summary}" Classes="mono small muted" MaxWidth="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            </StackPanel>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-    </Border>
+      <Border Grid.Row="1" IsVisible="{Binding HasSeveralResults}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="10,0">
+        <ListBox x:Name="ResultList" Classes="sub" Margin="0,0,0,-1" ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding T.Results}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="q:QueryResult">
+              <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Summary}">
+                <Ellipse Classes="dot bad" IsVisible="{Binding HasProblem}" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Summary}" Classes="mono small muted" MaxWidth="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
 
-    <Panel Grid.Row="6" MinHeight="60">
-      <r:ResultGrid x:Name="Results" />
-      <ContentControl x:Name="Message" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-      <ProgressBar x:Name="Moving" IsIndeterminate="True" Height="4" MinHeight="4" VerticalAlignment="Top" Foreground="{DynamicResource AccentInk}" Background="{DynamicResource NeutralSoft}" IsVisible="False" />
-    </Panel>
+      <Panel Grid.Row="2">
+        <r:ResultGrid x:Name="Results" />
+        <ContentControl x:Name="Message" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        <ProgressBar x:Name="Moving" IsIndeterminate="True" Height="4" MinHeight="4" VerticalAlignment="Top" Foreground="{DynamicResource AccentInk}" Background="{DynamicResource NeutralSoft}" IsVisible="False" />
+      </Panel>
+    </Grid>
 
-    <q:PlanView x:Name="Plan" Grid.Row="4" Grid.RowSpan="3" IsVisible="{Binding IsPlan}" />
+    <q:PlanView x:Name="Plan" Grid.Row="4" IsVisible="{Binding IsPlan}" />
 
-    <Border x:Name="EditBar" Grid.Row="7" Classes="foot" MinHeight="52" IsVisible="False">
+    <Border x:Name="EditBar" Grid.Row="5" Classes="foot" MinHeight="52" IsVisible="False">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="8" ClipToBounds="True">
           <d:Icon x:Name="EditIcon" Kind="Pencil" Classes="warn" />
           <TextBlock x:Name="EditText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </StackPanel>
+        <Button x:Name="AllowButton" Grid.Column="1" Content="{Binding T.AllowWriting}" Click="OnMode" IsEnabled="{Binding IsIdle}" />
         <StackPanel x:Name="EditButtons" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
           <Button x:Name="AddRowButton" Click="OnAddRow" IsEnabled="{Binding IsIdle}"><StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="Plus" /><TextBlock Text="{Binding T.AddRow}" VerticalAlignment="Center" /></StackPanel></Button>
           <Button x:Name="DeleteRowButton" Click="OnDeleteRow" IsEnabled="{Binding IsIdle}"><StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="Trash2" /><TextBlock Text="{Binding T.DeleteRow}" VerticalAlignment="Center" /></StackPanel></Button>
@@ -150,7 +160,7 @@
       </Grid>
     </Border>
 
-    <Border Grid.Row="8" Classes="foot">
+    <Border Grid.Row="6" Classes="foot">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <d:Icon x:Name="StatusIcon" Margin="0,0,8,0" IsVisible="False" />
         <SelectableTextBlock x:Name="StatusText" Grid.Column="1" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="90" VerticalAlignment="Center" />

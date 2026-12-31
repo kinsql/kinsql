@@ -238,6 +238,8 @@ public sealed partial class MainModel : ViewModel, ITabHost
         var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;
         if (allow && isProduction && !await _dialogs.ConfirmAsync(T.AllowWritingQuestion(connection.Name), T.AllowWriting)) return;
         if (!await CanLoseWorkAsync(TabsOf(connection), T.GoOn)) return;
+        var starts = new List<Action>();
+        if (allow) foreach (var tab in Queries.Where(tab => tab.Connection == connection && tab.IsIdle).ToList()) starts.Add(await tab.PrepareEditsAsync());
         // The sessions that are open were made for the other mode.
         await Task.WhenAll(TabsOf(connection).Select(tab => tab.CloseSessionAsync()));
         if (connection.Profile.Environment == DatabaseEnvironment.Development)
@@ -246,6 +248,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
             await WriteAsync(data => data.Save(connection.Profile));
         }
         connection.CanWrite = allow;
+        starts.ForEach(start => start());
     }
 
     public async Task EditConnectionAsync(Connection connection)

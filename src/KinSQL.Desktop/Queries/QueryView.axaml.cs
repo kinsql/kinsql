@@ -43,6 +43,11 @@ public sealed partial class QueryView : UserControl
         _filtering.Stop();
         ResultFilter.TextChanged += (_, _) => { _filtering.Stop(); _filtering.Start(); };
         Results.Seen += ShowRange;
+        Results.EditRefused += () =>
+        {
+            _wantsToEdit = true;
+            ShowEdits();
+        };
         (_clock.FontSize, _clock.LineHeight) = (21, 30);
     }
 
@@ -125,6 +130,7 @@ public sealed partial class QueryView : UserControl
             _result.PropertyChanged -= OnResultChanged;
             _result.Place = Results.Place;
         }
+        _wantsToEdit = false;
         // It was of the other rows.
         ResultFilter.Text = Results.Filter = "";
         _result = _tab?.Selected;
@@ -151,6 +157,8 @@ public sealed partial class QueryView : UserControl
     }
 
     private RowEdits? _edits;
+    // Somebody tried to write in a cell while the connection only reads.
+    private bool _wantsToEdit;
 
     private void FollowEdits()
     {
@@ -166,14 +174,16 @@ public sealed partial class QueryView : UserControl
         ExportButton.IsVisible = _result?.Store != null && _tab?.Connection != null;
         // What is written while the edits are being saved would be lost.
         Results.CanEdit = _tab is { IsIdle: true };
-        EditBar.IsVisible = _tab is { IsPlan: false, Connection: not null } && _tab.Connection is { CanWrite: true } && (_edits != null || _result is { EditProblem.Length: > 0 });
+        var canWrite = _tab?.Connection is { CanWrite: true };
+        AllowButton.IsVisible = !canWrite;
+        EditBar.IsVisible = _tab is { IsPlan: false, Connection: not null } && (canWrite ? _edits != null || _result is { EditProblem.Length: > 0 } : _wantsToEdit);
         EditButtons.IsVisible = _edits != null;
         var hasEdits = _edits is { Count: > 0 };
         SaveEditsButton.IsVisible = DiscardEditsButton.IsVisible = EditIcon.IsVisible = hasEdits;
         SaveEditsButton.IsEnabled = DiscardEditsButton.IsEnabled = _tab is { IsIdle: true };
-        EditText.Text = _edits == null ? _result?.EditProblem : hasEdits ? T.PendingEdits(_edits.Count) : T.CanEditRows;
+        EditText.Text = !canWrite ? T.EditNeedsWriting : _edits == null ? _result?.EditProblem : hasEdits ? T.PendingEdits(_edits.Count) : T.CanEditRows;
         EditText.Classes.Set("bold", hasEdits);
-        EditText.Classes.Set("muted", !hasEdits);
+        EditText.Classes.Set("muted", !hasEdits && canWrite);
         ShowRange();
     }
 

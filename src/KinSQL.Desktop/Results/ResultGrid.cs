@@ -116,9 +116,13 @@ public sealed class ResultGrid : Grid
     }
 
     /// <param name="typed">What the user wrote to start, which takes the place of the value.</param>
+    /// <summary>Somebody tried to write in a cell, and nothing here can be changed.</summary>
+    public event Action? EditRefused;
+
     private void BeginEdit(string? typed)
     {
         var (row, column) = (_cells.SelectedRow, _cells.SelectedColumn);
+        if (Edits == null) EditRefused?.Invoke();
         if (!CanEdit || Edits is not { } edits || row < 0 || !edits.CanEdit(row, column) || _cells.CellBounds(row, column) is not { } bounds) return;
         var text = _cells.CurrentText(row, column) ?? "";
         if (text.Length > MaxEditedText) return;
@@ -907,7 +911,7 @@ public sealed class ResultGrid : Grid
                     e.Handled = true;
                     _ = CopyAsync();
                     return;
-                case Key.F2 or Key.Enter when _edits != null && e.KeyModifiers == KeyModifiers.None:
+                case Key.F2 or Key.Enter when _selectedRow >= 0 && e.KeyModifiers == KeyModifiers.None:
                     e.Handled = true;
                     EditAsked?.Invoke(null);
                     return;

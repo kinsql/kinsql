@@ -23,6 +23,8 @@ public sealed partial class QueryTab : DocumentTab
 
     private readonly ITabHost _host;
     private SqlSession? _session;
+    // The one that read the results.
+    private SqlSession? _read;
     private QueryRun? _run;
     private bool _stop;
     private Connection? _used;
@@ -129,7 +131,7 @@ public sealed partial class QueryTab : DocumentTab
             if (!connection.IsConnected && !await _host.ConnectAsync(connection)) return;
             Clear();
             Status = T.Connecting;
-            var session = await SessionAsync(connection);
+            var session = _read = await SessionAsync(connection);
             // Nothing is saved until the user has seen what it did.
             if (answer == WriteAnswer.InTransaction && !await ControlAsync(session, connection, StatementKind.Begin, null)) return;
             if (answer == WriteAnswer.Yes && !_host.SavesEachStatement && NeedsTransaction(statements, session) && !await ControlAsync(session, connection, StatementKind.Begin, null)) return;
@@ -428,28 +430,59 @@ public sealed partial class QueryTab : DocumentTab
 
     private async Task FindTableAsync(SqlSession session, Connection connection, QueryResult result)
     {
-        if (!connection.CanWrite || result.Store is not { } store || connection.Catalog is not { } catalog) return;
+        if (connection.CanWrite && result.Store is { } store && connection.Catalog is { } catalog) (await LookForTableAsync(session, catalog, result, store))();
+    }
+
+    /// <summary>Finds which table the rows are of.</summary>
+    /// <returns>What lets them be edited, or says why they cannot.</returns>
+    private async Task<Action> LookForTableAsync(SqlSession session, Catalog catalog, QueryResult result, Core.Results.ResultStore store)
+    {
         try
         {
             var (table, reason) = await EditableTable.FindAsync(result.Sql, session.Dialect, name => session.FindSchemaAsync(name), store.Columns, catalog.TableAsync);
-            if (table == null) result.EditProblem = T.NotEditable(reason);
-            else
+            if (table == null) return () => result.EditProblem = T.NotEditable(reason);
+            return () =>
             {
+                // They may be other rows by then.
+                if (result.Store != store) return;
+                result.EditProblem = "";
                 result.Edits = new RowEdits(table, store);
                 result.Edits.Changed += ShowDirty;
-            }
+            };
         }
         catch (Exception error)
         {
             // The rows are right. Only that they cannot be edited.
-            result.EditProblem = Errors.Describe(error);
+            return () => result.EditProblem = Errors.Describe(error);
         }
+    }
+
+    /// <summary>
+    /// Has to be called before the connection allows changes: the session that read the rows knows of which table they are, and
+    /// it is closed then. An edit compares the values that were seen, so it does not matter how old they are.
+    /// </summary>
+    /// <returns>What has to be done when the changes are allowed.</returns>
+    public async Task<Action> PrepareEditsAsync()
+    {
+        var found = new List<Action>();
+        await BusyAsync(async () =>
+        {
+            foreach (var result in Results.ToList())
+            {
+                if (result is not { Outcome: QueryOutcome.Complete, IsWrite: false, Store: { } store }) continue;
+                if (_session is { IsLost: false } session && session == _read && Connection?.Catalog is { } catalog) found.Add(await LookForTableAsync(session, catalog, result, store));
+                else found.Add(() => result.EditProblem = T.RunAgainToEdit);
+            }
+        });
+        return () => found.ForEach(act => act());
     }
 
     /// <summary>Shows what is going to run, saves all the edits of the selected result or none, and reads the rows again.</summary>
     public Task SaveEditsAsync() => BusyAsync(async () =>
     {
-        if (Selected is not { Edits: { Count: > 0 } edits } result || Connection is not { } connection || _session is not { } session) return;
+        if (Selected is not { Edits: { Count: > 0 } edits } result || Connection is not { CanWrite: true, IsConnected: true } connection) return;
+        // The rows may have been read before the changes were allowed, by a session that is closed.
+        var session = await SessionAsync(connection);
         var changes = edits.ToEdits();
         var sql = Join(changes.Select(change => change.Edit.Sql));
         var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;
@@ -509,6 +542,7 @@ public sealed partial class QueryTab : DocumentTab
     private async Task ReadAgainAsync(SqlSession session, Connection connection, QueryResult result)
     {
         result.Edits = null;
+        _read = session;
         try
         {
             var run = _run = session.Start(result.Sql);
