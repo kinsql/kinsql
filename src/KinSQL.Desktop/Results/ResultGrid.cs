@@ -184,7 +184,7 @@ public sealed class ResultGrid : Grid
             menu.Items.Add(new Separator());
             var canEdit = edits.CanEdit(row, column);
             Add(t.EditCell, IconKind.Pencil, canEdit, () => BeginEdit(null));
-            Add(t.SetNull, IconKind.None, canEdit && edits.Table.Columns[column]!.IsNullable, () => edits.Set(row, column, null));
+            Add(t.SetNull, IconKind.Minus, canEdit && edits.Table.Columns[column]!.IsNullable, () => edits.Set(row, column, null));
             Add(t.AddRow, IconKind.Plus, true, AddRow);
             menu.Items.Add(new Separator());
             var isDeleted = edits.State(row) == RowState.Deleted;
