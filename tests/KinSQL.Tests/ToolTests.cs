@@ -193,13 +193,40 @@ public sealed class ToolTests : IDisposable
         Assert.Contains("Pagado", Find<SqlText>(page, "ProcessSql").Sql);
         Shoot(window, $"f-processes-{engine}");
 
+        // The connection only reads, so the work of another one is seen and not stopped. It says how to do it.
+        Assert.False(connection.CanWrite);
+        Assert.False(Has(page, "StopProcessButton"));
+        Assert.Contains("permite los cambios en esta conexión", string.Join(" | ", Texts(Find<Border>(page, "StopNote"))));
+        var reading = await ((PageTab)window.Model.SelectedTab!).SessionAsync(connection);
+        await Assert.ThrowsAsync<QueryRefusedException>(() => reading.StopAsync(list.Selected, false, Timeout));
+        Assert.False(waits.Completion.IsCompleted);
+        Click(page, "AllowStopButton");
+        await Until(() => connection.CanWrite && Has(page, "StopProcessButton"));
+        Assert.False(Has(page, "StopNote"));
+
+        // While it is asked, the connection goes back to only reading, or is closed and opened again: the order is not sent.
+        foreach (var change in (Func<Task>[])[() => window.Model.AllowWritingAsync(connection, false), () => ReopenAsync(window, connection)])
+        {
+            if (!connection.CanWrite) await window.Model.AllowWritingAsync(connection, true);
+            Click(page, "StopProcessButton");
+            await Until(() => window.Asking != null);
+            await change();
+            Click(window.Asking!, "AcceptButton");
+            await Until(() => Has(page, "ToolNote"));
+            Assert.Contains("la orden no se envió", string.Join(" | ", Texts(page)));
+            Assert.False(waits.Completion.IsCompleted);
+            Click(page, "RefreshToolButton");
+            await Until(() => !Has(page, "ToolNote") && Find<Button>(page, "RefreshToolButton").IsEffectivelyEnabled);
+        }
+
+        Assert.True(connection.CanWrite);
         Click(page, "StopProcessButton");
         await Until(() => window.Asking != null);
         Shoot(window, $"f-stop-{engine}");
-        // The connection only reads, and this is another power: it is said, and the Enter key is not enough.
-        Assert.False(connection.CanWrite);
-        Assert.Contains("Detener una sesión no es solo lectura", Texts(window.Asking!));
-        Assert.True(window.Asking!.NeedsClick);
+        // It names the server and the session.
+        var question = string.Join(" | ", Texts(window.Asking!));
+        Assert.Contains($"Comercio local ({connection.Address})", question);
+        Assert.Contains(other.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), question);
         // The one that holds the row is looked at, and nothing is stopped.
         Click(window.Asking!, "SeeBlockerButton");
         await Until(() => list.Selected?.Id == session.ProcessId);
@@ -218,6 +245,12 @@ public sealed class ToolTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.Empty(list.List.Items);
     });
+
+    private static async Task ReopenAsync(MainWindow window, Connection connection)
+    {
+        await window.Model.DisconnectAsync(connection);
+        Assert.True(await window.Model.ConnectAsync(connection));
+    }
 
     private static async Task<QueryTab> AnalyzeAsync(MainWindow window, string sql)
     {

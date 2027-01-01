@@ -1048,8 +1048,10 @@ public abstract class Texts
 
     public abstract string EditNeedsWriting { get; }
 
-    public abstract string StopIsNotReading { get; }
-    public abstract string StopIsNotReadingText { get; }
+    public abstract string StopNeedsWriting { get; }
+    public abstract string StopNeedsWritingText { get; }
+    public abstract string StopNotSent { get; }
+    public abstract string StopNotSentText { get; }
     public abstract string HiddenWritesInTransaction { get; }
 
     public abstract string PartCanStay { get; }

@@ -51,8 +51,12 @@ People use this with databases of production. These rules come before any featur
 
 ## Sessions and roles
 
-- Another session can be stopped also in read-only mode: it is the way to help a server that is blocked. The question says that this
-  is more than reading, and it needs a click, not only the Enter key. What that session had not saved is undone by the server.
+- A connection that only reads sees the sessions of the server, and cannot stop the query or the session of another one. The page says
+  that the changes have to be allowed first, with the same step as for any other change. The button is not there, and the session refuses it too.
+- With the changes allowed, a question names the server and the session, and closing a session needs a click, not only the Enter key. Before the
+  order is sent, it is checked that the connection still allows changes and that nobody closed it in the meantime. If not, nothing is sent. What
+  that session had not saved is undone by the server.
+- Stopping the own query in its tab is always possible.
 - Permissions only change when the connection allows changes. What a role has because of another role, or because it owns the table,
   is shown and not changed there.
 - **Passwords of roles.** PostgreSQL gets only the SCRAM verifier, never the password. MySQL and MariaDB need the password itself:

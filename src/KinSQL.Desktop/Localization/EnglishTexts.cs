@@ -1119,8 +1119,10 @@ internal sealed class EnglishTexts : Texts
 
     public override string EditNeedsWriting => "This connection only reads. To edit the rows, changes have to be allowed.";
 
-    public override string StopIsNotReading => "Stopping a session is not reading";
-    public override string StopIsNotReadingText => "This connection cannot change data, but the server can still end the work of another person. What that work had not saved is undone.";
+    public override string StopNeedsWriting => "This connection is read-only";
+    public override string StopNeedsWritingText => "Stopping a query or a session changes the work of somebody else. To do it, allow changes in this connection.";
+    public override string StopNotSent => "Nothing was stopped";
+    public override string StopNotSentText => "The connection changed while the question was open, so the order was not sent.";
     public override string HiddenWritesInTransaction => "Here the server does not tell a SELECT that calls a function that changes data from one that only reads: it runs without asking.";
 
     public override string PartCanStay => "A part can stay saved";

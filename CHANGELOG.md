@@ -5,6 +5,11 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ## Unreleased
 
+### Changed
+
+- A connection that only reads cannot stop the query or the session of another person any more. It still sees them, and says that the
+  changes have to be allowed first. The question now names the server, and nothing is sent if the connection changed in the meantime.
+
 ## 0.1.0-beta.1 - 2026-12-31
 
 The first version that anybody can download. It does the same as `0.1.0-alpha.1`, with two corrections. **Only for databases of development and tests.** Windows x64 is the one that is supported.
