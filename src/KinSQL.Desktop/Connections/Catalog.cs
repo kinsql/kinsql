@@ -24,6 +24,12 @@ public sealed class Catalog(SqlSession session)
 
     public Task<IReadOnlyList<Grant>> GrantsAsync(SchemaObject item) => Once($"g\0{item.Schema}\0{item.Name}", () => session.ListGrantsAsync(item));
 
+    /// <summary>How many objects a search gives each time.</summary>
+    public const int PageOfFound = 50;
+
+    /// <summary>The server looks for them, and nothing of it is remembered.</summary>
+    public Task<FoundPage> SearchAsync(string text, int offset, CancellationToken cancel) => Task.Run(() => session.SearchAsync(text, offset, PageOfFound, cancel), cancel);
+
     /// <summary>It changes all the time, so it is asked each time.</summary>
     public Task<long?> EstimateRowsAsync(string schema, string table) => Task.Run(() => session.EstimateRowsAsync(schema, table));
 

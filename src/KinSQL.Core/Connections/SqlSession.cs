@@ -334,6 +334,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
                     parameter.Value = parameters[i];
                     command.Parameters.Add(parameter);
                 }
+                using var stopping = StopWhenAsked(command, cancel);
                 await using var reader = await command.ExecuteReaderAsync(cancel);
                 var decoder = CreateDecoder(reader);
                 var row = new RowWriter();
@@ -352,6 +353,10 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
                     rows.Add(values);
                 }
                 return rows;
+            }
+            catch (Exception e) when (cancel.IsCancellationRequested && IsStopped(e))
+            {
+                throw new OperationCanceledException(e.Message, e, cancel);
             }
             finally
             {
