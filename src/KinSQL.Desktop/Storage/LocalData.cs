@@ -278,8 +278,34 @@ public sealed class LocalData : IDisposable
             Id = r.GetInt64(10),
         });
 
-    /// <summary>Forgets what is older. With zero days, everything.</summary>
-    public void ForgetHistory(int days) => Write("DELETE FROM history WHERE started < @0", DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeMilliseconds());
+    /// <summary>Forgets what is older. With zero days, everything, whatever the clock said.</summary>
+    /// <returns>There was something to forget.</returns>
+    public bool ForgetHistory(int days) => days > 0
+        ? Write("DELETE FROM history WHERE started < @0", DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeMilliseconds()) > 0
+        : Write("DELETE FROM history") > 0;
+
+    /// <returns>There was something to forget.</returns>
+    public bool ForgetDrafts() => OwnsTabs && Write("DELETE FROM tabs") > 0;
+
+    /// <summary>
+    /// Takes out of the file what was deleted. SQLite writes zeros over a row that is deleted, but not over the copy that stays
+    /// when a row moves to another page, and the journal keeps what was written until it is closed. It writes the whole file
+    /// again, so it is only for when the user asks to forget something.
+    /// </summary>
+    public void Clean()
+    {
+        lock (_lock)
+        {
+            try
+            {
+                Execute("VACUUM");
+            }
+            finally
+            {
+                Execute("PRAGMA wal_checkpoint(TRUNCATE)");
+            }
+        }
+    }
 
     /// <summary>Everything but the preferences and the open tabs.</summary>
     public void Clear() => Write("DELETE FROM history; DELETE FROM saved_queries; DELETE FROM ssh_hosts; DELETE FROM backups; DELETE FROM connections");
@@ -321,16 +347,17 @@ public sealed class LocalData : IDisposable
         }
     }
 
-    private void Write(string sql, params object[] parameters)
+    /// <returns>How many rows changed.</returns>
+    private int Write(string sql, params object[] parameters)
     {
-        lock (_lock) Execute(sql, parameters);
+        lock (_lock) return Execute(sql, parameters);
     }
 
     /// <summary>A command that is not closed keeps the file open after closing it, until its memory is collected.</summary>
-    private void Execute(string sql, params object[] parameters)
+    private int Execute(string sql, params object[] parameters)
     {
         using var command = Command(sql, parameters);
-        command.ExecuteNonQuery();
+        return command.ExecuteNonQuery();
     }
 
     private SqliteCommand Command(string sql, params object[] parameters)

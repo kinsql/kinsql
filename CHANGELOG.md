@@ -5,6 +5,12 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ## Unreleased
 
+### Fixed
+
+- Turning off the history or the recovery of the tabs, and clearing the history, hid what was saved but did not take it at once out of
+  the file of the local data. Now it does, also when a saved query is deleted and with **Delete everything**.
+- If KinSQL was closed by force, or there was another one open, the tabs could stay in that file after turning off their recovery.
+
 ## 0.1.0-beta.1 - 2026-12-31
 
 The first version that anybody can download. It does the same as `0.1.0-alpha.1`, with two corrections. **Only for databases of development and tests.** Windows x64 is the one that is supported.
