@@ -10,6 +10,12 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Turning off the history or the recovery of the tabs, and clearing the history, hid what was saved but did not take it at once out of
   the file of the local data. Now it does, also when a saved query is deleted and with **Delete everything**.
 - If KinSQL was closed by force, or there was another one open, the tabs could stay in that file after turning off their recovery.
+- The texts about exporting, the history and the local data say what really happens.
+
+### Changed
+
+- The documents explain the two ways to export, how to work with sensitive SQL, which versions get corrections, and what "supported",
+  "preview" and "experimental" mean. Vulnerabilities can also be reported in private in GitHub.
 
 ## 0.1.0-beta.1 - 2026-12-31
 
