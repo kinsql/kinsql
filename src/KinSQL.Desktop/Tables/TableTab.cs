@@ -11,6 +11,9 @@ namespace KinSQL.Desktop.Tables;
 
 public enum TablePart { Data, Structure, Indexes, Definition, Permissions }
 
+/// <param name="WasRead">The table was already read again to find it.</param>
+public sealed record WantedItem(FoundKind Kind, string Name, bool WasRead = false);
+
 /// <summary>A table or a view: its rows, what it is made of and its SQL.</summary>
 public sealed partial class TableTab : StructureTab
 {
@@ -32,6 +35,9 @@ public sealed partial class TableTab : StructureTab
     public QueryTab Rows { get; }
 
     [ObservableProperty] public partial TablePart Part { get; set; }
+
+    /// <summary>What has to be selected when its part is seen, and then it is null again.</summary>
+    [ObservableProperty] public partial WantedItem? Wanted { get; set; }
 
     /// <summary>What it has. It is null until it is read.</summary>
     [ObservableProperty] public partial TableDetails? Details { get; private set; }

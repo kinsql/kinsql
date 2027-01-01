@@ -7,13 +7,16 @@ using KinSQL.Desktop.Shell;
 namespace KinSQL.Desktop.Tables;
 
 /// <summary>The indexes, the keys and the rules of a table.</summary>
-internal sealed class IndexesPart : DockPanel
+internal sealed class IndexesPart : DockPanel, IFindingPart
 {
     private static readonly Texts T = Texts.Current;
 
     private readonly TableTab _tab;
     private readonly MainWindow _window;
     private readonly ContentControl _page = new() { HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Stretch };
+
+    private DataList<TableIndex>? _indexes;
+    private DataList<TableConstraint>? _rules;
 
     public IndexesPart(TableTab tab, MainWindow window)
     {
@@ -29,6 +32,16 @@ internal sealed class IndexesPart : DockPanel
         foot.IsVisible = tab.Message.Length > 0;
         tab.Follow(tab.Connection!, Show);
         Show();
+    }
+
+    /// <summary>A key and its index can have the same name.</summary>
+    public bool GoTo(WantedItem wanted)
+    {
+        if (_tab.Details is not { } details) return false;
+        if (wanted.Kind != Core.Connections.FoundKind.Index && details.Constraints.FirstOrDefault(constraint => constraint.Name == wanted.Name) is { } rule) _rules?.GoTo(rule);
+        else if (details.Indexes.FirstOrDefault(index => index.Name == wanted.Name) is { } index) _indexes?.GoTo(index);
+        else return false;
+        return true;
     }
 
     private void Show()
@@ -58,11 +71,11 @@ internal sealed class IndexesPart : DockPanel
         if (hasReads) columns.Add(new(T.Reads, "92", index => Ui.Line(index.Reads is { } reads ? T.Count(reads) : "–", "mono"), true));
         columns.Add(new("", "140", BadgeOf));
         columns.Add(new("", "44", index => MenuOf(index.Name, index.IsOfConstraint || index.IsPrimary ? null : () => _ = DropIndexAsync(index), T.DropIndex)));
-        var indexes = new DataList<TableIndex>(T.Indexes, columns, "mid");
+        var indexes = _indexes = new DataList<TableIndex>(T.Indexes, columns, "mid");
         indexes.List.Name = "IndexList";
         indexes.Show(details.Indexes);
 
-        var rules = new DataList<TableConstraint>(T.Constraints,
+        var rules = _rules = new DataList<TableConstraint>(T.Constraints,
         [
             new(T.NameLabel, "220", constraint => Named(constraint.Name.Length > 0 ? constraint.Name : "–")),
             new(T.Type, "130", constraint => Ui.Line(T.Name(constraint.Kind))),

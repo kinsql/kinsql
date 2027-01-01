@@ -15,10 +15,17 @@ using KinSQL.Desktop.Queries;
 
 namespace KinSQL.Desktop.Shell;
 
-/// <summary>Finds a table, a query or something to do by writing a part of its name.</summary>
+/// <summary>
+/// Finds a table, a query or something to do by writing a part of its name. After an @, the server looks for it among everything
+/// that the connection has, also the columns, the keys and the indexes.
+/// </summary>
 internal sealed class Palette : UserControl
 {
+    public const string ObjectsMark = "@";
     private const int MostOfEach = 8;
+    private const double WidestDetail = 340;
+    // The first letters go fast, and the server is asked only once.
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(60);
     private static readonly Texts T = Texts.Current;
 
     /// <param name="Group">It is only in the first one of each group.</param>
@@ -26,12 +33,21 @@ internal sealed class Palette : UserControl
     {
         public string Group { get; init; } = "";
         public string Written { get; init; } = "";
+
+        /// <summary>It changes what is shown here, and does not close it.</summary>
+        public bool Stays { get; init; }
     }
 
     private readonly MainWindow _window;
     private readonly TextBox _box;
     private readonly ListBox _list = new ListBox { MaxHeight = 420, Name = "PaletteList" }.With("nav");
+    private readonly TextBlock _note = Ui.Text("", "small muted");
     private int _asked;
+
+    // What the server found for the text that is written.
+    private List<FoundObject> _found = [];
+    private CancellationTokenSource? _searching;
+    private bool _isOld, _opensFirst;
 
     public Palette(MainWindow window, string text)
     {
@@ -41,12 +57,16 @@ internal sealed class Palette : UserControl
         _list.With("entries").Named(T.Results);
         _list.ItemTemplate = Ui.Template<Entry>(Show);
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
-        _list.AddHandler(PointerReleasedEvent, (_, e) => { if ((e.Source as Control)?.DataContext is Entry entry) Close(entry.Run); }, handledEventsToo: true);
+        _list.AddHandler(PointerReleasedEvent, (_, e) => { if ((e.Source as Control)?.DataContext is Entry entry) Choose(entry); }, handledEventsToo: true);
+        (_note.Name, _note.Margin) = ("PaletteNote", new(17, 0, 17, 10));
+        // It changes while the keyboard is in the box, so a screen reader has to say it.
+        AutomationProperties.SetLiveSetting(_note, AutomationLiveSetting.Polite);
+        Say("");
         var top = new DockPanel { Children = { new Border { Child = Ui.Key("Esc"), Margin = new(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center }.Docked(Dock.Right), _box } };
-        var help = Ui.Row(16, Hint("↑↓", T.PaletteMove), Hint("Ctrl ↵", T.PaletteOther), Hint(">", T.PaletteActions));
+        var help = Ui.Row(16, Hint("↑↓", T.PaletteMove), Hint("Ctrl ↵", T.PaletteOther), Hint(ObjectsMark, T.PaletteObjects), Hint(">", T.PaletteActions));
         help.Margin = new(14, 0);
         var foot = new Border { Height = 37, BorderThickness = new(0, 1, 0, 0), Child = help }.Paint(Border.BorderBrushProperty, "Line").Paint(Border.BackgroundProperty, "SurfaceSubtle");
-        var card = new Border { Width = 600, Child = Ui.Column(0, top, Ui.Rule(), new Border { Padding = new(8), Child = _list }, foot), ClipToBounds = true }.With("card");
+        var card = new Border { Width = 600, Child = Ui.Column(0, top, Ui.Rule(), new Border { Padding = new(8), Child = _list }, _note, foot), ClipToBounds = true }.With("card");
         card.CornerRadius = new(10);
         VerticalAlignment = VerticalAlignment.Top;
         HorizontalAlignment = HorizontalAlignment.Center;
@@ -59,6 +79,9 @@ internal sealed class Palette : UserControl
     /// <summary>With what has to be done, or null.</summary>
     public event Action<Action?>? Closed;
 
+    /// <summary>Asks for the objects after some that are already here. The tests answer in the order that they want.</summary>
+    internal Func<Catalog, string, int, CancellationToken, Task<FoundPage>> Find { get; set; } = (catalog, text, offset, cancel) => catalog.SearchAsync(text, offset, cancel);
+
     public void Start()
     {
         Dispatcher.UIThread.Post(() => { _box.Focus(); _box.CaretIndex = _box.Text?.Length ?? 0; }, DispatcherPriority.Loaded);
@@ -67,9 +90,38 @@ internal sealed class Palette : UserControl
 
     public void Close(Action? run = null)
     {
-        _asked++;
+        Forget();
         Closed?.Invoke(run);
         Closed = null;
+    }
+
+    /// <summary>What was asked before is not wanted any more, and the server is told to stop.</summary>
+    private int Forget()
+    {
+        _searching?.Cancel();
+        (_searching, _isOld, _opensFirst) = (null, false, false);
+        return ++_asked;
+    }
+
+    private void Choose(Entry entry, bool inOther = false)
+    {
+        if (entry.Stays) entry.Run();
+        else Close(inOther ? entry.RunInOther ?? entry.Run : entry.Run);
+    }
+
+    private void Say(string text, bool isProblem = false)
+    {
+        (_note.Text, _note.IsVisible) = (text, text.Length > 0);
+        _note.Classes.Set("bad", isProblem);
+        _note.Classes.Set("muted", !isProblem);
+    }
+
+    private void Show(IReadOnlyList<Entry> entries, int selected = 0)
+    {
+        _list.ItemsSource = entries;
+        _list.IsVisible = entries.Count > 0;
+        _list.SelectedIndex = Math.Min(selected, entries.Count - 1);
+        if (_list.SelectedItem is { } chosen) _list.ScrollIntoView(chosen);
     }
 
     private void OnKey(object? sender, KeyEventArgs e)
@@ -78,9 +130,12 @@ internal sealed class Palette : UserControl
         switch (e.Key)
         {
             case Key.Escape: Close(); break;
+            // What is shown is of the text before, until the server answers. Nothing of it is opened by mistake.
+            case Key.Down or Key.Up when _isOld: break;
+            case Key.Enter when _isOld: _opensFirst = true; break;
             case Key.Down: _list.SelectedIndex = _list.SelectedIndex >= last ? 0 : _list.SelectedIndex + 1; break;
             case Key.Up: _list.SelectedIndex = _list.SelectedIndex <= 0 ? last : _list.SelectedIndex - 1; break;
-            case Key.Enter when _list.SelectedItem is Entry entry: Close(e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta ? entry.RunInOther ?? entry.Run : entry.Run); break;
+            case Key.Enter when _list.SelectedItem is Entry entry: Choose(entry, e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta); break;
             case Key.Enter or Key.Tab: break;
             default: return;
         }
@@ -91,15 +146,18 @@ internal sealed class Palette : UserControl
     private static Control Show(Entry entry)
     {
         var name = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        var at = entry.Written.Length > 0 ? entry.Name.IndexOf(entry.Written, StringComparison.CurrentCultureIgnoreCase) : -1;
+        var at = entry.Written.Length > 0 ? entry.Name.IndexOf(entry.Written, StringComparison.OrdinalIgnoreCase) : -1;
         if (at < 0) name.Text = entry.Name;
         else name.Inlines!.AddRange([new Run(entry.Name[..at]), new Run(entry.Name.Substring(at, entry.Written.Length)) { FontWeight = FontWeight.Bold }, new Run(entry.Name[(at + entry.Written.Length)..])]);
         var icon = Ui.Icon(entry.Icon, "ink2");
         icon.Margin = new(0, 0, 10, 0);
         Control right = entry.Keys is { Count: > 0 } keys ? Ui.Key(string.Join(' ', keys)) : Ui.Line(entry.Detail, "small muted");
         right.Margin = new(12, 0, 0, 0);
+        right.MaxWidth = WidestDetail;
         var row = new Border { Height = 31, Child = new DockPanel { Children = { icon.Docked(Dock.Left), right.Docked(Dock.Right), name } } }.With("entry");
         AutomationProperties.SetName(row, $"{entry.Name} {entry.Detail}");
+        // Two objects with the same name can be different only in what was cut.
+        if (entry.Detail.Length > 0) ToolTip.SetTip(row, $"{entry.Name}\n{entry.Detail}");
         if (entry.Group.Length == 0) return row;
         var group = Ui.Text(entry.Group, "small muted");
         group.Margin = new(9, 8, 0, 4);
@@ -110,16 +168,22 @@ internal sealed class Palette : UserControl
 
     private async Task FindAsync()
     {
-        var number = ++_asked;
+        var number = Forget();
         var written = (_box.Text ?? "").Trim();
+        if (written.StartsWith(ObjectsMark, StringComparison.Ordinal))
+        {
+            _found = [];
+            await FindObjectsAsync(number, written[ObjectsMark.Length..].Trim());
+            return;
+        }
+        Say("");
         var onlyActions = written.StartsWith('>');
         if (onlyActions) written = written[1..].Trim();
 
         var objects = new List<Entry>();
         if (!onlyActions && written.Length > 0)
         {
-            // The first letters go fast, and the server is asked only once.
-            await Task.Delay(60);
+            await Task.Delay(Pause);
             if (number != _asked) return;
             foreach (var connection in _window.Model.Connections.Where(connection => connection.Catalog != null).OrderByDescending(connection => connection == _window.Model.CurrentConnection).ToList())
             {
@@ -140,8 +204,7 @@ internal sealed class Palette : UserControl
         var actions = _window.Actions.Where(action => action.Run != null && action.Id != "palette" && action.CanRun?.Invoke() != false && Has(action.Name))
             .Select(action => new Entry(IconKind.CornerDownLeft, action.Name, "", action.Run!, Keys: Shortcuts.Parts(action.Gesture))).Take(onlyActions ? 50 : MostOfEach);
         var entries = Group(T.Objects, Best(objects)).Concat(Group(T.QueriesGroup, queries)).Concat(Group(T.ActionsGroup, actions)).ToList();
-        _list.ItemsSource = entries;
-        _list.SelectedIndex = entries.Count > 0 ? 0 : -1;
+        Show(entries);
 
         bool Has(string name) => name.Contains(written, StringComparison.CurrentCultureIgnoreCase);
 
@@ -150,6 +213,84 @@ internal sealed class Palette : UserControl
 
         IEnumerable<Entry> Group(string group, IEnumerable<Entry> found) => found.Select((entry, i) => entry with { Group = i == 0 ? group : "", Written = written });
     }
+
+    /// <summary>Asks the server for the first objects with a name, or for the ones after <see cref="_found"/>.</summary>
+    private async Task FindObjectsAsync(int number, string written)
+    {
+        var model = _window.Model;
+        var connection = model.CurrentConnection;
+        if (connection?.Catalog is not { } catalog)
+        {
+            Show(connection == null ? [] : [new(IconKind.Link, T.ConnectTo(connection.Name), "", () => _ = ConnectAsync(connection, written))]);
+            Say(connection == null ? T.NoConnectionsShort : T.NotConnectedYet);
+            return;
+        }
+        if (written.Length == 0)
+        {
+            Show([]);
+            Say(T.WriteAName);
+            return;
+        }
+        using var search = _searching = new CancellationTokenSource();
+        var before = _found.Count;
+        _isOld = before == 0;
+        FoundPage page;
+        try
+        {
+            if (before == 0) await Task.Delay(Pause, search.Token);
+            Say(T.Searching);
+            page = await Find(catalog, written, before, search.Token);
+        }
+        catch (Exception error)
+        {
+            if (number != _asked) return;
+            (_searching, _isOld) = (null, false);
+            if (before == 0) Show([]);
+            Say(Errors.Describe(error), true);
+            return;
+        }
+        // An answer that arrives late is of another text.
+        if (number != _asked) return;
+        (_searching, _isOld) = (null, false);
+        _found.AddRange(page.Items);
+        if (_found.Count == 0)
+        {
+            Show([]);
+            Say(T.NoObjectFound(connection.Name, !connection.Provider.IsFile));
+            return;
+        }
+        var entries = _found.Select((found, i) => new Entry(IconOf(found.Kind), found.Name, DetailOf(found), () => _ = model.OpenFoundAsync(connection, found)) { Group = i == 0 ? T.ObjectsOf(connection.Name) : "", Written = written }).ToList();
+        if (_opensFirst && before == 0)
+        {
+            Close(entries[0].Run);
+            return;
+        }
+        if (page.HasMore) entries.Add(new(IconKind.ChevronDown, T.ShowMore, "", () => _ = FindObjectsAsync(Forget(), written)) { Stays = true });
+        Show(entries, before);
+        Say(T.FoundCount(_found.Count, page.HasMore));
+    }
+
+    private async Task ConnectAsync(Connection connection, string written)
+    {
+        var model = _window.Model;
+        if (model.Explorer.Rows.FirstOrDefault(row => row.IsConnection && row.Connection == connection) is { } row) await model.Explorer.ExpandAsync(row);
+        // Why it could not is already said there.
+        if (connection.IsConnected && model.CurrentConnection == connection) _window.FindObject(written);
+    }
+
+    private static string DetailOf(FoundObject found) => found.Kind is FoundKind.Table or FoundKind.View
+        ? $"{T.Name(found.Kind)} · {found.Owner.Schema}"
+        : T.FoundIn(T.Name(found.Kind), found.Owner.Name, found.Owner.Schema);
+
+    private static IconKind IconOf(FoundKind kind) => kind switch
+    {
+        FoundKind.Table => IconKind.PanelsTopLeft,
+        FoundKind.View => IconKind.Eye,
+        FoundKind.Column => IconKind.Columns3,
+        FoundKind.ForeignKey => IconKind.Link,
+        FoundKind.Index => IconKind.ListTree,
+        _ => IconKind.Key,
+    };
 
     private async Task<List<Entry>> ObjectsAsync(Connection connection, string written)
     {
@@ -162,8 +303,8 @@ internal sealed class Palette : UserControl
         {
             foreach (var o in (await catalog.ObjectsAsync(schema)).Where(o => o.Name.Contains(written, StringComparison.OrdinalIgnoreCase)).Take(200))
             {
-                found.Add(new(o.Kind == ObjectKind.View ? IconKind.Eye : IconKind.PanelsTopLeft, o.Name, $"{(o.Kind == ObjectKind.View ? T.ViewWord : T.TableWord)} · {o.Schema}",
-                    () => _ = _window.Model.OpenTableAsync(connection, o)));
+                var table = new FoundObject(o, o.Kind == ObjectKind.View ? FoundKind.View : FoundKind.Table, o.Name);
+                found.Add(new(IconOf(table.Kind), o.Name, DetailOf(table), () => _ = _window.Model.OpenFoundAsync(connection, table)));
             }
         }
         return found;

@@ -37,8 +37,9 @@ public sealed partial class ExplorerView : UserControl
         {
             if (e.Key != Key.Enter) return;
             e.Handled = true;
-            Window?.OpenPalette(FilterBox.Text ?? "");
+            SearchEverything();
         };
+        SearchButton.Click += (_, _) => SearchEverything();
         // The tools follow the tree, and stay in sight when it is longer than the room that it has.
         Parts.SizeChanged += (_, _) => FitTree();
         ToolsPart.SizeChanged += (_, _) => FitTree();
@@ -49,6 +50,9 @@ public sealed partial class ExplorerView : UserControl
             ShowNothing(model);
         };
     }
+
+    /// <summary>The box only leaves out what is already open. This asks the server.</summary>
+    private void SearchEverything() => Window?.FindObject(FilterBox.Text?.Trim() ?? "");
 
     public sealed record Tool(PageKind Kind);
 
