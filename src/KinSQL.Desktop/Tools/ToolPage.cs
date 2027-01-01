@@ -26,7 +26,7 @@ internal abstract class ToolPage : UserControl, IPage
 
     protected ToolPage(PageTab tab, MainWindow window, string title, string kind = "", bool saysWhen = true)
     {
-        (Tab, Window) = (tab, window);
+        (Tab, Window, _place.Name) = (tab, window, "PlaceText");
         _when = Ui.Row(7, Ui.Icon(IconKind.Clock, "ink2"), _stamp);
         _when.Margin = new(0, 0, 4, 0);
         // A page that is a document has a smaller head, and says what kind it is.
@@ -34,7 +34,10 @@ internal abstract class ToolPage : UserControl, IPage
         _kind = kind;
         _refresh = Ui.Button(T.Refresh, () => _ = RefreshAsync(), IconKind.RefreshCw, isDocument || !saysWhen ? "sq" : "", "RefreshToolButton");
         Actions = Ui.Row(8);
-        var crumb = isDocument ? _place : (Control)Ui.Row(8, Ui.Icon(IconKind.Database, "ink2"), _place);
+        var icon = Ui.Icon(IconKind.Database, "ink2").Docked(Dock.Left);
+        icon.Margin = new(0, 0, 8, 0);
+        // A row gives all the width that is asked for. This one cuts the text when there is no room.
+        var crumb = isDocument ? _place : (Control)new DockPanel { Children = { icon, _place } };
         if (!saysWhen) _when.IsVisible = false;
         if (isDocument) (_when.IsVisible, _place.FontSize) = (false, 10.5);
         Content = new DockPanel

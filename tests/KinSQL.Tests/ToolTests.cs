@@ -558,6 +558,8 @@ public sealed class ToolTests : IDisposable
             open();
             await Task.Delay(100);
             await Until(() => window.Page.Content is not ToolPage page || page.IsReady);
+            // Some servers have a version with a long name.
+            foreach (var place in window.Page.GetVisualDescendants().OfType<TextBlock>().Where(text => text.Name == "PlaceText")) place.Text += " (Debian 18.7-1.pgdg13+5)";
             foreach (var (width, height, scale) in new[] { (820.0, 520.0, 100), (1280.0, 824.0, 150) })
             {
                 (window.Width, window.Height, model.Settings.Scale) = (width, height, scale);

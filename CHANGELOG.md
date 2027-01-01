@@ -7,7 +7,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ## 0.1.0-beta.1 - 2026-12-31
 
-The first version that anybody can download. It does the same as `0.1.0-alpha.1`, with one correction. **Only for databases of development and tests.** Windows x64 is the one that is supported.
+The first version that anybody can download. It does the same as `0.1.0-alpha.1`, with two corrections. **Only for databases of development and tests.** Windows x64 is the one that is supported.
 
 ### Known limits
 
@@ -23,6 +23,7 @@ The first version that anybody can download. It does the same as `0.1.0-alpha.1`
 ### Fixed
 
 - The file of the history, the tabs and the preferences could stay open for some seconds after it was closed. Nothing was lost.
+- With big letters, the long name of the version of some servers was under a button in the tools.
 
 ## 0.1.0-alpha.1 - 2026-12-30
 
