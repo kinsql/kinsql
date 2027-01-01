@@ -22,12 +22,13 @@ public sealed partial class QueryTab
     {
         if (await ReadyAsync() is not { } ready) return;
         var (session, connection) = ready;
+        if (!await MayReadAsync(session, connection, sql)) return;
         var started = DateTimeOffset.Now;
         var file = choice.Open(session.Dialect);
         QueryRun run;
         try
         {
-            run = _run = session.Export(sql, file);
+            run = _run = session.Export(sql, file, mayChange: true);
         }
         catch
         {

@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using KinSQL.Core.Admin;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
+using KinSQL.Core.Results;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Design;
 using KinSQL.Desktop.Editor;
@@ -697,6 +698,262 @@ public sealed class ToolTests : IDisposable
             cells.Next();
             return long.Parse(cells.Text());
         }
+    });
+
+    /// <summary>Waits until something ends, and answers what it asks.</summary>
+    /// <returns>The words and the SQL of each question.</returns>
+    private static async Task<List<(string Question, string Sql)>> Answer(MainWindow window, Task work, bool accepts, Func<Task>? meanwhile = null)
+    {
+        var asked = new List<(string, string)>();
+        while (true)
+        {
+            await Until(() => window.Asking != null || work.IsCompleted);
+            if (window.Asking is not { } dialog) break;
+            asked.Add((string.Join(" | ", Texts(dialog)), dialog.GetControl<TextBox>().FirstOrDefault(box => AutomationProperties.GetName(box) == "SQL")?.Text ?? ""));
+            if (meanwhile != null) await meanwhile();
+            dialog.Close(accepts);
+            await Until(() => window.Asking != dialog);
+        }
+        await work;
+        return asked;
+    }
+
+    /// <summary>A shop of production that lets things change, with a function that writes and what calls it without saying so.</summary>
+    private Task InProduction(string engine, Func<MainWindow, Connection, SqlSession, Func<Task<string>>, Task> use) => InServer(engine, async (window, connection, session) =>
+    {
+        await session.ChangeAsync(engine == "mysql"
+            ? [
+                "CREATE FUNCTION change_it() RETURNS INT DETERMINISTIC MODIFIES SQL DATA BEGIN UPDATE inventario SET unidades = 0; RETURN 1; END",
+                "CREATE VIEW seen AS SELECT change_it() AS n",
+                "CREATE PROCEDURE leaves() BEGIN START TRANSACTION; UPDATE productos SET precio = 1 WHERE id = 1; END",
+            ]
+            : ["CREATE FUNCTION change_it() RETURNS INT LANGUAGE sql AS 'UPDATE inventario SET unidades = 0; SELECT 1'", "CREATE VIEW seen AS SELECT change_it() AS n"], false, Timeout);
+        connection.Profile = connection.Profile with { Environment = DatabaseEnvironment.Production };
+        Assert.Single(await Answer(window, window.Model.AllowWritingAsync(connection, true), true));
+        Assert.True(connection.CanWrite);
+        // What the others see.
+        await use(window, connection, session, async () =>
+        {
+            var run = session.Start("SELECT SUM(unidades) FROM inventario");
+            using var store = await run.Store;
+            await run.Completion;
+            return First(store!);
+        });
+    });
+
+    private static string First(ResultStore store)
+    {
+        Assert.True(store.TryRead(0, out var row));
+        var cells = row.Cells();
+        cells.Next();
+        return cells.Text();
+    }
+
+    /// <summary>MySQL and MariaDB cannot refuse there what a function writes, and no text is enough to know that it does not.</summary>
+    [Fact]
+    public Task ConfirmsEveryReadInATransactionOfProduction() => InProduction("mysql", async (window, connection, _, units) =>
+    {
+        var tab = window.Model.Open(connection);
+        window.Query.IsVisible = true;
+        // Without a transaction the server refuses it, so what only reads is not asked about.
+        Assert.Empty(await Answer(window, tab.RunAsync(0, "SELECT 1; SELECT * FROM inventario; SHOW TABLES"), false));
+        Assert.Equal(3, tab.Results.Count);
+        Assert.Contains("la rechazó como lectura", Assert.Single(await Answer(window, tab.RunAsync(0, "SELECT change_it()"), false)).Question);
+
+        await tab.BeginCommand.ExecuteAsync(null);
+        Assert.Single(await Answer(window, tab.RunAsync(0, "UPDATE productos SET precio = 99 WHERE id = 1"), true));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("pregunta antes de ejecutarse", window.Query.TransactionText.Text);
+        var database = connection.Profile.Database;
+        foreach (var sql in (string[])
+            [
+                "SELECT change_it()", "select\n/* a read */ CHANGE_IT ( )", "SELECT `change_it`()", $"SELECT {database}.change_it()", $"SELECT `{database}` . `change_it`()",
+                "SELECT * FROM seen", $"SELECT n FROM `{database}`.`seen`", "TABLE seen", "SELECT (SELECT change_it())", "SELECT * FROM productos WHERE id = (SELECT n FROM seen)",
+                "WITH a AS (SELECT change_it() AS n) SELECT * FROM a", "(SELECT 1) UNION (SELECT change_it())", "VALUES (change_it())", "SHOW TABLES WHERE change_it() = 1",
+                "SELECT change_it() INTO @a", "EXPLAIN SELECT * FROM (SELECT change_it()) a",
+                // They write nothing, but their text does not prove it.
+                "SELECT 1", "SELECT COUNT(*) FROM inventario", "SHOW TABLES",
+            ])
+        {
+            var asked = await Answer(window, tab.RunAsync(0, sql), false);
+            Assert.True(asked.Count == 1, $"{sql}: {asked.Count} questions, {tab.Status}");
+            var (question, shown) = asked[0];
+            Assert.Contains("PRODUCCIÓN", question);
+            Assert.Contains("Comercio local", question);
+            Assert.Equal($"{sql};", shown);
+            Assert.True(tab.IsTransactionOpen, sql);
+        }
+        // A comment that the server runs can have anything, so it is refused there without asking.
+        foreach (var sql in (string[])["SELECT 1 /*!, change_it() */", "SELECT 1 /*!50000 , change_it() */", "SELECT 1 /*M!, change_it() */"])
+        {
+            Assert.Empty(await Answer(window, tab.RunAsync(0, sql), true));
+            Assert.StartsWith("El servidor guardaría la transacción abierta", tab.Status);
+        }
+        // Nothing of that ran, and what was pending is still there.
+        Assert.Equal("42", await InTab("SELECT SUM(unidades) FROM inventario"));
+        Assert.Equal("99.00", await InTab("SELECT precio FROM productos WHERE id = 1"));
+
+        // Accepting it does not decide for the user how the transaction ends.
+        var running = tab.RunAsync(0, "SELECT change_it()");
+        await Until(() => window.Asking != null);
+        Assert.Contains($"({connection.Address})", string.Join(" | ", Texts(window.Asking!)));
+        Assert.True(window.Asking!.IsDanger);
+        Shoot(window, "f-read-in-transaction");
+        window.Asking!.Close(true);
+        await running;
+        Assert.Equal("0", await InTab("SELECT SUM(unidades) FROM inventario"));
+        Assert.Equal("42", await units());
+        await tab.RollbackCommand.ExecuteAsync(null);
+        Assert.Equal("42", await units());
+        await tab.BeginCommand.ExecuteAsync(null);
+        await InTab("SELECT change_it()");
+        await tab.CommitCommand.ExecuteAsync(null);
+        Assert.Equal("0", await units());
+
+        async Task<string> InTab(string sql)
+        {
+            Assert.Single(await Answer(window, tab.RunAsync(0, sql), true));
+            Assert.False(tab.Results[0].HasProblem, tab.Status);
+            return First(tab.Results[0].Store!);
+        }
+    });
+
+    /// <summary>The button that runs is not the only way to send the SQL of the user.</summary>
+    [Fact]
+    public Task ConfirmsTheReadsOfEveryWayToRunThem() => InProduction("mysql", async (window, connection, _, units) =>
+    {
+        var tab = window.Model.Open(connection);
+        // The script opens the transaction: everything is asked before anything runs.
+        var (_, shown) = Assert.Single(await Answer(window, tab.RunAsync(0, "SELECT 1; BEGIN; SELECT change_it(); SELECT 2; ROLLBACK; SELECT 3"), false));
+        Assert.Equal("SELECT change_it();\n\nSELECT 2;", shown);
+        Assert.Empty(tab.Results);
+        Assert.Single(await Answer(window, tab.RunAsync(0, "SELECT 1; BEGIN; SELECT change_it(); ROLLBACK; SELECT 3"), true));
+        Assert.Equal(5, tab.Results.Count);
+        Assert.Equal("42", await units());
+
+        // A procedure opens it, and that is only known when it ends. The call is asked first, and then the read.
+        var running = tab.RunAsync(0, "CALL leaves(); SELECT change_it()");
+        await Until(() => window.Asking != null);
+        window.Asking!.Close(true);
+        await Until(() => tab.Results.Count == 1 && window.Asking != null);
+        window.Asking!.Close(false);
+        await running;
+        Assert.Single(tab.Results);
+        Assert.True(tab.IsTransactionOpen);
+        await tab.RollbackCommand.ExecuteAsync(null);
+        Assert.Equal("42", await units());
+
+        // The transaction that the preferences ask for.
+        window.Model.Settings.SavesEachStatement = false;
+        var asked = await Answer(window, tab.RunAsync(0, "UPDATE productos SET precio = 5 WHERE id = 1; SELECT change_it()"), true);
+        Assert.Equal(["UPDATE productos SET precio = 5 WHERE id = 1;", "SELECT change_it();"], asked.Select(one => one.Sql));
+        Assert.True(tab.IsTransactionOpen);
+        await tab.RollbackCommand.ExecuteAsync(null);
+        window.Model.Settings.SavesEachStatement = true;
+        Assert.Equal("42", await units());
+
+        // A file runs the query again.
+        var choice = new Desktop.Transfer.ExportChoice(Path.Combine(_folder, "seen.csv"), Desktop.Transfer.ExportFormat.Csv);
+        await tab.BeginCommand.ExecuteAsync(null);
+        Assert.Equal("SELECT * FROM seen;", Assert.Single(await Answer(window, tab.ExportAsync("SELECT * FROM seen", choice), false)).Sql);
+        Assert.False(File.Exists(choice.Path));
+        Assert.Equal("42", First((await Read("SELECT SUM(unidades) FROM inventario")).Store!));
+        Assert.Single(await Answer(window, tab.ExportAsync("SELECT * FROM seen", choice), true));
+        Assert.True(File.Exists(choice.Path), tab.Status);
+        Assert.Equal("0", First((await Read("SELECT SUM(unidades) FROM inventario")).Store!));
+        await tab.RollbackCommand.ExecuteAsync(null);
+
+        // How a query runs is never measured in there.
+        await tab.BeginCommand.ExecuteAsync(null);
+        tab.Measures = true;
+        Assert.Empty(await Answer(window, tab.AnalyzeAsync(0, "SELECT change_it()"), true));
+        Assert.Null(tab.Plan);
+        tab.IsPlan = false;
+
+        // After saving the edits, the rows are read again.
+        var result = await Read("SELECT * FROM clientes ORDER BY id");
+        Assert.NotNull(result.Edits);
+        result.Edits.Set(0, 1, "Ana");
+        var saving = tab.SaveEditsAsync();
+        await Until(() => window.Asking != null);
+        window.Asking!.Close(true);
+        await Until(() => window.Asking != null && Texts(window.Asking).Any(text => text.Contains("solo lea")));
+        window.Asking!.Close(false);
+        await saving;
+        Assert.Null(result.Edits);
+        Assert.Contains("no se leyeron de nuevo", result.EditProblem);
+        Assert.Equal("Ana", First((await Read("SELECT nombre FROM clientes WHERE id = 1")).Store!));
+        Assert.True(tab.IsTransactionOpen);
+        await tab.RollbackCommand.ExecuteAsync(null);
+        Assert.Equal("42", await units());
+
+        async Task<QueryResult> Read(string sql)
+        {
+            Assert.Single(await Answer(window, tab.RunAsync(0, sql), true));
+            Assert.False(tab.Results[0].HasProblem, tab.Status);
+            return tab.Results[0];
+        }
+    });
+
+    /// <summary>The connection is lost while it is asked: accepting it then does not run it in another one.</summary>
+    [Fact]
+    public Task DoesNotRunAnAcceptedReadInAnotherConnection() => InProduction("mysql", async (window, connection, session, units) =>
+    {
+        var tab = window.Model.Open(connection);
+        await tab.BeginCommand.ExecuteAsync(null);
+        await Answer(window, tab.RunAsync(0, "UPDATE productos SET precio = 99 WHERE id = 1"), true);
+        var id = tab.ProcessId;
+        Assert.Single(await Answer(window, tab.RunAsync(0, "SELECT change_it()"), true, async () =>
+        {
+            Assert.Equal(QueryOutcome.Complete, await session.Start($"KILL {id}", write: true).Completion);
+            await Task.Delay(300, Timeout);
+        }));
+        Assert.True(tab.IsTransactionLost, $"{tab.Transaction}, {tab.Status}");
+        Assert.Equal("42", await units());
+        // Nothing runs, and nothing is asked, until the user knows it.
+        Assert.Empty(await Answer(window, tab.RunAsync(0, "SELECT 1"), true));
+        Assert.Null(tab.Results[0].Outcome);
+        await tab.RollbackCommand.ExecuteAsync(null);
+        Assert.Equal("42", await units());
+
+        // Closing the connection while it is asked is not accepting it.
+        await tab.BeginCommand.ExecuteAsync(null);
+        await Answer(window, tab.RunAsync(0, "SELECT change_it()"), true, () => window.Model.DisconnectAsync(connection));
+        Assert.Equal("42", await units());
+    });
+
+    /// <summary>The option that confirms the changes is like production, and without it nothing else is asked.</summary>
+    [Fact]
+    public Task ConfirmsTheReadsIfTheConnectionConfirmsItsChanges() => InServer("mysql", async (window, connection, _) =>
+    {
+        await window.Model.AllowWritingAsync(connection, true);
+        var tab = window.Model.Open(connection);
+        window.Query.IsVisible = true;
+        await tab.BeginCommand.ExecuteAsync(null);
+        Assert.Empty(await Answer(window, tab.RunAsync(0, "SELECT 1"), true));
+        await window.Model.ConfirmWritesAsync(connection, true);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("pregunta antes de ejecutarse", window.Query.TransactionText.Text);
+        var (question, _) = Assert.Single(await Answer(window, tab.RunAsync(0, "SELECT 1"), true));
+        Assert.DoesNotContain("PRODUCCIÓN", question);
+        Assert.Equal(QueryOutcome.Complete, tab.Results[0].Outcome);
+        await window.Model.ConfirmWritesAsync(connection, false);
+        Assert.Empty(await Answer(window, tab.RunAsync(0, "SELECT 1"), true));
+    });
+
+    /// <summary>PostgreSQL refuses it also inside a transaction, so only what it refuses is asked about.</summary>
+    [Fact]
+    public Task AsksNothingNewWhereTheServerRefusesIt() => InProduction("postgresql", async (window, connection, _, units) =>
+    {
+        var tab = window.Model.Open(connection);
+        window.Query.IsVisible = true;
+        await tab.BeginCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain("pregunta", window.Query.TransactionText.Text);
+        Assert.Empty(await Answer(window, tab.RunAsync(0, "SELECT 1; SELECT * FROM inventario"), false));
+        Assert.Equal(2, tab.Results.Count);
+        Assert.Contains("la rechazó como lectura", Assert.Single(await Answer(window, tab.RunAsync(0, "SELECT * FROM seen"), false)).Question);
+        Assert.Equal("42", await units());
     });
 
     private static async Task MakesACopy(MainWindow window, Control page, string name, string end)

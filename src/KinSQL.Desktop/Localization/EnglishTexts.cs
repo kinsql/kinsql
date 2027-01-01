@@ -58,6 +58,7 @@ internal sealed class EnglishTexts : Texts
         RefusalReason.HasEffects => $"The connection is read-only and does not allow {refusal.Word}, which changes the server.",
         RefusalReason.TransactionControl => $"{refusal.Word} controls transactions in a way that is not supported. Plain BEGIN, COMMIT and ROLLBACK are, and the buttons.",
         RefusalReason.CommitsTransaction => "The server would save the open transaction before running this statement. Commit it or roll it back first.",
+        RefusalReason.NotGuarded => "With a transaction open, the server cannot guarantee that this query only reads. It did not run.",
         RefusalReason.ReadOnlyConnection => "The connection is read-only.",
         RefusalReason.NotSupported => $"{refusal.Word} is not supported here.",
         _ => refusal.Word.Length > 0
@@ -183,6 +184,9 @@ internal sealed class EnglishTexts : Texts
     public override string ConfirmEdits(int count, string name, bool isProduction) => $"{(isProduction ? "PRODUCTION. " : "")}{(count == 1 ? "1 change" : $"{Number(count)} changes")} in {name}. All of them are made, or none:";
     public override string ConfirmWrites(int count, string name, bool isProduction, bool isBroad) => $"{(isProduction ? "PRODUCTION. " : "")}{(count == 1 ? "1 statement changes" : $"{Number(count)} statements change")} {name}.{(isBroad ? " There is one that deletes an object or changes ALL the rows of a table." : "")}";
     public override string HiddenWrite(string name) => $"This query changes data in {name}, and the server refused it as a read. Nothing was done yet.";
+    public override string ConfirmReads(int count, string name, string address, bool isProduction) =>
+        $"{(isProduction ? "PRODUCTION. " : "")}With a transaction open, {name} ({address}) cannot guarantee that {(count == 1 ? "this query only reads" : $"these {Number(count)} queries only read")}: a function or a view can change data. {(count == 1 ? "It has" : "They have")} not run yet.";
+    public override string NotReadAgain => "The rows were not read again: these are the ones from before the changes. To edit them, the query has to run again.";
     public override string Conflict(ConflictReason reason, long row, string detail) => "No change was saved. " + reason switch { ConflictReason.Gone => $"Row {Number(row)} is not in the server any more, or its key changed.", ConflictReason.Changed => $"Somebody changed {detail} of row {Number(row)} after it was read. Run the query again to see it.", _ => $"The change of row {Number(row)} would affect {detail} rows and not 1." };
     public override string NotEditable(NotEditableReason reason) => "These rows cannot be edited: " + reason switch { NotEditableReason.NoKey => "the table has no primary or unique key.", NotEditableReason.KeyNotShown => "the key of the table is not in the result.", NotEditableReason.CannotUndo => "the engine of the table cannot undo changes.", _ => "they are not directly the ones of one table." };
     private const string MayRemain = "Part of what the statement did may be SAVED: check it.";
@@ -1124,6 +1128,7 @@ internal sealed class EnglishTexts : Texts
     public override string StopNotSent => "Nothing was stopped";
     public override string StopNotSentText => "The connection changed while the question was open, so the order was not sent.";
     public override string HiddenWritesInTransaction => "Here the server does not tell a SELECT that calls a function that changes data from one that only reads: it runs without asking.";
+    public override string ReadsAskInTransaction => "Here the server cannot refuse what a query changes through a function, so each query asks before it runs.";
 
     public override string PartCanStay => "A part can stay saved";
 

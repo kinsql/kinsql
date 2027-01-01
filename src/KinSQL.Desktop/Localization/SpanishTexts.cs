@@ -58,6 +58,7 @@ internal sealed class SpanishTexts : Texts
         RefusalReason.HasEffects => $"La conexión es de solo lectura y no permite {refusal.Word}, que cambia el servidor.",
         RefusalReason.TransactionControl => $"{refusal.Word} controla transacciones de una forma no admitida. Sí se admiten BEGIN, COMMIT y ROLLBACK solos, y los botones.",
         RefusalReason.CommitsTransaction => "El servidor guardaría la transacción abierta antes de ejecutar esta sentencia. Primero hay que confirmarla o deshacerla.",
+        RefusalReason.NotGuarded => "Con una transacción abierta, el servidor no puede garantizar que esta consulta solo lea. No se ejecutó.",
         RefusalReason.ReadOnlyConnection => "La conexión es de solo lectura.",
         RefusalReason.NotSupported => $"{refusal.Word} no se admite aquí.",
         _ => refusal.Word.Length > 0
@@ -183,6 +184,9 @@ internal sealed class SpanishTexts : Texts
     public override string ConfirmEdits(int count, string name, bool isProduction) => $"{(isProduction ? "PRODUCCIÓN. " : "")}{(count == 1 ? "1 cambio" : $"{Number(count)} cambios")} en {name}. Se hacen todos, o ninguno:";
     public override string ConfirmWrites(int count, string name, bool isProduction, bool isBroad) => $"{(isProduction ? "PRODUCCIÓN. " : "")}{(count == 1 ? "1 sentencia cambia" : $"{Number(count)} sentencias cambian")} {name}.{(isBroad ? " Hay alguna que borra un objeto o cambia TODAS las filas de una tabla." : "")}";
     public override string HiddenWrite(string name) => $"Esta consulta cambia datos en {name}, y el servidor la rechazó como lectura. Todavía no se hizo nada.";
+    public override string ConfirmReads(int count, string name, string address, bool isProduction) =>
+        $"{(isProduction ? "PRODUCCIÓN. " : "")}Con una transacción abierta, {name} ({address}) no puede garantizar que {(count == 1 ? "esta consulta solo lea" : $"estas {Number(count)} consultas solo lean")}: una función o una vista puede cambiar datos. Todavía no se {(count == 1 ? "ejecutó" : "ejecutaron")}.";
+    public override string NotReadAgain => "Las filas no se leyeron de nuevo: son las de antes de los cambios. Para editarlas hay que ejecutar la consulta otra vez.";
     public override string Conflict(ConflictReason reason, long row, string detail) => "No se guardó ningún cambio. " + reason switch { ConflictReason.Gone => $"La fila {Number(row)} ya no está en el servidor, o su clave cambió.", ConflictReason.Changed => $"Alguien cambió {detail} de la fila {Number(row)} después de leerla. Ejecuta la consulta otra vez para verlo.", _ => $"El cambio de la fila {Number(row)} afectaría a {detail} filas y no a 1." };
     public override string NotEditable(NotEditableReason reason) => "Estas filas no se pueden editar: " + reason switch { NotEditableReason.NoKey => "la tabla no tiene clave primaria ni única.", NotEditableReason.KeyNotShown => "la clave de la tabla no está en el resultado.", NotEditableReason.CannotUndo => "el motor de la tabla no puede deshacer cambios.", _ => "no son directamente las de una tabla." };
     private const string MayRemain = "Parte de lo que hizo la sentencia puede haber quedado GUARDADA: compruébalo.";
@@ -1124,6 +1128,7 @@ internal sealed class SpanishTexts : Texts
     public override string StopNotSent => "No se detuvo nada";
     public override string StopNotSentText => "La conexión cambió mientras la pregunta estaba abierta, así que la orden no se envió.";
     public override string HiddenWritesInTransaction => "Aquí el servidor no distingue un SELECT que llama a una función que cambia datos de uno que solo lee: se ejecuta sin preguntar.";
+    public override string ReadsAskInTransaction => "Aquí el servidor no puede rechazar lo que una consulta cambia a través de una función, así que cada consulta pregunta antes de ejecutarse.";
 
     public override string PartCanStay => "Una parte puede quedar guardada";
 

@@ -7,6 +7,9 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ### Changed
 
+- In MySQL and MariaDB, with a transaction open, every query that looks like a read is confirmed before it runs, if the connection is of
+  production or confirms its changes. The server cannot refuse there what a function writes, and before it ran without asking. It is
+  also asked in scripts, when exporting, and when the rows are read again after saving edits.
 - A connection that only reads cannot stop the query or the session of another person any more. It still sees them, and says that the
   changes have to be allowed first. The question now names the server, and nothing is sent if the connection changed in the meantime.
 

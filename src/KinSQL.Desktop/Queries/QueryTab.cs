@@ -127,15 +127,20 @@ public sealed partial class QueryTab : DocumentTab
             if (HasEdits && !await _host.Dialogs.ConfirmAsync(T.DiscardEditsQuestion(EditCount), T.DiscardEdits)) return;
             var answer = await ConfirmWritesAsync(statements, connection);
             if (answer == WriteAnswer.No) return;
-            IsPlan = false;
             _waiting!.Token.ThrowIfCancellationRequested();
+            // Nothing is saved until the user has seen what it did.
+            var begins = answer == WriteAnswer.InTransaction || (!_host.SavesEachStatement && NeedsTransaction(statements));
+            if (UnguardedReads(statements, connection, begins) is { Count: > 0 } reads)
+            {
+                if (!await ConfirmReadsAsync(reads.ConvertAll(read => read.Sql), connection)) return;
+                statements = [.. statements.Select(statement => statement with { IsAccepted = reads.Exists(read => ReferenceEquals(read, statement)) })];
+            }
+            IsPlan = false;
             if (!connection.IsConnected && !await _host.ConnectAsync(connection)) return;
             Clear();
             Status = T.Connecting;
             var session = _read = await SessionAsync(connection);
-            // Nothing is saved until the user has seen what it did.
-            if (answer == WriteAnswer.InTransaction && !await ControlAsync(session, connection, StatementKind.Begin, null)) return;
-            if (answer == WriteAnswer.Yes && !_host.SavesEachStatement && NeedsTransaction(statements, session) && !await ControlAsync(session, connection, StatementKind.Begin, null)) return;
+            if (begins && !await ControlAsync(session, connection, StatementKind.Begin, null)) return;
             for (var i = 0; i < statements.Count && !_stop; i++)
             {
                 if (!await RunOneAsync(session, connection, i + 1, statements[i])) break;
@@ -144,8 +149,8 @@ public sealed partial class QueryTab : DocumentTab
     }
 
     /// <summary>If the user does not want each statement to be saved by itself. The ones that the server saves at once cannot wait.</summary>
-    private static bool NeedsTransaction(List<Ready> statements, SqlSession session) =>
-        session.Transaction == TransactionState.None && statements.Any(statement => statement.Info is { Kind: StatementKind.Write })
+    private bool NeedsTransaction(List<Ready> statements) =>
+        Transaction == TransactionState.None && statements.Any(statement => statement.Info is { Kind: StatementKind.Write })
         && statements.All(statement => statement.Info is { Kind: StatementKind.Read or StatementKind.Write, Commits: false });
 
     private async Task BusyAsync(Func<Task> work)
@@ -202,7 +207,8 @@ public sealed partial class QueryTab : DocumentTab
     private Task? _opening;
     private bool _isClosed;
 
-    private sealed record Ready(string Sql, int Start, StatementInfo Info);
+    /// <param name="IsAccepted">The user knows that the server cannot refuse what it changes.</param>
+    private sealed record Ready(string Sql, int Start, StatementInfo Info, bool IsAccepted = false);
 
     /// <summary>What each statement does.</summary>
     /// <exception cref="QueryRefusedException">One of them cannot run. None did.</exception>
@@ -241,6 +247,38 @@ public sealed partial class QueryTab : DocumentTab
         return await _host.Dialogs.ConfirmSqlAsync(T.ConfirmWrites(writes.Count, connection.Name, isProduction, isBroad), Join(shown.Select(statement => statement.Sql)), T.Run, isDanger: true) ? WriteAnswer.Yes : WriteAnswer.No;
     }
 
+    /// <summary>
+    /// What looks like a read and has to be confirmed, because it will run where the server cannot refuse what it changes.
+    /// There are no exceptions for a text that looks harmless: the name of a table can be the one of a view that calls a
+    /// function, and a function can have the name of one of the server.
+    /// </summary>
+    /// <param name="begins">A transaction starts before all of them.</param>
+    private List<Ready> UnguardedReads(List<Ready> statements, Connection connection, bool begins)
+    {
+        var reads = new List<Ready>();
+        if (!connection.ConfirmsWrites || connection.Provider.Dialect.GuardsReadsInTransactions) return reads;
+        var isOpen = begins || Transaction == TransactionState.Open;
+        foreach (var statement in statements)
+        {
+            if (isOpen && statement.Info.Kind == StatementKind.Read) reads.Add(statement);
+            isOpen = statement.Info.Kind switch { StatementKind.Begin => true, StatementKind.Commit or StatementKind.Rollback => false, _ => isOpen };
+        }
+        return reads;
+    }
+
+    /// <exception cref="OperationCanceledException">The tab or its connection was closed in the meantime.</exception>
+    private async Task<bool> ConfirmReadsAsync(IReadOnlyList<string> reads, Connection connection)
+    {
+        var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;
+        var accepts = await _host.Dialogs.ConfirmSqlAsync(T.ConfirmReads(reads.Count, connection.Name, connection.Address, isProduction), Join(reads), T.Run, isDanger: true);
+        _waiting!.Token.ThrowIfCancellationRequested();
+        return accepts;
+    }
+
+    /// <summary>Asks before a read that the server cannot guard, if the connection confirms its changes.</summary>
+    private async Task<bool> MayReadAsync(SqlSession session, Connection connection, string sql) =>
+        session.GuardsReads || !connection.ConfirmsWrites || await ConfirmReadsAsync([sql], connection);
+
     /// <summary>The table that an UPDATE or a DELETE without a condition changes. The other ones have their own words.</summary>
     private (string Word, TableReference Table)? WholeTable(string sql)
     {
@@ -273,6 +311,8 @@ public sealed partial class QueryTab : DocumentTab
 
     private async Task<bool> RunOneAsync(SqlSession session, Connection connection, int number, Ready statement)
     {
+        // A procedure before it can have left a transaction open, and that was not known when it was asked.
+        if (statement is { Info.Kind: StatementKind.Read, IsAccepted: false } && !await MayReadAsync(session, connection, statement.Sql)) return false;
         var result = new QueryResult(number, statement.Sql, statement.Start) { IsWrite = statement.Info.Kind == StatementKind.Write };
         if (Results.Count == MaxResults)
         {
@@ -304,7 +344,8 @@ public sealed partial class QueryTab : DocumentTab
     private async Task<(QueryRun Run, QueryOutcome Outcome)> FollowAsync(SqlSession session, Connection connection, QueryResult result, bool write)
     {
         var started = DateTimeOffset.Now;
-        var run = _run = session.Start(result.Sql, write);
+        // Who can change something without being asked was decided before.
+        var run = _run = session.Start(result.Sql, write, mayChange: true);
         if (_stop) run.Cancel();
         using var limit = _host.Limit is { } most ? new Timer(_ => run.Cancel(), null, most, Timeout.InfiniteTimeSpan) : null;
         ShowProgress();
@@ -374,7 +415,12 @@ public sealed partial class QueryTab : DocumentTab
 
     public bool IsTransactionOpen => Transaction == TransactionState.Open;
     /// <summary>MySQL cannot refuse what a function does when the transaction can write.</summary>
-    public string TransactionNote => Connection?.Provider.Dialect.Syntax.ExecutableComments == true ? $"{T.TransactionOpenText} {T.HiddenWritesInTransaction}" : T.TransactionOpenText;
+    public string TransactionNote => Connection is { Provider.Dialect.GuardsReadsInTransactions: false } connection
+        ? $"{T.TransactionOpenText} {(connection.ConfirmsWrites ? T.ReadsAskInTransaction : T.HiddenWritesInTransaction)}" : T.TransactionOpenText;
+
+    /// <summary>The connection asks for more or less than before.</summary>
+    internal void ShowTransactionNote() => OnPropertyChanged(nameof(TransactionNote));
+
     public bool IsTransactionLost => Transaction is TransactionState.Lost or TransactionState.Ended;
 
     private void ShowTransaction()
@@ -552,6 +598,7 @@ public sealed partial class QueryTab : DocumentTab
         ShowTransaction();
         var hidden = Join(changes.Select(change => SqlSecrets.HideValues(change.Edit.Sql, session.Dialect.Syntax)));
         _host.Ran(new(connection.Profile.Id, connection.Name, Schema, hidden, started, clock.Elapsed, outcome == QueryOutcome.Complete ? changes.Count : 0, outcome.ToString()), session.Dialect.Syntax);
+        Status = message;
         // If it is not known, a second attempt could insert twice. The rows of the server say what happened.
         if (outcome is QueryOutcome.Complete or QueryOutcome.Unknown) await ReadAgainAsync(session, connection, result);
         result.Message = Status = message;
@@ -563,7 +610,12 @@ public sealed partial class QueryTab : DocumentTab
         _read = session;
         try
         {
-            var run = _run = session.Start(result.Sql);
+            if (!await MayReadAsync(session, connection, result.Sql))
+            {
+                result.EditProblem = T.NotReadAgain;
+                return;
+            }
+            var run = _run = session.Start(result.Sql, mayChange: true);
             var store = await run.Store;
             var outcome = await run.Completion;
             var old = result.Store;

@@ -18,8 +18,12 @@ People use this with databases of production. These rules come before any featur
 - **The mode.** A connection is read-only until the user allows changes, and the window always shows it. Only a connection of
   development remembers it. The connection of the explorer never writes.
 - **What runs.** Also with changes allowed, what looks like a read runs in a read-only transaction. If the server refuses it, the
-  user is asked before running it as a change. MySQL and MariaDB cannot do this inside an open transaction: there, a function that
-  writes and is called from a `SELECT` is not asked about. The notice of the open transaction says it, and it can be undone. The permission to write is given to one statement and taken away when it ends.
+  user is asked before running it as a change. The permission to write is given to one statement and taken away when it ends.
+- **Reads inside a transaction of MySQL and MariaDB.** There the server cannot refuse what a function writes, and no text is enough to
+  know that it only reads: a table can be a view that calls a function. So in production, or if the connection confirms its
+  changes, **every** read is shown and confirmed while a transaction is open: when it runs alone or in a script, when it is exported, and
+  when the rows are read again after saving edits. Refusing it changes nothing, and the transaction stays open. In the other connections it is not asked:
+  the notice of the open transaction says it. PostgreSQL and SQLite refuse the change also there, so they only ask about what they refused.
 - **Questions.** In production, each change is shown and confirmed. In the other ones, only what deletes an object or changes
   all the rows of a table.
 - **Transactions.** `BEGIN`, `COMMIT` and `ROLLBACK` are followed, written or with the buttons. Other ways to control them are
@@ -126,6 +130,7 @@ with a word that reads.
 
 - A read-only transaction only covers tables. `KILL`, `SET GLOBAL`, `INTO OUTFILE` or a second statement after a `COMMIT` get past it.
   The text is refused if it has any of them, or a comment that the server runs.
+- It cannot be started inside a transaction that can write. What happens there is in [Changing data](#changing-data).
 
 **PostgreSQL**
 
