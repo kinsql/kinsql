@@ -1,11 +1,19 @@
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using KinSQL.Desktop.Design;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Shell;
 using KinSQL.Desktop.Storage;
 
 namespace KinSQL.Desktop.Tables;
+
+/// <summary>A part where something can be looked for by its name.</summary>
+internal interface IFindingPart
+{
+    /// <summary>Goes to it with the keyboard, or says that it is not there.</summary>
+    bool GoTo(WantedItem wanted);
+}
 
 /// <summary>A table or a view. Each part is made the first time that it is seen.</summary>
 internal sealed class TablePage : UserControl, IPage
@@ -58,6 +66,7 @@ internal sealed class TablePage : UserControl, IPage
     private void OnTabChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(TableTab.Part) or nameof(TableTab.Details) or nameof(TableTab.IsLoading) or nameof(TableTab.Problem)) Show();
+        if (e.PropertyName is nameof(TableTab.Wanted) or nameof(TableTab.IsLoading)) GoToWantedLater();
     }
 
     private void Show()
@@ -78,6 +87,20 @@ internal sealed class TablePage : UserControl, IPage
         if (_tab.Part == TablePart.Data || (_tab.Part == TablePart.Definition && _tab.IsView)) _ = _tab.ShowRowsAsync();
         (part as IPage)?.Shown();
     }
+
+    // The list has no rows until it is drawn. By then the user can be looking at something else.
+    private void GoToWantedLater() => Dispatcher.UIThread.Post(() =>
+    {
+        if (_tab is not { Wanted: { } wanted, IsLoading: false, Details: not null }) return;
+        var isSeen = _window.Model.SelectedTab == _tab && !_window.Overlay.IsVisible;
+        // It could be new, and what is shown is from before. What the user has not saved is not thrown away to look for it.
+        if (isSeen && Current is IFindingPart part && !part.GoTo(wanted) && !wanted.WasRead && _tab is { IsDirty: false, IsWorking: false })
+        {
+            _tab.Wanted = wanted with { WasRead = true };
+            _ = _tab.LoadAsync(again: true);
+        }
+        else _tab.Wanted = null;
+    }, DispatcherPriority.Background);
 
     private Control Create(TablePart part) => part switch
     {

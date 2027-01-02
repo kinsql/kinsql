@@ -11,8 +11,8 @@ public enum ActionGroup { Queries, Navigation, Tables }
 /// <param name="Run">It is null if another control listens to its keys.</param>
 public sealed record AppAction(string Id, ActionGroup Group, string Name, string Keys, Action? Run = null, Func<bool>? CanRun = null)
 {
-    /// <summary>The ones that are used, that may be others than the usual ones. It is null if it has none.</summary>
-    public KeyGesture? Gesture => Shortcuts.Parse(Settings.Current.Shortcuts.GetValueOrDefault(Id, Keys));
+    /// <summary>The ones that are used, that may be others than the usual ones. It is null if it has none, or if the user gave them to something else.</summary>
+    public KeyGesture? Gesture => Settings.Current.Shortcuts.TryGetValue(Id, out var chosen) ? Shortcuts.Parse(chosen) : Settings.Current.Shortcuts.ContainsValue(Keys) ? null : Shortcuts.Parse(Keys);
 }
 
 /// <summary>Reads, compares and writes combinations of keys.</summary>
@@ -70,6 +70,8 @@ public static class Shortcuts
             Key.OemMinus => "-",
             Key.Escape => "Esc",
             Key.Space => Texts.Current.SpaceKey,
+            Key.Left => "←",
+            Key.Right => "→",
             >= Key.D0 and <= Key.D9 => ((char)('0' + (gesture.Key - Key.D0))).ToString(),
             _ => gesture.Key.ToString(),
         });

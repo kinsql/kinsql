@@ -19,12 +19,34 @@ Some servers accept orders that they do not follow, so KinSQL does not offer the
 10.8, and `CHECK` before MySQL 8.0.16 and MariaDB 10.2. MySQL before 8.0.18 explains a query, but does not measure it, and MySQL 5.7
 has no roles.
 
+## What a search finds
+
+The search of the whole connection (`Ctrl+P`) asks the server with the account of the connection, so it only finds what that account
+can see. Something that is not found can exist.
+
+| Database | What is not found |
+|---|---|
+| MySQL, MariaDB | Tables and columns without any permission, and the indexes of a table when there is only permission for some of its columns. The databases of the system |
+| PostgreSQL | It shows the names of everything, also without permission to read it. Not found: partitions, apart from their table, and the schemas of the system |
+| SQLite | The primary, unique and foreign keys, because SQLite gives them no name. Attached databases |
+
+In PostgreSQL the index of a key is found as the key. Without the rules of Unicode (ICU) in the server, capitals with accents follow the
+rules of the database. Routines, triggers, sequences, events and comments are not searched yet.
+
 ## Systems
 
-| System | State |
-|---|---|
-| Windows x64 | The supported one. Tested by hand and with automatic tests. Installed, updated and uninstalled |
-| Windows ARM64, Linux x64 and ARM64, macOS x64 and ARM64 | The tests pass, and the packaged application starts (2026-12-30). A preview: not used by hand |
+| System | State | What was seen |
+|---|---|---|
+| Windows x64 | Supported | Tested by hand and with automatic tests. Installed, updated and uninstalled |
+| Windows ARM64, Linux x64 and ARM64 | Preview | The automatic tests pass, and the packaged application starts (2026-12-31) |
+| macOS x64 and ARM64 | Experimental | The same (2026-12-31). It is not signed or notarized |
+
+- **Supported**: a person installs it and works with it before each version is published.
+- **Preview**: only machines have tested it. Nobody has worked with it, so there can be errors that nobody has seen.
+- **Experimental**: the same as a preview, and its package is not finished: it is not signed or notarized.
+
+"The packaged application starts" is only that: a machine without a person opened it, and it was still running some seconds later.
+It does not say that connecting, editing or updating works there.
 
 ## The way to the server
 

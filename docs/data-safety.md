@@ -18,8 +18,13 @@ People use this with databases of production. These rules come before any featur
 - **The mode.** A connection is read-only until the user allows changes, and the window always shows it. Only a connection of
   development remembers it. The connection of the explorer never writes.
 - **What runs.** Also with changes allowed, what looks like a read runs in a read-only transaction. If the server refuses it, the
-  user is asked before running it as a change. MySQL and MariaDB cannot do this inside an open transaction: there, a function that
-  writes and is called from a `SELECT` is not asked about. The notice of the open transaction says it, and it can be undone. The permission to write is given to one statement and taken away when it ends.
+  user is asked before running it as a change. The permission to write is given to one statement and taken away when it ends.
+- **Reads inside a transaction of MySQL and MariaDB.** There the server cannot refuse what a function writes, and no text is enough to
+  know that it only reads: a table can be a view that calls a function. So in production, or if the connection confirms its
+  changes, **every** read is shown and confirmed while a transaction is open: when it runs alone or in a script, when it is exported, and
+  when the rows are read again after saving edits. A very long text is shown only in part, and it says so with "…". A file of SQL is
+  confirmed once, as a whole, with how many statements it has. Refusing it changes nothing, and the transaction stays open. In the other connections it is not asked:
+  the notice of the open transaction says it. PostgreSQL and SQLite refuse the change also there, so they only ask about what they refused.
 - **Questions.** In production, each change is shown and confirmed. In the other ones, only what deletes an object or changes
   all the rows of a table.
 - **Transactions.** `BEGIN`, `COMMIT` and `ROLLBACK` are followed, written or with the buttons. Other ways to control them are
@@ -51,8 +56,13 @@ People use this with databases of production. These rules come before any featur
 
 ## Sessions and roles
 
-- Another session can be stopped also in read-only mode: it is the way to help a server that is blocked. The question says that this
-  is more than reading, and it needs a click, not only the Enter key. What that session had not saved is undone by the server.
+- A connection that only reads sees the sessions of the server, and cannot stop the query or the session of another one. The page says
+  that the changes have to be allowed first, with the same step as for any other change. The button is not there, and the session refuses it too.
+  A query that is written on purpose can still find a way in PostgreSQL, if the account has that permission: see [Read-only mode](#read-only-mode).
+- With the changes allowed, a question names the server and the session, and closing a session needs a click, not only the Enter key. Before the
+  order is sent, it is checked that the connection still allows changes and that nobody closed it in the meantime. If not, nothing is sent. What
+  that session had not saved is undone by the server.
+- Stopping the own query in its tab is always possible.
 - Permissions only change when the connection allows changes. What a role has because of another role, or because it owns the table,
   is shown and not changed there.
 - **Passwords of roles.** PostgreSQL gets only the SCRAM verifier, never the password. MySQL and MariaDB need the password itself:
@@ -69,9 +79,16 @@ People use this with databases of production. These rules come before any featur
 
 ## Exporting and importing
 
-- **Exporting** runs the query again, so the file has the data of that moment and not the one of the screen. It is written with
-  another name and gets its own at the end: a query that fails or is canceled leaves no file, and does not touch the one
-  that was there.
+- **Exporting a result** asks which rows:
+  - **Loaded rows**, the first choice, writes the rows that were already read. The server is not asked for anything. If the result is
+    not complete, because it was canceled, failed or had no more space, or because a table is seen by pages, the question says it.
+    The file has only those rows, and nothing in it says that there are more.
+  - **Run again** sends the query to the server another time and writes all its rows straight to the file. They are the data of that
+    moment and not the ones of the screen. It is not offered for a statement that could change something.
+- A table that is exported from the explorer is always read at that moment, whole.
+- **Edits that are not saved are not in the file**, with any of the two. The question says it.
+- The file is written with another name that ends in `.part`, and gets its own at the end. If it fails or is canceled, no file is
+  left, and the one that was there is not touched. If KinSQL is closed by force, the `.part` file can stay.
 - **Exported files are not encrypted.** They have what the query has, in the clear, where the user chose.
 - **A value saved from its panel** is the one of the screen, byte by byte, also if it is an edit that is not saved yet. It is written with
   another name too, and it is not encrypted.
@@ -94,8 +111,8 @@ People use this with databases of production. These rules come before any featur
 
 ## What is written in this computer
 
-- Connections, open tabs, saved queries and the history: the last 5,000 queries, for 90 days if the user does not
-  choose another time. Only the user can read that folder.
+- Connections, preferences, where the copies are, open tabs, saved queries and the history: the last 5,000 queries, for 90 days if
+  the user does not choose another time. The other users of the computer cannot read that folder, but it is not encrypted.
 - Passwords and passphrases only go to the store of the system: Credential Manager in Windows, the keychain in macOS and
   the Secret Service in Linux. They are saved after they worked, if the user leaves the box checked. If there is no store,
   they are asked for each time.
@@ -103,6 +120,27 @@ People use this with databases of production. These rules come before any featur
 - The strings that follow words like `PASSWORD` or `IDENTIFIED` are changed for `***` before saving a text. A password
   in another place, like the values of an `INSERT`, cannot be recognized.
 - If the local data is damaged or was made by a later version, it is not changed or deleted, and nothing is saved.
+- There is no file with a log of the queries or of the errors.
+
+### Working with sensitive SQL
+
+The text of a query can have data of people. In **Preferences**, **Privacy**:
+
+- **Query history** in **Not kept**. Nothing that runs is written down, if it ends well, fails or is canceled.
+- **Recover the open tabs** turned off. What is written in a tab is not saved, so it is lost when KinSQL is closed.
+
+Turning them off also deletes what was already saved, at once and from the bytes of the file, not only from what is seen. The same
+happens with **Clear history**, with a saved query that is deleted and with **Delete everything**, that does not close the queries
+that are open. What is deleted by itself, like an old query or a tab that is closed, can leave pieces in the file until one of these is
+used. With more than one KinSQL open, close the others: each one goes on with the preferences that it had when it started.
+
+This stays anyway, and it is **not encrypted**:
+
+- The queries that the user saved with a name, until they are deleted.
+- Copies and exported files, where the user chose, and the files with the rows that were refused when importing.
+
+KinSQL cannot delete what other programs kept: copies of the folder made by the system, or what the disk still has of a file that was
+deleted. For that, encrypt the disk.
 
 ## The way to the server
 
@@ -124,11 +162,12 @@ with a word that reads.
 
 - A read-only transaction only covers tables. `KILL`, `SET GLOBAL`, `INTO OUTFILE` or a second statement after a `COMMIT` get past it.
   The text is refused if it has any of them, or a comment that the server runs.
+- It cannot be started inside a transaction that can write. What happens there is in [Changing data](#changing-data).
 
 **PostgreSQL**
 
 - A read-only transaction lets some functions run that change the server, like `pg_terminate_backend` or `lo_export`. The
-  known ones are refused by their name. Functions of extensions or of the user are not known.
+  known ones are refused by their name, and also the ones that run the SQL of a text. Functions of extensions or of the user are not known.
 
 **SQLite**
 

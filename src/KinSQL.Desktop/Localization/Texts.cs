@@ -164,6 +164,10 @@ public abstract class Texts
     public abstract string ConfirmEdits(int count, string name, bool isProduction);
     public abstract string ConfirmWrites(int count, string name, bool isProduction, bool isBroad);
     public abstract string HiddenWrite(string name);
+    /// <param name="address">Where the server is.</param>
+    public abstract string ConfirmReads(int count, string name, string address, bool isProduction);
+    /// <summary>The edits were saved, and the rows that are seen are the ones from before.</summary>
+    public abstract string NotReadAgain { get; }
     public abstract string Conflict(ConflictReason reason, long row, string detail);
     public abstract string NotEditable(NotEditableReason reason);
     /// <param name="rows">Null if it gave no result.</param>
@@ -253,6 +257,9 @@ public abstract class Texts
     public abstract string AddressExample { get; }
     public abstract string Continue { get; }
     public abstract string SearchOrRun { get; }
+    public abstract string FindObject { get; }
+    public abstract string GoToLastTab { get; }
+    public abstract string SearchEverything { get; }
     public abstract string OpenSqlFile { get; }
     public abstract string AllShortcuts { get; }
 
@@ -374,6 +381,15 @@ public abstract class Texts
     public abstract string PaletteMove { get; }
     public abstract string PaletteOther { get; }
     public abstract string PaletteActions { get; }
+    public abstract string PaletteObjects { get; }
+    public abstract string ObjectsOf(string connection);
+    public abstract string FoundIn(string kind, string table, string schema);
+    public abstract string Name(Core.Connections.FoundKind kind);
+    public abstract string WriteAName { get; }
+    public abstract string Searching { get; }
+    public abstract string FoundCount(int count, bool hasMore);
+    public abstract string ShowMore { get; }
+    public abstract string NoObjectFound(string connection, bool hasAccounts);
     public abstract string Objects { get; }
     public abstract string QueriesGroup { get; }
     public abstract string ActionsGroup { get; }
@@ -1093,9 +1109,12 @@ public abstract class Texts
 
     public abstract string EditNeedsWriting { get; }
 
-    public abstract string StopIsNotReading { get; }
-    public abstract string StopIsNotReadingText { get; }
+    public abstract string StopNeedsWriting { get; }
+    public abstract string StopNeedsWritingText { get; }
+    public abstract string StopNotSent { get; }
+    public abstract string StopNotSentText { get; }
     public abstract string HiddenWritesInTransaction { get; }
+    public abstract string ReadsAskInTransaction { get; }
 
     public abstract string PartCanStay { get; }
 

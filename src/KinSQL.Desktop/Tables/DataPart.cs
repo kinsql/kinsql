@@ -11,7 +11,7 @@ using KinSQL.Desktop.Shell;
 namespace KinSQL.Desktop.Tables;
 
 /// <summary>The rows of a table, a page at a time, with their filters and their changes.</summary>
-internal sealed class DataPart : DockPanel
+internal sealed class DataPart : DockPanel, IFindingPart
 {
     private static readonly Texts T = Texts.Current;
 
@@ -74,6 +74,12 @@ internal sealed class DataPart : DockPanel
 
     internal RowsPanel Rows => _rows;
     internal ValueSplit Value { get; }
+
+    public bool GoTo(WantedItem wanted)
+    {
+        _rows.Grid.View.Focus();
+        return true;
+    }
 
     private void AddRow()
     {

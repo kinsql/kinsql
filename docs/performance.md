@@ -72,6 +72,19 @@ with the result, 7.5 s for the whole result and 0.4 s for the 200 jumps. With th
 2026-12-30. 720 tables with made-up names and 1.38 million rows, 769 MB, in MariaDB. From the key that opens the schema until its
 tables are seen, measured six times: 0.13 to 0.54 s. After opening and closing 360 of them, the memory was the same.
 
+To find a name in the whole connection, 2027-01-01. The first page of 50 of 120 different texts, three times each one, with a warm
+cache and through `SearchAsync`. Other programs were using the computer, so the numbers change from one time to another.
+
+| | Median | 95 % | Slowest |
+|---|---|---|---|
+| MariaDB 11.8, with two databases of 720 tables | 195 ms | 231 ms | 383 ms |
+| PostgreSQL 18, with one of 720 tables | 124 ms | 271 ms | 553 ms |
+| The same, some minutes later | 102 ms | 146 ms | 243 ms |
+
+The goal is 300 ms in 95 % of the searches. In the first of the three rounds of PostgreSQL it was 307 ms. The window also waits 60 ms
+after the last letter before asking, and that time is not in the table. The tables are the ones of `tables.ps1` without rows, also
+translated to PostgreSQL. The program that measured it is not in the repository.
+
 ### Hours of work
 
 2026-12-31, `0.1.0-alpha.1`, with `soak.ps1`: 0.2 million rows, a query that is canceled, a table and a tool in each round.

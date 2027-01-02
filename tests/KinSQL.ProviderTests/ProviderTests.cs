@@ -3,6 +3,7 @@ using KinSQL.Core.Connections;
 using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Results;
+using KinSQL.Core.Sql;
 using Xunit;
 
 namespace KinSQL.ProviderTests;
@@ -36,7 +37,7 @@ public abstract partial class ProviderTests : IAsyncLifetime
 
     protected static async Task<(QueryOutcome Outcome, string?[][] Rows, QueryRun Run)> Run(SqlSession session, string sql)
     {
-        var run = session.Start(sql);
+        var run = session.Start(sql, mayChange: true);
         using var store = await run.Store;
         var outcome = await run.Completion;
         var rows = new List<string?[]>();
@@ -415,6 +416,37 @@ public abstract partial class ProviderTests : IAsyncLifetime
         Assert.Equal(QueryOutcome.Complete, await WriteOne(session, "INSERT INTO t VALUES (3, 3)"));
         await session.CommitAsync(Timeout);
         Assert.Equal(3, await Count("SELECT COUNT(*) FROM t"));
+    }
+
+    /// <summary>Where the server cannot refuse what a function does, nothing runs as a read if nobody accepted it.</summary>
+    [Fact]
+    public async Task DoesNotCallAReadWhatTheServerCannotRefuse()
+    {
+        await using var session = await OpenToWrite();
+        Assert.True(session.GuardsReads);
+        await session.BeginAsync(Timeout);
+        Assert.Equal(session.Dialect.GuardsReadsInTransactions, session.GuardsReads);
+        if (session.GuardsReads)
+        {
+            var refused = session.Start(HiddenChange);
+            await Ends(refused, QueryOutcome.Failed);
+            Assert.True(session.NeedsWriting(refused.Error!), refused.Error?.Message);
+        }
+        else
+        {
+            foreach (var sql in (string[])[HiddenChange, "SELECT 1", "SELECT n FROM t"])
+            {
+                Assert.Equal(RefusalReason.NotGuarded, Assert.Throws<QueryRefusedException>(() => session.Start(sql)).Refusal.Reason);
+                Assert.Equal(RefusalReason.NotGuarded, Assert.Throws<QueryRefusedException>(() => session.Export(sql, null!)).Refusal.Reason);
+            }
+            await Ends(session.Start(HiddenChange, mayChange: true), QueryOutcome.Complete);
+        }
+        Assert.Equal(TransactionState.Open, session.Transaction);
+        await session.RollbackAsync(Timeout);
+        Assert.Equal(0, await Count("SELECT n FROM t"));
+        // Without the transaction, accepting it does not let it change anything.
+        await Ends(session.Start(HiddenChange, mayChange: true), QueryOutcome.Failed);
+        Assert.Equal(0, await Count("SELECT n FROM t"));
     }
 
     [Fact]

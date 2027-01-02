@@ -53,6 +53,14 @@ internal sealed class DataList<T> : DockPanel where T : class
     public Action<T>? Opened { get; set; }
     public Action<T?>? Chosen { get; set; }
 
+    /// <summary>Selects a row, brings it into sight and gives it the keyboard.</summary>
+    public void GoTo(T item)
+    {
+        Selected = item;
+        List.ScrollIntoView(item);
+        (List.ContainerFromItem(item) ?? List).Focus();
+    }
+
     /// <summary>Keeps the selection if the same row is still there.</summary>
     public void Show(IReadOnlyList<T> items, Func<T, object>? key = null)
     {

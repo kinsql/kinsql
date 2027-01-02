@@ -112,6 +112,9 @@ public sealed class PageTab : Tables.StructureTab
         }
     }
 
+    /// <summary>It is still the one of this page: nothing closed it, like another mode or another server would.</summary>
+    public bool IsUsing(SqlSession session) => _session == session;
+
     public override async Task CloseSessionAsync()
     {
         await _opening.WaitAsync();

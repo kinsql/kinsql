@@ -45,6 +45,7 @@ MySQL · MariaDB · PostgreSQL · SQLite
 |---|---|
 | **Query** | Several tabs and connections, suggestions with the real names of the server, scripts with several results, a cancel that says if the server stopped, history and saved queries |
 | **Edit** | Rows in the results, with the SQL shown before it is saved. A row that somebody else changed is not overwritten |
+| **Find** | Any table, column, key or index of a connection by a part of its name, with the keyboard and without opening the tree |
 | **Design** | Tables, columns, indexes, constraints and views |
 | **Move data** | Export to CSV, JSON, SQL and Excel without passing through the memory. Import CSV and files of SQL |
 | **Look after the server** | Sessions, sizes, how a query runs, roles and permissions, copies, and a drawing of how the tables are joined |
@@ -89,7 +90,7 @@ Take it from the [releases](https://github.com/kinsql/kinsql/releases).
 |---|---|
 | Windows x64 | Supported. `KinSQL.Desktop-win-x64-Setup.exe` installs it only for you, without an administrator |
 | Windows ARM64, Linux x64 and ARM64 | A preview: the tests pass, but nobody has worked with it |
-| macOS | Experimental, and not signed |
+| macOS x64 and ARM64 | Experimental: it is built and it starts, but it is not signed and nobody has worked with it |
 
 The installer is not signed yet, so Windows warns before it runs. Compare its checksum with the one in `SHA256SUMS-win-x64`:
 

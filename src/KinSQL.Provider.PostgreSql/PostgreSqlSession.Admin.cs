@@ -99,7 +99,7 @@ internal sealed partial class PostgreSqlSession
 
     public override string StopStatement(ServerProcess process, bool endsSession) => string.Create(CultureInfo.InvariantCulture, $"pg_{(endsSession ? "terminate" : "cancel")}_backend({process.Id})");
 
-    public override async Task<bool> StopAsync(ServerProcess process, bool endsSession, CancellationToken cancel = default)
+    protected override async Task<bool> StopProcessAsync(ServerProcess process, bool endsSession, CancellationToken cancel)
     {
         // Its number could be of another session by now, or it could be running something else.
         var rows = await ListAsync($"""

@@ -62,7 +62,13 @@ public sealed partial class MainModel : ViewModel, ITabHost
         Tabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoTabs));
         SelectedTab = Tabs.FirstOrDefault();
         ReadSaved();
-        _ = WriteAsync(data => data.ForgetHistory(Settings.HistoryDays));
+        _ = WriteAsync(data =>
+        {
+            // What the preferences do not keep can still be there, if it was closed by force or another window had the tabs.
+            var isLeft = data.ForgetHistory(Settings.HistoryDays) && Settings.HistoryDays == 0;
+            if (!Settings.KeepsTabs) isLeft |= data.ForgetDrafts();
+            if (isLeft) data.Clean();
+        });
         _progress = new(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { foreach (var tab in Tabs) tab.ShowProgress(); });
         _saving = new(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => _ = SaveDraftsAsync(all: false));
         _progress.Start();
@@ -86,6 +92,18 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public partial DocumentTab? SelectedTab { get; set; }
 
     public QueryTab? SelectedQuery => SelectedTab as QueryTab;
+
+    private DocumentTab? _before;
+
+    partial void OnSelectedTabChanged(DocumentTab? oldValue, DocumentTab? newValue) => _before = oldValue;
+
+    public bool CanGoBack => _before != null;
+
+    /// <summary>Goes to the tab that was seen before this one. Doing it again comes back here.</summary>
+    public void GoBack()
+    {
+        if (_before is { } tab) SelectedTab = tab;
+    }
 
     /// <summary>The connection that is being used, or the only one.</summary>
     public Connection? CurrentConnection =>
@@ -495,9 +513,17 @@ public sealed partial class MainModel : ViewModel, ITabHost
     /// <summary>Shows a table, and reads its first rows.</summary>
     public Task OpenTableAsync(ExplorerRow row, TablePart part = TablePart.Data) => row.Object is { } table ? OpenTableAsync(row.Connection, table, part) : Task.CompletedTask;
 
-    public async Task OpenTableAsync(Connection connection, SchemaObject table, TablePart part = TablePart.Data)
+    /// <summary>Goes to what a search found: a table, or the place where a table shows its columns, its keys and its indexes.</summary>
+    public Task OpenFoundAsync(Connection connection, FoundObject found)
+    {
+        var part = found.Kind is FoundKind.Table or FoundKind.View || found.Owner.Kind == ObjectKind.View ? TablePart.Data : found.Kind == FoundKind.Column ? TablePart.Structure : TablePart.Indexes;
+        return OpenTableAsync(connection, found.Owner, part, new(found.Kind, found.Name));
+    }
+
+    public async Task OpenTableAsync(Connection connection, SchemaObject table, TablePart part = TablePart.Data, WantedItem? wanted = null)
     {
         var tab = ShowTable(connection, table, part);
+        tab.Wanted = wanted;
         await tab.LoadAsync();
         if (part == TablePart.Data) await tab.ShowRowsAsync();
     }
@@ -609,8 +635,10 @@ public sealed partial class MainModel : ViewModel, ITabHost
     {
         var at = Tabs.IndexOf(tab);
         if (at < 0) return;
+        var before = _before == tab ? null : _before;
         if (SelectedTab == tab) SelectedTab = at + 1 < Tabs.Count ? Tabs[at + 1] : at > 0 ? Tabs[at - 1] : null;
         Tabs.Remove(tab);
+        _before = before == SelectedTab ? null : before;
         tab.StopFollowing();
         await tab.CloseAsync();
         await SaveDraftsAsync(all: false);
@@ -707,7 +735,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public async Task DeleteSavedAsync(SavedQuery query)
     {
         if (!await _dialogs.ConfirmAsync(T.DeleteQuery(query.Name), T.Delete)) return;
-        await WriteAsync(data => data.DeleteSavedQuery(query.Id));
+        await WriteAsync(data =>
+        {
+            data.DeleteSavedQuery(query.Id);
+            data.Clean();
+        });
         ReadSaved();
     }
 
@@ -721,7 +753,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public async Task ClearHistoryAsync()
     {
         if (!await _dialogs.ConfirmAsync(T.ClearHistoryQuestion, T.ClearHistory)) return;
-        await WriteAsync(data => data.ClearHistory());
+        await WriteAsync(data =>
+        {
+            data.ClearHistory();
+            data.Clean();
+        });
     }
 
     public bool CanKeepSecrets => _secrets.IsAvailable;
@@ -730,14 +766,23 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public void KeepHistory(int days)
     {
         Settings.HistoryDays = days;
-        _ = WriteAsync(data => data.ForgetHistory(days));
+        _ = WriteAsync(data =>
+        {
+            if (data.ForgetHistory(days)) data.Clean();
+        });
     }
 
     public void KeepTabs(bool keep)
     {
         Settings.KeepsTabs = keep;
         _savedOrder = null;
-        if (!keep) _ = WriteAsync(data => data.KeepDrafts([]));
+        if (!keep)
+        {
+            _ = WriteAsync(data =>
+            {
+                if (data.ForgetDrafts()) data.Clean();
+            });
+        }
         // They are written again, because what was saved is not there any more.
         else foreach (var tab in Queries) tab.MarkUnsaved();
     }
@@ -751,7 +796,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
         }
         foreach (var connection in Connections.ToList()) await ForgetConnectionAsync(connection);
         _trusted.Clear();
-        await WriteAsync(data => data.Clear());
+        await WriteAsync(data =>
+        {
+            data.Clear();
+            data.Clean();
+        });
         ReadSaved();
     }
 

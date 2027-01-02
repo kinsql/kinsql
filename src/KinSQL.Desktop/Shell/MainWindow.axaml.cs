@@ -263,11 +263,14 @@ public sealed partial class MainWindow : Window, IDialogs
             new("save", ActionGroup.Queries, T.SaveQuery, "Ctrl+S", SaveWhatIsShown, () => _model.SelectedTab is QueryTab or TableTab),
             new("find", ActionGroup.Queries, T.FindText, "Ctrl+F", () => Query.OpenFind(), HasQuery),
             new("palette", ActionGroup.Navigation, T.SearchOrRun, "Ctrl+K", () => OpenPalette()),
+            new("find-object", ActionGroup.Navigation, T.FindObject, "Ctrl+P", FindObject, () => _model.CurrentConnection != null),
             new("new-tab", ActionGroup.Navigation, T.NewQueryTab, "Ctrl+T", () => _model.NewTabCommand.Execute(null)),
             new("close-tab", ActionGroup.Navigation, T.CloseTab, "Ctrl+W", () => _model.CloseTabCommand.Execute(null), () => _model.SelectedTab != null),
             new("open-file", ActionGroup.Navigation, T.OpenSqlFile, "Ctrl+O", () => _ = OpenFileAsync()),
             new("next-tab", ActionGroup.Navigation, T.NextTab, "Ctrl+Tab", () => MoveTab(1), () => _model.Tabs.Count > 1),
             new("previous-tab", ActionGroup.Navigation, T.PreviousTab, "Ctrl+Shift+Tab", () => MoveTab(-1), () => _model.Tabs.Count > 1),
+            // In a Mac, Alt and an arrow move by words in a text.
+            new("back", ActionGroup.Navigation, T.GoToLastTab, OperatingSystem.IsMacOS() ? "Ctrl+Alt+Left" : "Alt+Left", _model.GoBack, () => _model.CanGoBack),
             new("side", ActionGroup.Navigation, T.ShowSide, "Ctrl+B", ToggleSide),
             new("new-connection", ActionGroup.Navigation, T.NewConnection, "Ctrl+Shift+C", () => _model.NewConnectionCommand.Execute(null)),
             new("connections", ActionGroup.Navigation, T.Page(PageKind.Connections), "", () => _model.OpenPage(PageKind.Connections)),
@@ -337,6 +340,11 @@ public sealed partial class MainWindow : Window, IDialogs
         e.Handled = true;
         chosen.Run!();
     }
+
+    private void FindObject() => FindObject("");
+
+    /// <summary>Looks in the server, also for what the explorer has not read.</summary>
+    internal void FindObject(string text) => OpenPalette(Palette.ObjectsMark + text);
 
     internal void OpenPalette(string text = "")
     {

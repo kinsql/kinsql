@@ -66,6 +66,14 @@ public abstract partial class SqlSession
     /// </summary>
     protected virtual (string Before, string? After)? ReadOnlyStep => null;
 
+    /// <summary>Whether the server refuses now the changes of what looks like a read.</summary>
+    public bool GuardsReads => Transaction != TransactionState.Open || ReadOnlyStep != null;
+
+    private void CheckGuard(bool mayChange)
+    {
+        if (!mayChange && !GuardsReads) throw new QueryRefusedException(new(RefusalReason.NotGuarded));
+    }
+
     /// <summary>Whether what a statement did is undone when it fails, whatever it is. In MySQL it depends on the table.</summary>
     protected virtual bool UndoesFailures => true;
 

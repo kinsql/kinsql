@@ -99,6 +99,62 @@ public class MySqlTests : ServerTests
     }
 
     [Fact]
+    public async Task FindsTheSameNameInEachDatabase()
+    {
+        var other = TestServer.NewDatabase();
+        await Admin($"CREATE TABLE orders_here (total_here INT); CREATE DATABASE {other}; CREATE VIEW {other}.orders_here AS SELECT 1 AS total_here");
+        try
+        {
+            await using var session = await Open();
+            SchemaObject[] owners = [new(_database, "orders_here", ObjectKind.Table), new(other, "orders_here", ObjectKind.View)];
+            foreach (var text in (string[])["orders_here", "total_here"])
+            {
+                var found = (await session.SearchAsync(text, 0, 1000, Timeout)).Items.Where(item => item.Owner.Schema == _database || item.Owner.Schema == other).ToList();
+                Assert.Equal(owners.OrderBy(owner => owner.Schema, StringComparer.Ordinal), found.Select(item => item.Owner).OrderBy(owner => owner.Schema, StringComparer.Ordinal));
+            }
+            // The ones of the system are not looked at.
+            Assert.DoesNotContain((await session.SearchAsync("TABLE_NAME", 0, 1000, Timeout)).Items, item => item.Owner.Schema is "information_schema" or "mysql" or "sys");
+        }
+        finally
+        {
+            await Admin($"DROP DATABASE {other}");
+        }
+    }
+
+    [Fact]
+    public async Task FindsOnlyWhatTheAccountCanSee()
+    {
+        var user = $"kinsql_{Guid.NewGuid():N}"[..20];
+        await Admin($"CREATE TABLE seen_one (seen_id INT PRIMARY KEY, seen_a INT, seen_b INT, INDEX seen_index (seen_a)); CREATE TABLE seen_two (seen_c INT); CREATE USER {user}@'%' IDENTIFIED BY 'kinsql-test'; GRANT SELECT (seen_a) ON {_database}.seen_one TO {user}@'%'");
+        try
+        {
+            await using var session = await Provider.OpenAsync(Settings with { User = user, Password = "kinsql-test" }, Timeout);
+            var found = (await session.SearchAsync("seen", 0, 50, Timeout)).Items;
+            Assert.Contains(found, item => item is { Kind: FoundKind.Table, Name: "seen_one" });
+            Assert.Contains(found, item => item is { Kind: FoundKind.Column, Name: "seen_a" });
+            Assert.DoesNotContain(found, item => item.Name is "seen_two" or "seen_b" or "seen_c");
+            // With an account that reads everything there is nothing missing in MariaDB. MySQL says by itself what it shows.
+            await Admin($"CREATE TABLE seen_three (seen_d INT PRIMARY KEY, seen_e INT, CONSTRAINT seen_link FOREIGN KEY (seen_e) REFERENCES seen_one (seen_id)); GRANT SELECT ON {_database}.* TO {user}@'%'");
+            await using var later = await Provider.OpenAsync(Settings with { User = user, Password = "kinsql-test" }, Timeout);
+            found = (await later.SearchAsync("seen_", 0, 50, Timeout)).Items;
+            Assert.Contains(found, item => item is { Kind: FoundKind.Index, Name: "seen_index" });
+            if (session.ServerVersion.StartsWith("MariaDB")) Assert.Contains(found, item => item is { Kind: FoundKind.ForeignKey, Name: "seen_link" });
+        }
+        finally
+        {
+            await Admin($"DROP USER {user}@'%'");
+        }
+    }
+
+    [Fact]
+    public async Task FindsTheRestWhenAViewIsBroken()
+    {
+        await Admin("CREATE TABLE gone (lost INT); CREATE VIEW broken_view AS SELECT lost FROM gone; DROP TABLE gone; CREATE TABLE broken_arm (broken_bone INT)");
+        await using var session = await Open();
+        Assert.Equal(["broken_arm", "broken_bone", "broken_view"], (await session.SearchAsync("broken", 0, 1000, Timeout)).Items.Where(item => item.Owner.Schema == _database).Select(item => item.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task ShowsValuesAsTheServerHasThem()
     {
         await Admin("SET SESSION sql_mode = ''");
