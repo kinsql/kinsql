@@ -175,7 +175,7 @@ public sealed partial class QueryView : UserControl
 
     private void ShowEdits()
     {
-        ExportButton.IsVisible = _result?.Store != null && _tab?.Connection != null;
+        CheckTransferButton.IsVisible = ExportButton.IsVisible = _result?.Store != null && _tab?.Connection != null;
         // What is written while the edits are being saved would be lost.
         Results.CanEdit = _tab is { IsIdle: true };
         var canWrite = _tab?.Connection is { CanWrite: true };
@@ -415,6 +415,8 @@ public sealed partial class QueryView : UserControl
     }
 
     private const int MaxFormatted = 2_000_000;
+
+    private void OnCheckTransfer(object? sender, RoutedEventArgs e) => _ = Model?.CheckTransferAsync();
 
     private void OnExport(object? sender, RoutedEventArgs e) => Model?.ExportCommand.Execute(null);
 

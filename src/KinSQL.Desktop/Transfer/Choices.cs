@@ -2,6 +2,7 @@ using KinSQL.Core.Connections;
 using KinSQL.Core.Results;
 using KinSQL.Core.Sql;
 using KinSQL.Core.Transfer;
+using KinSQL.Desktop.Connections;
 
 namespace KinSQL.Desktop.Transfer;
 
@@ -56,3 +57,19 @@ public sealed record CsvRequest(string Path, string Schema, string Name, string 
 /// <param name="Style">How it writes dates and numbers. Without it, the values are sent as they are.</param>
 /// <param name="SkipsWrong">The rows that the table does not admit are left out before anything is sent.</param>
 public sealed record CsvChoice(char Separator, bool IsLatin, bool HasHeader, bool EmptyIsNull, IReadOnlyList<TableColumn?> Columns, ImportPolicy Policy, ValueStyle? Style = null, bool SkipsWrong = false);
+
+/// <summary>The rows that could go to another table: the ones of a table, or the ones of a query.</summary>
+/// <param name="Schema">The one of the tab, where the names without a schema are looked for.</param>
+/// <param name="Name">How it is called in the window.</param>
+/// <param name="Table">Null if it is a query.</param>
+public sealed record TransferRequest(Connection Source, string Schema, string Name, SchemaObject? Table = null)
+{
+    public string Sql { get; init; } = "";
+    /// <summary>The query without its parameters, to look at what it reads.</summary>
+    public string Masked { get; init; } = "";
+    public IReadOnlyList<ParameterValue>? Values { get; init; }
+    /// <summary>The ones of the query. The ones of a table are read when it is asked.</summary>
+    public IReadOnlyList<TransferColumn>? Columns { get; init; }
+    /// <summary>How long the source can be read.</summary>
+    public TimeSpan? Limit { get; init; }
+}

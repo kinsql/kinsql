@@ -175,6 +175,7 @@ public sealed partial class ExplorerView : UserControl
         {
             Separate();
             Add(t.ExportTable, IconKind.Download, () => _ = Model.ExportTableAsync(row));
+            if (row.Object is { } source) Add(t.CheckTransfer, IconKind.ShieldCheck, () => _ = Model.CheckTransferAsync(connection, source));
             // A view is not a place for rows.
             if (row.Object is { Kind: Core.Connections.ObjectKind.Table }) Add(t.ImportCsv, IconKind.Upload, () => _ = Model.ImportCsvAsync(row), connection.CanWrite);
         }

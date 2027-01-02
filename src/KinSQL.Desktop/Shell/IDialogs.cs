@@ -88,6 +88,9 @@ public interface IDialogs
     /// <summary>Asks how to read a CSV and where its values go.</summary>
     Task<CsvChoice?> AskCsvAsync(CsvRequest request);
 
+    /// <summary>Plans a transfer to another table and checks it. It writes nothing, so there is nothing to answer.</summary>
+    Task CheckTransferAsync(TransferRequest request);
+
     /// <param name="extensions">Like *.csv.</param>
     Task<string?> PickFileAsync(string title, params IReadOnlyList<string> extensions);
 

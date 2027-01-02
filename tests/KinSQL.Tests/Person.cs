@@ -110,5 +110,13 @@ internal sealed class Person : IDialogs
         return Task.FromResult(Csv?.Invoke(request.Table));
     }
 
+    public TransferRequest? Transfer { get; private set; }
+
+    public Task CheckTransferAsync(TransferRequest request)
+    {
+        Transfer = request;
+        return Task.CompletedTask;
+    }
+
     public Task<string?> PickFileAsync(string title, params IReadOnlyList<string> extensions) => Task.FromResult(File);
 }
