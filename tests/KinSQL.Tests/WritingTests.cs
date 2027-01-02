@@ -92,6 +92,18 @@ public sealed class WritingTests : IDisposable
         Assert.False(tab.Results[0].HasProblem, tab.Status);
     });
 
+    /// <summary>A file refuses what a read changes also inside a transaction.</summary>
+    [Fact]
+    public Task AsksNothingAboutTheReadsOfAFileInProduction() => WithModel(DatabaseEnvironment.Production, async (model, person) =>
+    {
+        await model.AllowWritingAsync(model.Connections[0], true);
+        person.Questions.Clear();
+        var tab = model.Open(model.Connections[0]);
+        await tab.RunAsync(0, "begin; select * from orders; rollback");
+        Assert.Empty(person.Questions);
+        Assert.Equal(3, tab.Results.Count);
+    });
+
     [Fact]
     public async Task RemembersTheModeOnlyInDevelopment()
     {

@@ -38,9 +38,16 @@ public abstract partial class SqlSession
     /// <param name="endsSession">Closes it, and does not only stop what it runs.</param>
     public virtual string StopStatement(ServerProcess process, bool endsSession) => throw new NotSupportedException();
 
-    /// <summary>Stops what another session runs, or closes it.</summary>
+    /// <summary>Stops what another session runs, or closes it. It changes the work of somebody, so a connection that only reads cannot do it.</summary>
     /// <returns>False if it was not there any more, or if it was already with something else.</returns>
-    public virtual Task<bool> StopAsync(ServerProcess process, bool endsSession, CancellationToken cancel = default) => throw new NotSupportedException();
+    /// <exception cref="QueryRefusedException">The connection only reads.</exception>
+    public async Task<bool> StopAsync(ServerProcess process, bool endsSession, CancellationToken cancel = default)
+    {
+        if (!settings.CanWrite) throw new QueryRefusedException(new(RefusalReason.ReadOnlyConnection));
+        return await StopProcessAsync(process, endsSession, cancel);
+    }
+
+    protected virtual Task<bool> StopProcessAsync(ServerProcess process, bool endsSession, CancellationToken cancel) => throw new NotSupportedException();
 
     protected static long? Integer(string? text) => long.TryParse(text, CultureInfo.InvariantCulture, out var number) ? number : null;
     protected static double? Real(string? text) => double.TryParse(text, CultureInfo.InvariantCulture, out var number) ? number : null;
