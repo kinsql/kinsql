@@ -60,6 +60,7 @@ internal sealed class SpanishTexts : Texts
         RefusalReason.CommitsTransaction => "El servidor guardaría la transacción abierta antes de ejecutar esta sentencia. Primero hay que confirmarla o deshacerla.",
         RefusalReason.NotGuarded => "Con una transacción abierta, el servidor no puede garantizar que esta consulta solo lea. No se ejecutó.",
         RefusalReason.ReadOnlyConnection => "La conexión es de solo lectura.",
+        RefusalReason.OtherMarks => $"La consulta tiene parámetros como :nombre y también {refusal.Word}, que tomaría el valor de uno de ellos. Usa solo parámetros con nombre.",
         RefusalReason.NotSupported => $"{refusal.Word} no se admite aquí.",
         _ => refusal.Word.Length > 0
             ? $"La conexión es de solo lectura y no permite {refusal.Word}."

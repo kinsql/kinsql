@@ -60,6 +60,7 @@ internal sealed class EnglishTexts : Texts
         RefusalReason.CommitsTransaction => "The server would save the open transaction before running this statement. Commit it or roll it back first.",
         RefusalReason.NotGuarded => "With a transaction open, the server cannot guarantee that this query only reads. It did not run.",
         RefusalReason.ReadOnlyConnection => "The connection is read-only.",
+        RefusalReason.OtherMarks => $"The query has parameters like :name and also {refusal.Word}, which would take the value of one of them. Use only parameters with a name.",
         RefusalReason.NotSupported => $"{refusal.Word} is not supported here.",
         _ => refusal.Word.Length > 0
             ? $"The connection is read-only and does not allow {refusal.Word}."

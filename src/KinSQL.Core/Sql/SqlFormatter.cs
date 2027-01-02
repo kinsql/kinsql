@@ -69,7 +69,9 @@ public static class SqlFormatter
         var scanner = new SqlScanner(sql, dialect.Syntax);
         while (scanner.Next())
         {
-            if (scanner.Kind != TokenKind.Space) pieces.Add(new(scanner.Kind, scanner.Kind == TokenKind.Comment ? scanner.Text.ToString().TrimEnd() : scanner.Text.ToString(), isApart));
+            // A parameter can have the name of a word of SQL, like :from, and :From is another one.
+            var isName = scanner.Kind == TokenKind.Word && !isApart && pieces.Count > 0 && pieces[^1].IsSymbol(':') && !(pieces.Count > 1 && pieces[^2].IsSymbol(':'));
+            if (scanner.Kind != TokenKind.Space) pieces.Add(new(isName ? TokenKind.QuotedName : scanner.Kind, scanner.Kind == TokenKind.Comment ? scanner.Text.ToString().TrimEnd() : scanner.Text.ToString(), isApart));
             isApart = scanner.Kind == TokenKind.Space;
         }
         return pieces;

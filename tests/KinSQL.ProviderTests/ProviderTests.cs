@@ -35,9 +35,9 @@ public abstract partial class ProviderTests : IAsyncLifetime
 
     protected Task<SqlSession> Open() => Provider.OpenAsync(Settings, Timeout);
 
-    protected static async Task<(QueryOutcome Outcome, string?[][] Rows, QueryRun Run)> Run(SqlSession session, string sql)
+    protected static async Task<(QueryOutcome Outcome, string?[][] Rows, QueryRun Run)> Run(SqlSession session, string sql, IReadOnlyList<ParameterValue>? parameters = null)
     {
-        var run = session.Start(sql, mayChange: true);
+        var run = session.Start(sql, mayChange: true, values: parameters);
         using var store = await run.Store;
         var outcome = await run.Completion;
         var rows = new List<string?[]>();

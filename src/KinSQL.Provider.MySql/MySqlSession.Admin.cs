@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using KinSQL.Core.Admin;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Sql;
 
 namespace KinSQL.Provider.MySql;
 
@@ -15,11 +16,11 @@ internal sealed partial class MySqlSession
 
     public override bool CanMeasurePlans => IsMaria || HasTree;
 
-    protected override async Task<QueryPlan> ReadPlanAsync(string sql, bool measure, CancellationToken cancel)
+    protected override async Task<QueryPlan> ReadPlanAsync(SqlQuery query, bool measure, CancellationToken cancel)
     {
         if (measure && !IsMaria && !HasTree) throw new NotSupportedException();
         var words = HasTree ? measure ? "EXPLAIN ANALYZE" : "EXPLAIN FORMAT=TREE" : measure ? "ANALYZE FORMAT=JSON" : "EXPLAIN FORMAT=JSON";
-        var rows = await ListAsync($"{words} {sql}", [], cancel);
+        var rows = await ListAsync(query.After($"{words} "), cancel);
         var text = string.Join('\n', rows.Select(row => row[0]));
         return HasTree ? ReadTree(text, measure) : ReadJson(text, measure);
     }
