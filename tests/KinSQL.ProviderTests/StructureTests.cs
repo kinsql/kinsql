@@ -10,7 +10,7 @@ namespace KinSQL.ProviderTests;
 public abstract partial class ProviderTests
 {
     private TableWriter Tables => Provider.Tables;
-    private SchemaObject Table(string name) => new(Schema, name, ObjectKind.Table);
+    protected SchemaObject Table(string name) => new(Schema, name, ObjectKind.Table);
 
     private TableDraft Orders => new(Schema, "orders",
     [

@@ -1,3 +1,4 @@
+using KinSQL.Core.Editing;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Transfer;
@@ -248,4 +249,115 @@ public class PostgreSqlTests : ServerTests
     }
 
     protected override string ManyRows(long count) => $"SELECT g AS k, repeat(md5(g::text), 31) AS a FROM generate_series(1, {count}) g";
+
+    [Fact]
+    public async Task AKeyFindsExactlyItsRows()
+    {
+        await Admin("CREATE TYPE mood AS ENUM ('sad', 'so ''happy'''); CREATE DOMAIN code AS varchar(10)");
+        await FindsExactly(
+            ("bigint", "9223372036854775807", "9223372036854775806"), ("numeric", "12345678901234567890.1234567890123456789", "12345678901234567890.1234567890123456788"), ("numeric", "'NaN'", "-0.5"),
+            ("double precision", "0.3", "0.30000000000000004"), ("double precision", "5e-324", "'Infinity'"), ("real", "0.1", "0.10000001"),
+            ("timestamp", "'2026-03-01 10:00:00.123456'", "'2026-03-01 10:00:00.123457'"), ("timestamptz", "'2026-10-25 02:30:00+02'", "'2026-10-25 02:30:00+01'"), ("date", "'infinity'", "'0044-03-15 BC'"),
+            ("time", "'10:00:00.000001'", "'10:00:00.000002'"), ("interval", "'1 mon -2 days 00:00:00.000001'", "'-1 mon'"), ("uuid", "'00000000-0000-0000-0000-0000000000ff'", "'00000000-0000-0000-0000-0000000000fe'"),
+            ("bytea", "'\\x0027ff'", "'\\x0027fe'"), ("boolean", "true", "false"), ("char(5)", "'ab'", "'ab c'"), ("text", "'ñ'", "'n' || chr(771)"), ("text", "'a'", "'a '"), ("text", "''", "E'line\\n\\ttab\\\\'"),
+            ("inet", "'10.0.0.1'", "'10.0.0.1/24'"), ("mood", "'sad'", "'so ''happy'''"), ("code", "'x'", "'X'"), ("int[]", "'{1,2}'", "'{1,NULL}'"));
+    }
+
+    private static async Task<int> Major(SqlSession session) => int.Parse((await Run(session, "SHOW server_version_num")).Rows[0][0]!) / 10000;
+
+    private static readonly SchemaObject P = new("public", "p", ObjectKind.Table), C = new("public", "c", ObjectKind.Table);
+
+    [Fact]
+    public async Task AKeyWithAnotherTypeComparesLikeTheServer()
+    {
+        await Admin("""
+            CREATE TABLE p (id int PRIMARY KEY, big bigint UNIQUE, n numeric UNIQUE, r double precision UNIQUE, x text UNIQUE);
+            CREATE TABLE c (id int PRIMARY KEY, big int REFERENCES p (big), n int REFERENCES p (n), r real REFERENCES p (r), x varchar(9) REFERENCES p (x));
+            INSERT INTO p VALUES (1, -7, 5.000, 0.1::real, 'a '), (2, 8000000000, 5.1, 0.1, 'a');
+            INSERT INTO c VALUES (1, -7, 5, 0.1, 'a '), (2, NULL, NULL, NULL, 'a');
+            """);
+        await using var session = await Open();
+        foreach (var link in RowLink.Of(await session.InspectAsync(C, Timeout))) Assert.Equal("1", await Follow(session, C, link, "id = 1"));
+        var referring = await session.ListReferringAsync(P, Timeout);
+        Assert.Equal(4, referring.Count);
+        foreach (var link in referring)
+        {
+            Assert.Equal("1", await Follow(session, P, link, "id = 1"));
+            // A number that does not fit in the other column is not an error.
+            Assert.Equal(link.From[0] == "x" ? "2" : "", await Follow(session, P, link, "id = 2"));
+        }
+    }
+
+    [Fact]
+    public async Task FollowsAKeyToAnotherSchemaAndOneThatIsAllOrNothing()
+    {
+        await Admin("""
+            CREATE SCHEMA "Ven tas"; CREATE SCHEMA other;
+            CREATE TABLE "Ven tas"."Orders" (id int UNIQUE, a int, b int, PRIMARY KEY (b, a));
+            CREATE TABLE "Orders" (id int, a int, b int);
+            CREATE TABLE other.lines (id int PRIMARY KEY, a int, b int, CONSTRAINT "to ord" FOREIGN KEY (a, b) REFERENCES "Ven tas"."Orders" (a, b) MATCH FULL);
+            INSERT INTO "Ven tas"."Orders" VALUES (12, 1, 2), (21, 2, 1);
+            INSERT INTO "Orders" VALUES (99, 1, 2);
+            INSERT INTO other.lines VALUES (1, 1, 2), (2, NULL, NULL);
+            """);
+        await using var session = await Open();
+        var (orders, lines) = (new SchemaObject("Ven tas", "Orders", ObjectKind.Table), new SchemaObject("other", "lines", ObjectKind.Table));
+        var link = await OnlyLink(session, lines);
+        Assert.Equal((orders, "to ord"), (link.Target, link.Name));
+        Assert.Equal("12", await Follow(session, lines, link, "id = 1"));
+        Assert.Equal("HasNull a", await Follow(session, lines, link, "id = 2"));
+        var referring = await OnlyReferring(session, orders);
+        Assert.Equal((lines, "to ord"), (referring.Target, referring.Name));
+        Assert.Equal("1", await Follow(session, orders, referring, "id = 12"));
+        Assert.Equal("", await Follow(session, orders, referring, "id = 21"));
+        Assert.Empty(await session.ListReferringAsync(Table("Orders"), Timeout));
+    }
+
+    [Fact]
+    public async Task AKeyOfTablesWithPartitionsIsOnlyOnce()
+    {
+        await Admin("""
+            CREATE TABLE whole (id int PRIMARY KEY) PARTITION BY RANGE (id);
+            CREATE TABLE whole_1 PARTITION OF whole FOR VALUES FROM (0) TO (10); CREATE TABLE whole_2 PARTITION OF whole FOR VALUES FROM (10) TO (20);
+            CREATE TABLE uses (id int, w int REFERENCES whole (id)) PARTITION BY RANGE (id);
+            CREATE TABLE uses_1 PARTITION OF uses FOR VALUES FROM (0) TO (10); CREATE TABLE uses_2 PARTITION OF uses FOR VALUES FROM (10) TO (20);
+            INSERT INTO whole VALUES (1), (11); INSERT INTO uses VALUES (1, 11), (11, 11), (2, 1);
+            """);
+        await using var session = await Open();
+        Assert.Equal("11", await Follow(session, Table("uses"), await OnlyLink(session, Table("uses")), "id = 1"));
+        var referring = await OnlyReferring(session, Table("whole"));
+        Assert.Equal(Table("uses"), referring.Target);
+        Assert.Equal("1,11", await Follow(session, Table("whole"), referring, "id = 11"));
+        // A partition has the key of its table.
+        Assert.Equal(Table("whole"), (await OnlyLink(session, Table("uses_1"))).Target);
+    }
+
+    [Fact]
+    public async Task AKeyComparesTextsInTheWayOfTheTableThatItRefersTo()
+    {
+        await using var session = await Open();
+        // Since version 18 the two columns have to compare in the same way.
+        await Admin($"""
+            CREATE COLLATION "no case" (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+            CREATE TABLE p (id int PRIMARY KEY, x text COLLATE "no case" UNIQUE);
+            CREATE TABLE c (id int PRIMARY KEY, x text COLLATE "{(await Major(session) < 18 ? "C" : "no case")}" REFERENCES p (x));
+            INSERT INTO p VALUES (1, 'Lucía'); INSERT INTO c VALUES (1, 'LUCÍA'), (2, 'lucía');
+            """);
+        Assert.Equal("1", await Follow(session, C, await OnlyLink(session, C), "id = 1"));
+        Assert.Equal("1,2", await Follow(session, P, await OnlyReferring(session, P), "id = 1"));
+    }
+
+    [Fact]
+    public async Task AKeyOfPeriodsIsNotFollowed()
+    {
+        await using var session = await Open();
+        if (await Major(session) < 18) Assert.Skip("Only PostgreSQL 18 has them");
+        await Admin("""
+            CREATE TABLE p (id int4range, during daterange, PRIMARY KEY (id, during WITHOUT OVERLAPS));
+            CREATE TABLE c (id int4range, during daterange, FOREIGN KEY (id, PERIOD during) REFERENCES p (id, PERIOD during));
+            INSERT INTO p VALUES ('[1,2)', '[2026-01-01,2027-01-01)'); INSERT INTO c VALUES ('[1,2)', '[2026-02-01,2026-03-01)');
+            """);
+        Assert.Equal("NotExact during", await Follow(session, C, await OnlyLink(session, C), "true"));
+        Assert.Equal("NotExact during", await Follow(session, P, await OnlyReferring(session, P), "true"));
+    }
 }

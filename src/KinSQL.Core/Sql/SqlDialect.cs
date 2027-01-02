@@ -81,6 +81,17 @@ public abstract class SqlDialect
         return IsPlainNumber(text) && IsNumeric(type, text) ? text : TextLiteral(text);
     }
 
+    /// <summary>
+    /// A value of a column, as it is written in SQL to compare it with the column that a foreign key joins to it. It finds the same rows
+    /// as the key does in the server.
+    /// </summary>
+    /// <param name="text">As it is in the result. Bytes start with 0x.</param>
+    /// <param name="from">The type of the column that has the value.</param>
+    /// <param name="to">The type of the column that it is compared with.</param>
+    /// <param name="isReferred">The value is the one that the key refers to, and it is compared with the column that has the key.</param>
+    /// <returns>Null if the text is not enough to know the value, so other rows could be found.</returns>
+    public abstract string? KeyLiteral(string text, bool isBinary, string from, string to, bool isReferred);
+
     private static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
 
     /// <summary>Only digits, a point and a sign. A number with an exponent would lose digits, and as a text it does not.</summary>

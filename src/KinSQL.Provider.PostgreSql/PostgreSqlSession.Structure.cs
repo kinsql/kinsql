@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Structure;
 
 namespace KinSQL.Provider.PostgreSql;
@@ -32,14 +33,15 @@ internal sealed partial class PostgreSqlSession
             {FromTable} JOIN pg_catalog.pg_index x ON x.indrelid = c.oid JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid JOIN pg_catalog.pg_am m ON m.oid = i.relam
             LEFT JOIN pg_catalog.pg_stat_all_indexes s ON s.indexrelid = i.oid WHERE {OfTable} ORDER BY NOT x.indisprimary, i.relname
             """, name, cancel);
-        // Since version 18, NOT NULL is also there.
+        // Since version 18, NOT NULL is also there. A key to a table with partitions has a copy for each one of them.
         var constraints = await ListAsync($"""
             SELECT k.conname, k.contype, pg_catalog.pg_get_constraintdef(k.oid, true), k.convalidated, fn.nspname, f.relname, k.confupdtype, k.confdeltype,
               (SELECT string_agg(a.attname, chr(31) ORDER BY o.at) FROM unnest(k.conkey) WITH ORDINALITY o(num, at) JOIN pg_catalog.pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = o.num),
               (SELECT string_agg(a.attname, chr(31) ORDER BY o.at) FROM unnest(k.confkey) WITH ORDINALITY o(num, at) JOIN pg_catalog.pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = o.num)
             {FromTable} JOIN pg_catalog.pg_constraint k ON k.conrelid = c.oid
             LEFT JOIN pg_catalog.pg_class f ON f.oid = k.confrelid LEFT JOIN pg_catalog.pg_namespace fn ON fn.oid = f.relnamespace
-            WHERE {OfTable} AND k.contype IN ('p', 'u', 'f', 'c', 'x') ORDER BY k.contype <> 'p', k.contype <> 'u', k.contype <> 'f', k.conname
+            WHERE {OfTable} AND k.contype IN ('p', 'u', 'f', 'c', 'x') AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint p WHERE p.oid = k.conparentid AND p.conrelid = k.conrelid)
+            ORDER BY k.contype <> 'p', k.contype <> 'u', k.contype <> 'f', k.conname
             """, name, cancel);
         // A view is a rule over the tables that it reads.
         var views = await ListAsync($"""
@@ -72,6 +74,25 @@ internal sealed partial class PostgreSqlSession
             ReferencedBy = references.ConvertAll(row => new SchemaObject(row[0]!, row[1]!, ObjectKind.Table)),
             CountedSince = since is [[{ } day]] ? day : "",
         };
+    }
+
+    public override async Task<IReadOnlyList<RowLink>> ListReferringAsync(SchemaObject item, CancellationToken cancel = default)
+    {
+        // The partitions have a copy of the key of their table. The texts are compared like in the table that is referred to, and that
+        // is only another way if one of the two can take different texts as the same.
+        var rows = await ListAsync($"""
+            SELECT k.conname, tn.nspname, t.relname,
+              (SELECT string_agg(a.attname, chr(31) ORDER BY o.at) FROM unnest(k.confkey) WITH ORDINALITY o(num, at) JOIN pg_catalog.pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = o.num),
+              (SELECT string_agg(a.attname, chr(31) ORDER BY o.at) FROM unnest(k.conkey) WITH ORDINALITY o(num, at) JOIN pg_catalog.pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = o.num),
+              (SELECT string_agg(CASE WHEN a.attcollation <> b.attcollation AND NOT (l.collisdeterministic AND m.collisdeterministic) THEN quote_ident(ln.nspname) || '.' || quote_ident(l.collname) ELSE '' END, chr(31) ORDER BY o.at)
+                FROM unnest(k.confkey, k.conkey) WITH ORDINALITY o(num, own, at) JOIN pg_catalog.pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = o.num
+                JOIN pg_catalog.pg_attribute b ON b.attrelid = k.conrelid AND b.attnum = o.own LEFT JOIN pg_catalog.pg_collation l ON l.oid = a.attcollation
+                LEFT JOIN pg_catalog.pg_collation m ON m.oid = b.attcollation LEFT JOIN pg_catalog.pg_namespace ln ON ln.oid = l.collnamespace),
+              pg_catalog.pg_get_constraintdef(k.oid) LIKE '%, PERIOD %'
+            {FromTable} JOIN pg_catalog.pg_constraint k ON k.confrelid = c.oid AND k.contype = 'f' JOIN pg_catalog.pg_class t ON t.oid = k.conrelid JOIN pg_catalog.pg_namespace tn ON tn.oid = t.relnamespace
+            WHERE {OfTable} AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint p WHERE p.oid = k.conparentid AND p.confrelid = k.confrelid) ORDER BY tn.nspname, t.relname, k.conname
+            """, [item.Schema, item.Name], cancel);
+        return rows.ConvertAll(row => new RowLink(new(row[1]!, row[2]!, ObjectKind.Table), Split(row[3]), Split(row[4])) { Name = row[0]!, IsReferring = true, Collations = Split(row[5]), IsOfPeriod = row[6] == "t" });
     }
 
     public override async Task<IReadOnlyList<DefinitionPart>> DefineAsync(SchemaObject item, CancellationToken cancel = default)

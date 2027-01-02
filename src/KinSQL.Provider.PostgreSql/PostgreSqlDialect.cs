@@ -80,6 +80,10 @@ public sealed class PostgreSqlDialect : SqlDialect
 
     // As a text, 1.5 is refused by a column of integers. As a number, it is rounded.
     protected override bool IsNumeric(string type, string text) => type is "integer" or "bigint" or "smallint" && !text.Contains('.');
+    // With its own type, the server compares two different ones like the key does, and it converts nothing that cannot be.
+    public override string? KeyLiteral(string text, bool isBinary, string from, string to, bool isReferred) =>
+        from == to ? Literal(text, isBinary, to) : $"{(isBinary ? Literal(text, true, from) : TextLiteral(text))}::{from}";
+
     public override bool IsBinary(string type, string value) => type == "bytea";
     protected override string BytesLiteral(ReadOnlySpan<char> hex) => $@"'\x{hex}'";
 

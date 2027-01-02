@@ -1,3 +1,4 @@
+using KinSQL.Core.Editing;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Structure;
@@ -387,5 +388,66 @@ public class MySqlTests : ServerTests
         // Another type cannot keep the letters of a text.
         await session.ChangeAsync(Provider.Tables.ChangeColumn(Schema, "kept", after[1], new("a", "int", true)), false, Timeout);
         Assert.StartsWith("int", (await session.InspectAsync(item, Timeout)).Columns[1].Type);
+    }
+
+    [Fact]
+    public Task AKeyFindsExactlyItsRows() => FindsExactly(
+        ("bigint unsigned", "18446744073709551615", "18446744073709551614"), ("decimal(40,20)", "12345678901234567890.12345678901234567890", "12345678901234567890.12345678901234567891"),
+        ("double", "0.3", "0.30000000000000004"), ("double", "1e-300", "-1.7976931348623157e308"), ("datetime(6)", "'2026-03-01 10:00:00.123456'", "'2026-03-01 10:00:00.123457'"), ("date", "'2026-03-01'", "'2026-03-02'"),
+        ("time(6)", "'-838:59:58.000001'", "'-838:59:58.000002'"), ("year", "2026", "1999"), ("varbinary(16)", "x'0027FF'", "x'0027FE'"), ("binary(4)", "x'01'", "x'0100FF'"), ("bit(40)", "b'1000000000000000000000000000000000000001'", "b'1000000000000000000000000000000000000000'"),
+        ("char(36)", "'00000000-0000-0000-0000-0000000000ff'", "'00000000-0000-0000-0000-0000000000fe'"), ("varchar(40) COLLATE utf8mb4_bin", "'ñ'", "'Ñ'"), ("varchar(40)", "'👩 \\\\ ''x'''", "'👨 \\\\ ''x'''"), ("enum('one', 'it''s')", "'one'", "'it''s'"));
+
+    [Fact]
+    public async Task AKeyOfAValueThatIsShownWithLessIsNotFollowed()
+    {
+        await Admin("""
+            CREATE TABLE p (id int PRIMARY KEY, f float UNIQUE, m timestamp(6) NULL UNIQUE, e enum('a', 'b') UNIQUE);
+            CREATE TABLE c (id int PRIMARY KEY, f float, m timestamp(6) NULL, e enum('b', 'a'), FOREIGN KEY (f) REFERENCES p (f), FOREIGN KEY (m) REFERENCES p (m), FOREIGN KEY (e) REFERENCES p (e));
+            INSERT INTO p VALUES (1, 16777216, '2026-03-01 10:00:00.5', 'a'); INSERT INTO c VALUES (1, 16777216, '2026-03-01 10:00:00.5', 'b');
+            """);
+        await using var session = await Open();
+        var (links, referring) = (RowLink.Of(await session.InspectAsync(Table("c"), Timeout)), await session.ListReferringAsync(Table("p"), Timeout));
+        Assert.Equal((3, 3), (links.Count, referring.Count));
+        foreach (var link in links) Assert.Equal($"NotExact {link.From[0]}", await Follow(session, Table("c"), link, "id = 1"));
+        foreach (var link in referring) Assert.Equal($"NotExact {link.From[0]}", await Follow(session, Table("p"), link, "id = 1"));
+    }
+
+    [Fact]
+    public async Task ATableWithAnAccentIsNotTheOneWithoutIt()
+    {
+        await Admin("CREATE TABLE cafe (id int PRIMARY KEY); CREATE TABLE café (id int PRIMARY KEY); CREATE TABLE uses (id int PRIMARY KEY, c int, FOREIGN KEY (c) REFERENCES café (id))");
+        await using var session = await Open();
+        Assert.Equal("uses", (await OnlyReferring(session, Table("café"))).Target.Name);
+        Assert.Empty(await session.ListReferringAsync(Table("cafe"), Timeout));
+    }
+
+    [Fact]
+    public async Task FollowsAKeyToAnotherDatabaseAndWithItsCollation()
+    {
+        var other = TestServer.NewDatabase();
+        await Admin($"CREATE DATABASE `{other}`");
+        try
+        {
+            await Admin($"""
+                CREATE TABLE `{other}`.`or ders` (id int PRIMARY KEY, a varchar(20) COLLATE utf8mb4_general_ci, b int, UNIQUE (a, b));
+                CREATE TABLE `or lines` (id int PRIMARY KEY, a varchar(20) COLLATE utf8mb4_general_ci, b int, CONSTRAINT `to ord` FOREIGN KEY (a, b) REFERENCES `{other}`.`or ders` (a, b));
+                INSERT INTO `{other}`.`or ders` VALUES (1, 'Lucia', 1), (2, 'Lucia', 2);
+                INSERT INTO `or lines` VALUES (1, 'LUCÍA', 1), (2, 'lucia', 1), (3, 'lucia', NULL);
+                """);
+            await using var session = await Open();
+            var lines = Table("or lines");
+            var link = await OnlyLink(session, lines);
+            Assert.Equal((other, "to ord"), (link.Target.Schema, link.Name));
+            Assert.Equal("1", await Follow(session, lines, link, "id = 1"));
+            Assert.Equal("HasNull b", await Follow(session, lines, link, "id = 3"));
+            var referring = await OnlyReferring(session, link.Target);
+            Assert.Equal((lines, "to ord"), (referring.Target, referring.Name));
+            Assert.Equal("1,2", await Follow(session, link.Target, referring, "id = 1"));
+            Assert.Equal("", await Follow(session, link.Target, referring, "id = 2"));
+        }
+        finally
+        {
+            await Admin($"DROP TABLE IF EXISTS `or lines`; DROP DATABASE `{other}`");
+        }
     }
 }

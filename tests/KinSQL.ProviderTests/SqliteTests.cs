@@ -1,3 +1,4 @@
+using KinSQL.Core.Editing;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
 using KinSQL.Provider.Sqlite;
@@ -126,4 +127,74 @@ public class SqliteTests : ProviderTests
 
     protected override string ManyRows(long count) =>
         $"WITH RECURSIVE a(k) AS (SELECT 1 UNION ALL SELECT k + 1 FROM a WHERE k < {count}) SELECT k, printf('%0992d', k) AS a FROM a";
+
+    [Fact]
+    public Task AKeyFindsExactlyItsRows() => FindsExactly(
+        ("INTEGER", "9223372036854775807", "9223372036854775806"), ("REAL", "0.3", "0.30000000000000004"), ("REAL", "5e-324", "1.7976931348623157e308"), ("DECIMAL(10,2)", "5", "5.25"), ("TEXT", "'5'", "'05'"), ("TEXT", "'5.0'", "'5'"),
+        ("TEXT", "'ñ'", "'n' || char(771)"), ("TEXT", "'2026-03-01 10:00:00.123456'", "'2026-03-01 10:00:00.123457'"), ("TEXT", "''", "' '"), ("BLOB", "x'0027FF'", "x'0027FE'"), ("BLOB", "'abc'", "'abd'"), ("", "'it''s'", "x'61'"), ("NUMERIC", "'text'", "'TEXT'"));
+
+    private static readonly SchemaObject P = new("main", "p", ObjectKind.Table), C = new("main", "c", ObjectKind.Table);
+
+    [Fact]
+    public async Task AKeyWithoutNameNorColumnsGoesToThePrimaryKey()
+    {
+        // The name of the table is written with other capitals.
+        await Admin("CREATE TABLE \"P\" (b INT, a INT, x TEXT, PRIMARY KEY (a, b)); CREATE TABLE c (id INT, k1 INT, k2 INT, FOREIGN KEY (k1, k2) REFERENCES p); INSERT INTO p VALUES (1, 2, 'x'), (2, 1, 'y'); INSERT INTO c VALUES (1, 1, 2), (2, 2, NULL)");
+        await using var session = await Open();
+        var link = await OnlyLink(session, C);
+        Assert.Equal(("P", "", 0), (link.Target.Name, link.Name, link.To.Count));
+        Assert.Equal("2", await Follow(session, C, link, "id = 1"));
+        Assert.Equal("HasNull k2", await Follow(session, C, link, "id = 2"));
+        var referring = await OnlyReferring(session, link.Target);
+        Assert.Equal("a,b > k1,k2", $"{string.Join(',', referring.From)} > {string.Join(',', referring.To)}");
+        Assert.Equal("1", await Follow(session, link.Target, referring, "x = 'y'"));
+        Assert.Equal("", await Follow(session, link.Target, referring, "x = 'x'"));
+    }
+
+    [Fact]
+    public async Task AKeyToATableThatIsNotThereIsNotFollowed()
+    {
+        await Admin("PRAGMA foreign_keys = OFF; CREATE TABLE c (id INT, k INT REFERENCES p (id)); INSERT INTO c VALUES (1, 1)");
+        await using var session = await Open();
+        Assert.Equal("NoTarget", await Follow(session, C, await OnlyLink(session, C), "id = 1"));
+    }
+
+    [Fact]
+    public async Task AKeyCanHaveTheNamesWithOtherCapitals()
+    {
+        await Admin("CREATE TABLE p (Id INT, K TEXT COLLATE NOCASE UNIQUE); CREATE TABLE c (id INT, fk TEXT, FOREIGN KEY (FK) REFERENCES P (k)); INSERT INTO p VALUES (1, 'a'); INSERT INTO c VALUES (1, 'A')");
+        await using var session = await Open();
+        Assert.Equal("1", await Follow(session, C, await OnlyLink(session, C), "id = 1"));
+        Assert.Equal("1", await Follow(session, P, await OnlyReferring(session, P), "id = 1"));
+    }
+
+    /// <summary>The database itself says that the two rows are joined: with its foreign keys on, it takes them.</summary>
+    [Theory]
+    [InlineData("INTEGER", "TEXT", "5", "'5'", "1", "1")]
+    [InlineData("INTEGER", "TEXT", "5", "'05'", "1", "1")]
+    [InlineData("TEXT", "INTEGER", "'5'", "5", "1", "NotExact k")]
+    [InlineData("INTEGER", "BLOB", "5", "'5'", "1", "1")]
+    [InlineData("TEXT", "BLOB", "'5'", "5", "1", "NotExact k")]
+    [InlineData("TEXT", "BLOB", "'a'", "'a'", "1", "1")]
+    [InlineData("BLOB", "BLOB", "5", "5", "NotExact k", "NotExact k")]
+    [InlineData("BLOB", "INTEGER", "5", "5", "1", "NotExact k")]
+    [InlineData("TEXT COLLATE NOCASE", "TEXT", "'Ab'", "'aB'", "1", "1")]
+    [InlineData("TEXT", "TEXT COLLATE NOCASE", "'Ab'", "'Ab'", "1", "1")]
+    public async Task AKeyOfOtherKindComparesLikeTheColumnThatItRefersTo(string parent, string child, string parentValue, string childValue, string follows, string refers)
+    {
+        await Admin($"PRAGMA foreign_keys = ON; CREATE TABLE p (id INT, k {parent} UNIQUE); CREATE TABLE c (id INT, k {child} REFERENCES p (k)); INSERT INTO p VALUES (1, {parentValue}), (2, 'zz'); INSERT INTO c VALUES (1, {childValue})");
+        await using var session = await Open();
+        Assert.Equal(follows, await Follow(session, C, await OnlyLink(session, C), "id = 1"));
+        Assert.Equal(refers, await Follow(session, P, await OnlyReferring(session, P), "id = 1"));
+    }
+
+    [Fact]
+    public async Task AKeyDoesNotJoinWhatOnlyLooksTheSame()
+    {
+        // The child takes capitals as the same, and the table that it refers to does not.
+        await Admin("PRAGMA foreign_keys = OFF; CREATE TABLE p (id INT, k TEXT UNIQUE); CREATE TABLE c (id INT, k TEXT COLLATE NOCASE REFERENCES p (k)); INSERT INTO p VALUES (1, 'Ab'); INSERT INTO c VALUES (1, 'ab'), (2, 'Ab')");
+        await using var session = await Open();
+        Assert.Equal("2", await Follow(session, P, await OnlyReferring(session, P), "id = 1"));
+        Assert.Equal("", await Follow(session, C, await OnlyLink(session, C), "id = 1"));
+    }
 }
