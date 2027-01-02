@@ -32,8 +32,11 @@ public sealed record TransferReport(QueryOutcome Outcome, long Rows, long Wrong,
 {
     public bool IsWhole => Outcome == QueryOutcome.Complete;
 
-    /// <summary>The rows that would fail for sure. A row can have several problems, and then it only counts once if they are in its values.</summary>
-    public long Failing => Wrong + Keys.Select(key => key.Repeated ?? 0).DefaultIfEmpty().Max();
+    /// <summary>
+    /// At least how many rows would fail. Of a key that the destination has, the first row fails and also the ones that repeat it. Of several keys,
+    /// only the worst one counts, because they can be the same rows.
+    /// </summary>
+    public long Failing => Wrong + Keys.Select(key => (key.Repeated ?? 0) + key.Existing).DefaultIfEmpty().Max();
 }
 
 /// <summary>

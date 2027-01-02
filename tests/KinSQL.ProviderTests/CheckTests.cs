@@ -72,7 +72,8 @@ public abstract partial class ProviderTests
         var key = Assert.Single(report.Keys);
         Assert.Equal((true, 1L, 5L, true, 2L), (key.IsComplete, key.Repeated, key.Compared, key.ComparedAll, key.Existing));
         Assert.Equal([3L], key.Rows);
-        Assert.Equal(3, report.Failing);
+        // Two with a wrong name, two with a key that is already there, and the one that repeats another.
+        Assert.Equal(5, report.Failing);
 
         Assert.Equal((rows, next, 0L), (await Count("SELECT COUNT(*) FROM counted"), await Count(NextNumber), await Count("SELECT COUNT(*) FROM log")));
         Assert.Equal(7, await Count("SELECT COUNT(*) FROM origin"));
@@ -130,8 +131,8 @@ public abstract partial class ProviderTests
         var (pair, c) = (report.Keys.Single(key => key.Key.IsPrimary), report.Keys.Single(key => !key.Key.IsPrimary));
         Assert.Equal((1L, 1L, 5L, "1, it's"), (pair.Repeated, pair.Existing, pair.Compared, pair.Example));
         Assert.Equal((1L, 1L, 3L), (c.Repeated, c.Existing, c.Compared));
-        // The same row is in both of them.
-        Assert.Equal((0L, 1L, 5L), (report.Wrong, report.Failing, report.FirstWrong));
+        // They can be the same rows in both of them, so they are not added.
+        Assert.Equal((0L, 2L, 5L), (report.Wrong, report.Failing, report.FirstWrong));
     }
 
     [Fact]
