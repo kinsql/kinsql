@@ -8,6 +8,14 @@ public readonly struct RowView(ReadOnlyMemory<byte> data)
     /// <summary>Goes over the cells in order, without copying them.</summary>
     public CellReader Cells() => new(data.Span);
 
+    /// <summary>One cell, that can be kept and given to another thread.</summary>
+    public CellValue Cell(int column)
+    {
+        var cells = Cells();
+        for (var i = 0; i <= column; i++) cells.Next();
+        return new(data.Slice(cells.Position - cells.Value.Length, cells.Value.Length), cells.IsNull, cells.IsBinary);
+    }
+
     public static int Size(ReadOnlySpan<byte> data, int columns)
     {
         var cells = new CellReader(data);

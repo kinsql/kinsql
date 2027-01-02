@@ -7,6 +7,12 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ### Added
 
+- A panel with the whole value of the selected cell, next to the rows of a query or of a table. It opens with its button, with
+  "See the whole value" in the menu of a cell, or with Ctrl+I, which can be changed. It says if the value is NULL, an empty text, only
+  spaces, a text, a JSON or binary. A JSON is seen with indentation, or as it was received, and its numbers, its keys and
+  their order never change. Binary is seen in hexadecimal. A large value is seen by parts, and it is always said which part it is.
+- The same panel shows the whole record: all the columns of the selected row, one below another.
+- The value of the panel can be copied as it is, copied as it is seen, or saved in a file. Nothing is asked to the server.
 - Search the whole connection without opening the explorer, with `Ctrl+P`, with an `@` in the palette, or with Enter in the box of the
   explorer. It finds tables, views, columns, keys and indexes by a part of their name, says which table each one belongs to, and opens
   it there. The server does the search, so it finds only what the account can see.

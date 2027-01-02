@@ -277,6 +277,7 @@ public sealed partial class MainWindow : Window, IDialogs
             new("history", ActionGroup.Navigation, T.Page(PageKind.History), "Ctrl+H", () => _model.OpenPage(PageKind.History)),
             new("shortcuts", ActionGroup.Navigation, T.AllShortcuts, "F1", () => _model.OpenPage(PageKind.Preferences, part: "shortcuts")),
             new("edit-cell", ActionGroup.Tables, T.EditCell, "F2"),
+            new("value", ActionGroup.Tables, T.ShowValue, "Ctrl+I", () => ShownValue?.Toggle(), () => ShownValue != null),
             new("set-null", ActionGroup.Tables, T.SetNull, "Ctrl+Shift+N", () => ShownGrid?.SetNull(), () => ShownGrid is { IsKeyboardFocusWithin: true }),
         ];
     }
@@ -292,6 +293,9 @@ public sealed partial class MainWindow : Window, IDialogs
     /// <summary>The rows that are seen: the ones of a query or the ones of a table.</summary>
     private QueryTab? ShownRows => _model.SelectedQuery ?? (_model.SelectedTab as TableTab)?.Rows;
     private Results.ResultGrid? ShownGrid => _model.SelectedTab is QueryTab ? Query.Results : (ShownTable?.Current as DataPart)?.Rows.Grid;
+
+    /// <summary>Where the value of a cell of those rows is seen.</summary>
+    private Results.ValueSplit? ShownValue => _model.SelectedTab is QueryTab ? Query.Value : (ShownTable?.Current as DataPart)?.Value;
 
     private void SaveWhatIsShown()
     {

@@ -35,6 +35,10 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
   for all of them, and 1 GB that is always left free in the disk.
 - `ResultGrid` has no control for each cell. It draws the text of the visible ones and asks for rows when it needs
   them.
+- `ValuePanel` shows one value whole, or the record of its row. It reads it again from the `ResultStore` in the background, and asks
+  the server nothing. `CellValue` says what it is. `ValueParts` divides its bytes (`TextParts`, `JsonParts`, `HexParts`), and only the
+  part that is seen becomes a string. `JsonParts` validates with `Utf8JsonReader`, but it copies the bytes of each number and text
+  instead of reading them, so nothing is rounded, sorted or lost. What is read is only shown if it is still the one that is selected.
 - One thread adds rows and the interface reads them at the same time, so the first ones are visible at once.
 
 ## The window

@@ -25,6 +25,9 @@ public sealed partial class Settings : ObservableObject
     [ObservableProperty] public partial NumberFormat Numbers { get; set; }
     [ObservableProperty] public partial string NullText { get; set; } = "NULL";
     [ObservableProperty] public partial bool HidesSide { get; set; }
+    /// <summary>The panel with the whole value of the selected cell.</summary>
+    [ObservableProperty] public partial bool ShowsValue { get; set; }
+    [ObservableProperty] public partial double ValueWidth { get; set; } = 360;
 
     // Editor and queries
     [ObservableProperty] public partial string EditorFont { get; set; } = "";
