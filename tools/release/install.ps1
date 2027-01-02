@@ -43,7 +43,7 @@ function Get-Kept {
     @'
 import sqlite3, sys
 data = sqlite3.connect(sys.argv[1])
-for query in ("SELECT name, host, user FROM connections ORDER BY name", "SELECT title, text FROM tabs ORDER BY title", "SELECT json_extract(value, '$.HistoryDays', '$.historyDays') FROM settings"):
+for query in ("SELECT name, host, user FROM connections ORDER BY name", "SELECT title, text FROM tabs ORDER BY title", "SELECT json_extract(value, '$.HistoryDays') FROM settings"):
     print(data.execute(query).fetchall())
 '@ | python - "$data\kinsql.db"
 }
@@ -71,13 +71,20 @@ try {
     Push-Button 'OnlySaveButton'
     Start-Sleep 2
     [void](Close-App)
+    # A preference that is not the usual one.
+    @'
+import sqlite3, sys
+data = sqlite3.connect(sys.argv[1])
+data.execute("INSERT OR REPLACE INTO settings (id, value) VALUES (1, json_set(coalesce((SELECT value FROM settings), '{}'), '$.HistoryDays', 30))")
+data.commit()
+'@ | python - "$data\kinsql.db"
     Test-App 'installed' $old
-    if ($script:kept -notmatch 'never_run') { throw 'The tab was not saved, so nothing says that it is kept' }
+    if ($script:kept -notmatch 'never_run' -or $script:kept -notmatch '\(30,\)') { throw 'The tab or the preference was not saved, so nothing says that it is kept' }
 
     # A download that is not whole changes nothing.
     $bytes = [IO.File]::ReadAllBytes($package)
     $broken = "$work/$(Split-Path $package -Leaf)"
-    [IO.File]::WriteAllBytes($broken, $bytes[0..([int]($bytes.Length / 2))])
+    [IO.File]::WriteAllBytes($broken, [ArraySegment[byte]]::new($bytes, 0, [int]($bytes.Length / 2)).ToArray())
     "a broken package ends with $(Invoke-Program "$root\Update.exe" 'apply', '--silent', '--norestart', '--package', "`"$broken`"")"
     Test-App 'after a broken package' $old
 
