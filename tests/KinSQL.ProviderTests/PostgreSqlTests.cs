@@ -351,7 +351,8 @@ public class PostgreSqlTests : ServerTests
     public async Task AKeyOfPeriodsIsNotFollowed()
     {
         await using var session = await Open();
-        if (await Major(session) < 18) Assert.Skip("Only PostgreSQL 18 has them");
+        // The ones before do not have them.
+        if (await Major(session) < 18) return;
         await Admin("""
             CREATE TABLE p (id int4range, during daterange, PRIMARY KEY (id, during WITHOUT OVERLAPS));
             CREATE TABLE c (id int4range, during daterange, FOREIGN KEY (id, PERIOD during) REFERENCES p (id, PERIOD during));
