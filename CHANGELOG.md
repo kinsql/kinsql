@@ -5,6 +5,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ## Unreleased
 
+### Fixed
+
+- In MySQL 5.7, a query that was canceled while the server ordered its rows was shown as failed, and not as canceled.
+
 ## 0.1.0-beta.2 - 2027-01-01
 
 Only corrections, most of them about production and privacy. **Only for databases of development and tests.** Windows x64 is the one that is supported.
