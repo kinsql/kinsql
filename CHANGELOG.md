@@ -16,12 +16,19 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Search the whole connection without opening the explorer, with `Ctrl+P`, with an `@` in the palette, or with Enter in the box of the
   explorer. It finds tables, views, columns, keys and indexes by a part of their name, says which table each one belongs to, and opens
   it there. The server does the search, so it finds only what the account can see.
-- `Alt+Left` goes back to the tab that was seen before (`Ctrl+Option+Left` in macOS). Both can be changed in the preferences.
+- From the rows of a table, go to the row that a foreign key refers to, and to the rows of other tables that refer to one. The cells of
+  a key have a small sign to press, and it is also in the menu of the cell, in the record of the panel, and in `F4` and `Shift+F4`. With
+  several keys, each choice says its table, its schema and its columns. Keys of several columns, to another schema or to the same table
+  work too. The rows open in a tab of their own, so the other tabs keep their filters and their changes.
+- If a key has a NULL, or its value cannot be compared exactly, it is said, and no row is shown.
+- `Alt+Left` goes back to the tab that was seen before (`Ctrl+Option+Left` in macOS). From the rows that a key gave, it goes back to the
+  row where it started, with the same filter, page and scroll. `Alt+Right` undoes it. All of them can be changed in the preferences.
 
 ### Changed
 
 - Enter in the box of the explorer searches in the server, and not only in what was already read.
 - A new shortcut does not work if its keys were already given to something else.
+- In PostgreSQL, a foreign key to a table with partitions is shown once, and not once more for each partition.
 
 ## 0.1.0-beta.2 - not published yet
 

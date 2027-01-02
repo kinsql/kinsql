@@ -33,6 +33,22 @@ can see. Something that is not found can exist.
 In PostgreSQL the index of a key is found as the key. Without the rules of Unicode (ICU) in the server, capitals with accents follow the
 rules of the database. Routines, triggers, sequences, events and comments are not searched yet.
 
+## Following a foreign key
+
+It works from the rows of a table, not from a view or from the result of a query: there it is not certain which table each value comes
+from. The list of the tables that refer to a row only has the ones that the account can see. When a value cannot be compared
+exactly, KinSQL says it and does not look for anything:
+
+| Database | What is not followed |
+|---|---|
+| MySQL, MariaDB | Keys with a `FLOAT`, that is shown with fewer digits than it has. With a `TIMESTAMP`, because an hour is repeated when the clock goes back. Between two `ENUM` or `SET` that are different |
+| PostgreSQL | Keys with a `PERIOD`, of version 18: they join times that meet, and not values that are equal |
+| SQLite | Numbers, or texts that look like one, when one of the two columns is `BLOB`, `ANY` or has no type: 5 and '5' are seen in the same way. Some values between a column of numbers and one of texts, like 5 and '05' |
+| All | Texts with control characters, apart from tabs and lines, or that are not valid in their encoding |
+
+Tested with MariaDB 11.8, PostgreSQL 18.1 and SQLite 3.53. In PostgreSQL before version 18, a key can join columns with different
+collations, also one that takes different texts as equal. It is handled, but it was not tested with those versions.
+
 ## Systems
 
 | System | State | What was seen |
