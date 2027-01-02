@@ -49,6 +49,12 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
   before, and an answer with an old number is thrown away. Another kind of object is a new `FoundKind` and a part of each query.
 - `SqlScanner` reads the text for the colors, the suggestions, the separation of statements and the read-only rule. Long
   texts are read in the background, and `SqlOutline` follows the changes in the meantime.
+- `SqlParameters` finds the parameters with the same reader, only when something is going to run. `SqlQuery` has the text, the values
+  and where they go, and each session makes its command with `CreateCommandWithValues`. For the rules, the statement is read with each
+  parameter changed for a number (`Mask`), so a name cannot be taken for a word of SQL. `ParameterTexts` writes what is shown of the
+  values. The reasons are in [0007](decisions/0007-parameters.md).
+- `SnippetText` reads the places of a snippet. `SqlEditor.InsertSnippet` is the only way to write one, from the suggestions, the palette
+  or the page.
 - A `Connection` has at most one `SshTunnel`, that all its sessions share. Before opening a connection, the session asks
   the tunnel to be ready. It keeps its local port when it connects again.
 - `Design` has the colors, the icons and the small controls that all the screens use (`Ui`, `DataList`). A screen does not

@@ -27,6 +27,10 @@ People use this with databases of production. These rules come before any featur
   the notice of the open transaction says it. PostgreSQL and SQLite refuse the change also there, so they only ask about what they refused.
 - **Questions.** In production, each change is shown and confirmed. In the other ones, only what deletes an object or changes
   all the rows of a table.
+- **Parameters.** A name like `:customer` is sent apart from its value, so what is written in a value can never be SQL. Nothing runs until
+  all the values are given. The rules above look at the statement with its parameters, and the question of a change shows the SQL and the
+  values. See [Parameters](#parameters).
+- **Snippets** are only text. Inserting one never runs anything.
 - **Transactions.** `BEGIN`, `COMMIT` and `ROLLBACK` are followed, written or with the buttons. Other ways to control them are
   refused, and so is a statement that would save the open transaction in MySQL. An error undoes only its statement.
 - **When the connection is lost:**
@@ -53,6 +57,28 @@ People use this with databases of production. These rules come before any featur
 
 - **Structure.** The SQL of a form is shown while it is written, and it is the one that runs. To delete a table or a column that has
   data, its name has to be written. MySQL and MariaDB save each of these changes at once, so they cannot be undone together.
+
+## Parameters
+
+| How it runs | With parameters |
+|---|---|
+| A statement, a selection or the whole script | The values are asked once for all of it, before the first statement |
+| How a query runs | The values are asked, and the plan is the one of those values |
+| Export, **Run again** | It uses the values of that result, without asking again |
+| Rows read again after saving edits | The same values of that result |
+| Editing the rows of a result | It works as without parameters |
+| A file of SQL | It does not run. The message says the first parameter and its line |
+
+- **Types.** A whole number and an exact decimal keep all their digits. SQLite has no exact decimals: one that would change is refused before
+  running. NULL is not the same as an empty text.
+- **What cannot be a value**, like the name of a table, is refused by the server, and its error is shown.
+- **A statement with parameters and also with the marks of the database**, `?` or `$1`, does not run.
+- **Where the values are.** Only in memory, while the tab and its results are open. The history, the open tabs, the saved queries and the
+  reports of errors have the SQL with the names.
+- **Confidential values** are not shown in the questions. What the server repeats in an error or in a plan is also hidden, if it is written
+  in a way that KinSQL knows. They can be seen in the rows, if the query returns them.
+- **What the server sees.** PostgreSQL gets the values apart. In MySQL and MariaDB the driver writes them, escaped, in the text that it sends, so
+  the list of processes and the logs of the server can have them. Any database can write in its logs the values that it gets.
 
 ## Sessions and roles
 
@@ -109,7 +135,7 @@ People use this with databases of production. These rules come before any featur
 
 ## What is written in this computer
 
-- Connections, preferences, where the copies are, open tabs, saved queries and the history: the last 5,000 queries, for 90 days if
+- Connections, preferences, where the copies are, open tabs, saved queries, snippets and the history: the last 5,000 queries, for 90 days if
   the user does not choose another time. The other users of the computer cannot read that folder, but it is not encrypted.
 - Passwords and passphrases only go to the store of the system: Credential Manager in Windows, the keychain in macOS and
   the Secret Service in Linux. They are saved after they worked, if the user leaves the box checked. If there is no store,
@@ -117,6 +143,7 @@ People use this with databases of production. These rules come before any featur
 - The keys of the SSH servers that were accepted. The `known_hosts` file of OpenSSH is read, and never written.
 - The strings that follow words like `PASSWORD` or `IDENTIFIED` are changed for `***` before saving a text. A password
   in another place, like the values of an `INSERT`, cannot be recognized.
+- A snippet that seems to have a password is not saved, and it is said.
 - If the local data is damaged or was made by a later version, it is not changed or deleted, and nothing is saved.
 - There is no file with a log of the queries or of the errors.
 
@@ -128,13 +155,13 @@ The text of a query can have data of people. In **Preferences**, **Privacy**:
 - **Recover the open tabs** turned off. What is written in a tab is not saved, so it is lost when KinSQL is closed.
 
 Turning them off also deletes what was already saved, at once and from the bytes of the file, not only from what is seen. The same
-happens with **Clear history**, with a saved query that is deleted and with **Delete everything**, that does not close the queries
+happens with **Clear history**, with a saved query or a snippet that is deleted and with **Delete everything**, that does not close the queries
 that are open. What is deleted by itself, like an old query or a tab that is closed, can leave pieces in the file until one of these is
 used. With more than one KinSQL open, close the others: each one goes on with the preferences that it had when it started.
 
 This stays anyway, and it is **not encrypted**:
 
-- The queries that the user saved with a name, until they are deleted.
+- The queries and the snippets that the user saved with a name, until they are deleted.
 - Copies and exported files, where the user chose, and the files with the rows that were refused when importing.
 
 KinSQL cannot delete what other programs kept: copies of the folder made by the system, or what the disk still has of a file that was
