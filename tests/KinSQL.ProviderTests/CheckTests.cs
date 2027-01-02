@@ -149,6 +149,16 @@ public abstract partial class ProviderTests
     }
 
     [Fact]
+    public async Task AKeyThatIsLookedForTwiceIsCountedOnce()
+    {
+        await Admin("CREATE TABLE other (id INT PRIMARY KEY, n INT); CREATE TABLE origin (id INT, n INT); INSERT INTO other VALUES (1, 0)");
+        // They are so far apart that they are not asked for together.
+        await Admin($"INSERT INTO origin VALUES {string.Join(", ", Enumerable.Range(1, 900).Append(1).Select(i => $"({i}, 0)"))}");
+        var (_, report) = await CheckCopy("origin", "other");
+        Assert.Equal((1L, 1L, 2L), (report.Keys[0].Existing, report.Keys[0].Repeated, report.Failing));
+    }
+
+    [Fact]
     public async Task AKeyThatIsNotWholeIsNotLookedFor()
     {
         await Admin("CREATE TABLE pairs (a INT DEFAULT 1, b INT, UNIQUE (a, b)); CREATE TABLE origin (b INT); INSERT INTO origin VALUES (1), (1)");

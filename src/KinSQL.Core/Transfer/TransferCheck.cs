@@ -222,12 +222,14 @@ public sealed class TransferCheck : IDisposable
             if (isWhole)
             {
                 var columns = key.Key.Columns.Select(name => _plan.Target.Table.Columns.First(column => column.Name == name)).ToList();
+                // A key that is repeated in the source can be looked for twice, and it is still one row of the destination.
+                var known = new HashSet<UInt128>();
                 while (compared < key.Values.RowCount)
                 {
                     var (next, found) = await target.FindKeysAsync(_plan.Target.Item, columns, key.Values, compared, cancel);
                     if (found.Count > 0 && existing == 0) example = string.Join(", ", found[0]);
                     Volatile.Write(ref _compared, _compared + next - compared);
-                    (compared, existing) = (next, existing + found.Count);
+                    (compared, existing) = (next, existing + found.Count(row => known.Add(KeyOf(row))));
                 }
             }
             return new(key.Key, true, repeated, rows, compared, compared == key.Count, existing, example);
@@ -236,6 +238,12 @@ public sealed class TransferCheck : IDisposable
         {
             return new(key.Key, true, repeated, rows, compared, false, existing, example, cancel.IsCancellationRequested ? null : error);
         }
+    }
+
+    private UInt128 KeyOf(string?[] row)
+    {
+        foreach (var value in row) _key.Add(0, System.Text.Encoding.UTF8.GetBytes(value ?? ""), 0);
+        return _key.Finish();
     }
 
     public void Dispose()
