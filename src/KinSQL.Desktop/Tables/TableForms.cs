@@ -290,8 +290,7 @@ internal static class DropForm
             return;
         }
 
-        var opened = window.Model.Tabs.OfType<TableTab>().FirstOrDefault(open => open.Connection == connection && open.Item == item);
-        tab = tab ?? opened ?? window.Model.ShowTable(connection, item);
+        tab = tab ?? window.Model.TabsOf(connection, item).FirstOrDefault() ?? window.Model.ShowTable(connection, item);
         if (!await tab.DropAsync(Sql())) return;
         await window.Model.ForgetTableAsync(tab);
 

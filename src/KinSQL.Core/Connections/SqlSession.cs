@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Results;
 using KinSQL.Core.Sql;
@@ -75,6 +76,9 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
 
     /// <summary>Everything that a table or a view has.</summary>
     public abstract Task<TableDetails> InspectAsync(SchemaObject item, CancellationToken cancel = default);
+
+    /// <summary>The foreign keys of other tables, and of this one, that refer to it. Only the ones that the account can see. It can take a while.</summary>
+    public abstract Task<IReadOnlyList<RowLink>> ListReferringAsync(SchemaObject item, CancellationToken cancel = default);
 
     /// <summary>The SQL that makes it again.</summary>
     public abstract Task<IReadOnlyList<DefinitionPart>> DefineAsync(SchemaObject item, CancellationToken cancel = default);

@@ -1,5 +1,6 @@
 using System.Globalization;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Sql;
 using KinSQL.Core.Structure;
 
@@ -54,6 +55,20 @@ internal sealed partial class MySqlSession
             Dependents = dependents,
             ReferencedBy = references.ConvertAll(row => new SchemaObject(row[0]!, row[1]!, ObjectKind.Table)),
         };
+    }
+
+    public override async Task<IReadOnlyList<RowLink>> ListReferringAsync(SchemaObject item, CancellationToken cancel = default)
+    {
+        // MariaDB hides REFERENTIAL_CONSTRAINTS from an account that can only read.
+        var rows = await ListAsync("""
+            SELECT CONSTRAINT_NAME, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, REFERENCED_COLUMN_NAME, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, @@lower_case_table_names
+            FROM information_schema.KEY_COLUMN_USAGE WHERE REFERENCED_TABLE_SCHEMA = @p0 AND REFERENCED_TABLE_NAME = @p1 ORDER BY TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION
+            """, [item.Schema, item.Name], cancel);
+        // The list does not look at the accents nor at the capitals, and for some servers the capitals also make another table.
+        var capitals = rows is [[.., "0"], ..] ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var own = rows.Where(row => row[5]!.Equals(item.Schema, capitals) && row[6]!.Equals(item.Name, capitals));
+        return [.. own.GroupBy(row => (Schema: row[1]!, Table: row[2]!, Name: row[0]!)).Select(key =>
+            new RowLink(new(key.Key.Schema, key.Key.Table, ObjectKind.Table), [.. key.Select(row => row[4]!)], [.. key.Select(row => row[3]!)]) { Name = key.Key.Name, IsReferring = true })];
     }
 
     /// <summary>Reads a line like CONSTRAINT `a` FOREIGN KEY (`b`) REFERENCES `c` (`d`) ON DELETE CASCADE.</summary>

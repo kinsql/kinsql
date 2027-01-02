@@ -501,6 +501,7 @@ internal sealed class ValuePanel : Grid
         private readonly TextBlock _name = Ui.Line("", "small mono ink2"), _type = Ui.Line("", "small muted");
         private readonly TextBlock _value = new() { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 4 };
         private readonly Icon _edited = Ui.Icon(IconKind.Pencil, "warn", 11);
+        private readonly Button _follow;
 
         public Field(ValuePanel panel, int index)
         {
@@ -508,9 +509,19 @@ internal sealed class ValuePanel : Grid
             _type.Margin = new(10, 0, 0, 0);
             _edited.Margin = new(6, 0, 0, 0);
             ToolTip.SetTip(_edited, T.NotSavedYet);
-            Children.Add(new DockPanel { Children = { _type.Docked(Dock.Right), _edited.Docked(Dock.Right), _name } }.Docked(Dock.Top));
+            _follow = Ui.Button(T.FollowKey, Follow, IconKind.ExternalLink, "ghost small");
+            // With the keyboard, each field would need two steps, and there is already a key to follow it.
+            (_follow.Focusable, _follow.Margin, _follow.MinHeight, _follow.Height) = (false, new(4, -3, -4, -3), 0, 20);
+            Children.Add(new DockPanel { Children = { _follow.Docked(Dock.Right), _type.Docked(Dock.Right), _edited.Docked(Dock.Right), _name } }.Docked(Dock.Top));
             Children.Add(_value);
             AttachedToVisualTree += (_, _) => Show();
+        }
+
+        private void Follow()
+        {
+            if (_panel._shown is not { } read) return;
+            _panel._grid.View.Select(read.Asked.Row, _index);
+            _panel._grid.View.LinkPressed?.Invoke(_index);
         }
 
         public void Show()
@@ -522,6 +533,12 @@ internal sealed class ValuePanel : Grid
             var isEdited = _panel._grid.Edits is { } edits && edits.TryGet(read.Asked.Row, index, out edited);
             var (text, note, size) = isEdited ? Describe(edited, column) : read.Asked.IsNew ? ("", _panel._grid.View.DefaultOf(index), 0) : Describe(read.Row, index, column);
             (_name.Text, _type.Text, _edited.IsVisible) = (column.Name, size > 0 ? $"{column.TypeName} · {T.Measure(size)}" : column.TypeName, isEdited);
+            _follow.IsVisible = _panel._grid.View is var view && view.Store == read.Asked.Store && view.CanFollow(read.Asked.Row, index);
+            if (_follow.IsVisible && view.LinkOf(index) is { } link)
+            {
+                _follow.Named(link);
+                ToolTip.SetTip(_follow, link);
+            }
             // What is said of a value never looks like a value.
             _value.Text = note.Length > 0 ? note : text;
             _value.FontStyle = note.Length > 0 ? FontStyle.Italic : FontStyle.Normal;

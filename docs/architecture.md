@@ -58,6 +58,10 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
   functions with one name, and the table, because there two tables can have a trigger with the same name. `SqlSession.StoredKinds` says
   which ones a server has, and to ask for another one is an error, never an empty list. In `StoredDetails`, a definition that is null is
   one that the account cannot see. `StoredPage` shows one, and it has nothing that changes or runs it.
+- A followed foreign key always opens its own `TableTab` (`IsFollowed`), with the session, the limits and the rules of any other table. So
+  the tab where it started is never read again: its filters, its page, its scroll and its changes are still there. Its `Origin` says
+  which one it was, and `MainModel.GoBack` goes there, whatever was seen in between, and then to the one before. In the other tabs,
+  `GoBack` goes to the last one that was seen. If the tab of the origin is closed, the origin of that one takes its place.
 - `SqlScanner` reads the text for the colors, the suggestions, the separation of statements and the read-only rule. Long
   texts are read in the background, and `SqlOutline` follows the changes in the meantime.
 - `SqlParameters` finds the parameters with the same reader, only when something is going to run. `SqlQuery` has the text, the values
@@ -81,6 +85,16 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
 - `SqlSession.Writing.cs` has everything that changes data: one statement, a transaction, or a list of `RowEdit`.
 - `EditableTable` finds the table and the key of a result from the text of the query, and writes the SQL of each edit.
   `RowEdits` keeps what the user changed and has not saved.
+
+## Following a foreign key
+
+- A `RowLink` is a foreign key seen from one of its two tables. It reads the values of a row (`Read`) and writes what the rows of the
+  other table have to meet (`Find`), as normal filters of `TableRows`, or says why it cannot.
+- `SqlDialect.KeyLiteral` writes each value in SQL with its exact type, like the filters do, and with the same comparison as the key. If
+  the text of a result is not enough to know the value, it gives null, and nothing is asked. A new type of a database goes there.
+- The keys of a table are a part of `TableDetails`. The ones of other tables (`SqlSession.ListReferringAsync`) are only asked when
+  the user wants to see them. They can be stopped, and `Catalog` remembers only a whole list. Nothing counts the rows of each table.
+- `RowLinks` is what the window does with them, from the grid, the keyboard and the panel, and `LinkChooser` asks which one.
 
 ## Tables and tools
 

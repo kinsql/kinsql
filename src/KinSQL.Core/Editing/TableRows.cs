@@ -9,6 +9,9 @@ public enum FilterKind { Equal, NotEqual, Greater, GreaterOrEqual, Less, LessOrE
 public sealed record RowFilter(string Column, FilterKind Kind, string Value = "")
 {
     public bool NeedsValue => Kind is not (FilterKind.IsNull or FilterKind.IsNotNull);
+
+    /// <summary>The exact value in SQL, if it was not written by the user. Then <see cref="Value"/> only shows it.</summary>
+    public string? Literal { get; init; }
 }
 
 public sealed record RowOrder(string Column, bool IsDescending = false);
@@ -33,6 +36,7 @@ public static class TableRows
     {
         var column = dialect.Write(filter.Column);
         var type = columns.FirstOrDefault(known => known.Name == filter.Column)?.Type ?? "";
+        if (filter.Literal is { } exact) return $"{column} = {exact}";
         string Literal(string value) => dialect.Literal(value, dialect.IsBinary(type, value), type);
         return filter.Kind switch
         {

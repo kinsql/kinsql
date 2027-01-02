@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Structure;
 
 namespace KinSQL.Desktop.Connections;
@@ -23,6 +24,19 @@ public sealed class Catalog(SqlSession session)
     public Task<IReadOnlyList<DefinitionPart>> DefineAsync(SchemaObject item) => Once($"d\0{item.Schema}\0{item.Name}", () => session.DefineAsync(item));
 
     public Task<IReadOnlyList<Grant>> GrantsAsync(SchemaObject item) => Once($"g\0{item.Schema}\0{item.Name}", () => session.ListGrantsAsync(item));
+
+    private int _version;
+
+    /// <summary>The keys that refer to a table. It can take a while in a large server, so it can be stopped, and only a whole list is remembered.</summary>
+    public async Task<IReadOnlyList<RowLink>> ReferringAsync(SchemaObject item, CancellationToken cancel)
+    {
+        var (key, version) = ($"r\0{item.Schema}\0{item.Name}", _version);
+        if (_known.TryGetValue(key, out var known)) return await (Task<IReadOnlyList<RowLink>>)known;
+        var links = await Task.Run(() => session.ListReferringAsync(item, cancel), cancel);
+        // Something could have changed while it was being read.
+        if (version == _version) _known.TryAdd(key, Task.FromResult(links));
+        return links;
+    }
 
     public IReadOnlyList<StoredKind> StoredKinds => session.StoredKinds;
 
@@ -63,6 +77,7 @@ public sealed class Catalog(SqlSession session)
 
     public void Forget()
     {
+        _version++;
         _known.Clear();
         session.ForgetSearch();
     }

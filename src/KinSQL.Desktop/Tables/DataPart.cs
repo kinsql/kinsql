@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -20,13 +21,16 @@ internal sealed class DataPart : DockPanel, IFindingPart
     private readonly WrapPanel _filters = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _add, _import, _filter, _refresh, _export, _stop, _discard, _review, _previous, _next;
     private readonly Icon _icon = new() { Kind = IconKind.CircleCheck };
-    private readonly TextBlock _status = Ui.Line(""), _summary = Ui.Line("", "small ink2"), _range = Ui.Line("", "mono small ink2");
+    private readonly TextBlock _notice = Ui.Line(""), _status = Ui.Line(""), _summary = Ui.Line("", "small ink2"), _range = Ui.Line("", "mono small ink2");
 
     public DataPart(TableTab tab, MainWindow window)
     {
         _tab = tab;
         _rows = new(tab.Rows);
         _status.Name = "TableStatus";
+        _notice.Name = "TableNotice";
+        // It answers a key, and nothing else changes.
+        AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite);
         _range.Name = "TableRange";
         _add = Ui.Button(T.Row, AddRow, IconKind.Plus, name: "TableAddRow");
         _import = Ui.Button(T.ImportShort, () => _ = window.Model.ImportCsvAsync(tab), IconKind.Upload);
@@ -52,9 +56,11 @@ internal sealed class DataPart : DockPanel, IFindingPart
         Value = new() { Children = { _rows } };
         Value.Watch(_rows.Grid);
         Children.Add(new Border { Child = Ui.Spread(new Border { Child = left, ClipToBounds = true }, _stop, _refresh, _export, Value.MakeButton()) }.With("bar").Docked(Dock.Top));
-        Children.Add(new Border { MinHeight = 52, Child = Ui.Spread(Ui.Row(8, _icon, _status, _summary), _range, _previous, _next, _discard, _review) }.With("foot").Docked(Dock.Bottom));
+        Children.Add(new Border { MinHeight = 52, Child = Ui.Spread(Ui.Row(8, _icon, _notice, _status, _summary), _range, _previous, _next, _discard, _review) }.With("foot").Docked(Dock.Bottom));
         Children.Add(Value);
 
+        Links = new(tab, window, _rows.Grid);
+        Links.Changed += Show;
         _rows.Changed += Show;
         _rows.Grid.Seen += Show;
         _rows.Grid.EditRefused += () =>
@@ -74,6 +80,7 @@ internal sealed class DataPart : DockPanel, IFindingPart
 
     internal RowsPanel Rows => _rows;
     internal ValueSplit Value { get; }
+    internal RowLinks Links { get; }
 
     public bool GoTo(WantedItem wanted)
     {
@@ -98,7 +105,7 @@ internal sealed class DataPart : DockPanel, IFindingPart
         _filters.Children.Clear();
         foreach (var filter in _tab.Filters)
         {
-            var text = filter.NeedsValue ? $"{filter.Column} {(TableRows.Sign(filter.Kind) is { Length: > 0 } sign ? sign : T.Name(filter.Kind))} {filter.Value}" : $"{filter.Column} {T.Name(filter.Kind)}";
+            var text = filter.NeedsValue ? $"{filter.Column} {(TableRows.Sign(filter.Kind) is { Length: > 0 } sign ? sign : T.Name(filter.Kind))} {ResultGrid.Cells.OneLine(filter.Value)}" : $"{filter.Column} {T.Name(filter.Kind)}";
             var words = Ui.Line(text, "mono");
             words.MaxWidth = 260;
             var chip = new Button { Content = Ui.Row(8, Ui.Icon(IconKind.Filter), words, Ui.Icon(IconKind.X, size: 12)), Margin = new(0, 0, 8, 0) }.Named(T.RemoveFilter(text));
@@ -134,13 +141,18 @@ internal sealed class DataPart : DockPanel, IFindingPart
         {
             _marked = store;
             grid.View.Marks = Marks(details);
+            Links.Show(details);
             var sorted = _tab.Order is { } order ? store.Columns.ToList().FindIndex(column => column.Name == order.Column) : -1;
             grid.View.Order = sorted < 0 ? null : (sorted, _tab.Order!.IsDescending);
         }
         else if (grid.Store == null) _marked = null;
+        // The keyboard can go on from the rows that a key gave.
+        if (_tab.IsFollowed && grid is { SelectedRow: < 0, Store: { RowCount: > 0 } found })
+            grid.View.Select(0, Math.Max(0, found.Columns.ToList().FindIndex(column => column.Name == _tab.Filters.FirstOrDefault()?.Column)));
         _rows.Empty = _tab.Filters.Count > 0 ? (T.NoRowsTitle, T.NoRowsText) : (T.EmptyTable, canWrite && !_tab.IsView ? T.EmptyTableText : "");
 
         var hasEdits = edits is { Count: > 0 };
+        var (notice, isProblem) = Links.Notice;
         var failed = rows.Selected is { HasProblem: true } || (rows.Selected == null && rows.Status.Length > 0);
         _discard.IsVisible = _review.IsVisible = hasEdits;
         _discard.IsEnabled = _review.IsEnabled = isIdle;
@@ -154,6 +166,17 @@ internal sealed class DataPart : DockPanel, IFindingPart
         _status.Text = hasEdits ? T.PendingEdits(edits!.Count) : _tab.IsLoading ? T.Loading : rows.Status;
         ToolTip.SetTip(_status, rows.Status);
         _summary.Text = hasEdits ? T.EditsSummary(edits!.Added, edits.Edited, edits.Deleted) : canWrite ? rows.Selected?.EditProblem ?? "" : _wantsToEdit ? T.EditNeedsWriting : "";
+
+        _notice.IsVisible = notice.Length > 0;
+        _status.IsVisible = _summary.IsVisible = notice.Length == 0;
+        if (notice.Length > 0)
+        {
+            _notice.Text = notice;
+            ToolTip.SetTip(_notice, notice);
+            _notice.Classes.Set("bad", isProblem);
+            (_icon.Kind, _icon.IsVisible) = (isProblem ? IconKind.CircleAlert : IconKind.Info, true);
+            foreach (var (name, isOn) in new[] { ("warn", false), ("bad", isProblem), ("ok", false) }) _icon.Classes.Set(name, isOn);
+        }
 
         var count = grid.Store?.RowCount ?? 0;
         var isWhole = _tab is { Offset: 0, HasMore: false };

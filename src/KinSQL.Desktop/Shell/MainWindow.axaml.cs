@@ -5,6 +5,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Sql;
 using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
@@ -275,6 +276,7 @@ public sealed partial class MainWindow : Window, IDialogs
             new("previous-tab", ActionGroup.Navigation, T.PreviousTab, "Ctrl+Shift+Tab", () => MoveTab(-1), () => _model.Tabs.Count > 1),
             // In a Mac, Alt and an arrow move by words in a text.
             new("back", ActionGroup.Navigation, T.GoToLastTab, OperatingSystem.IsMacOS() ? "Ctrl+Alt+Left" : "Alt+Left", _model.GoBack, () => _model.CanGoBack),
+            new("forward", ActionGroup.Navigation, T.GoForward, OperatingSystem.IsMacOS() ? "Ctrl+Alt+Right" : "Alt+Right", _model.GoForward, () => _model.CanGoForward),
             new("side", ActionGroup.Navigation, T.ShowSide, "Ctrl+B", ToggleSide),
             new("new-connection", ActionGroup.Navigation, T.NewConnection, "Ctrl+Shift+C", () => _model.NewConnectionCommand.Execute(null)),
             new("connections", ActionGroup.Navigation, T.Page(PageKind.Connections), "", () => _model.OpenPage(PageKind.Connections)),
@@ -282,6 +284,8 @@ public sealed partial class MainWindow : Window, IDialogs
             new("snippets", ActionGroup.Navigation, T.Snippets, "", () => _model.OpenPage(PageKind.History, part: "snippets")),
             new("shortcuts", ActionGroup.Navigation, T.AllShortcuts, "F1", () => _model.OpenPage(PageKind.Preferences, part: "shortcuts")),
             new("edit-cell", ActionGroup.Tables, T.EditCell, "F2"),
+            new("follow", ActionGroup.Tables, T.FollowKey, "F4", () => _ = ShownLinks?.FollowAsync(), () => ShownLinks != null),
+            new("referring", ActionGroup.Tables, T.SeeReferring, "Shift+F4", () => _ = ShownLinks?.SeeReferringAsync(), () => ShownLinks != null),
             new("value", ActionGroup.Tables, T.ShowValue, "Ctrl+I", () => ShownValue?.Toggle(), () => ShownValue != null),
             new("set-null", ActionGroup.Tables, T.SetNull, "Ctrl+Shift+N", () => ShownGrid?.SetNull(), () => ShownGrid is { IsKeyboardFocusWithin: true }),
         ];
@@ -301,6 +305,9 @@ public sealed partial class MainWindow : Window, IDialogs
 
     /// <summary>Where the value of a cell of those rows is seen.</summary>
     private Results.ValueSplit? ShownValue => _model.SelectedTab is QueryTab ? Query.Value : (ShownTable?.Current as DataPart)?.Value;
+
+    /// <summary>The foreign keys of the table whose rows are seen. In a list that opens, F4 opens it.</summary>
+    private RowLinks? ShownLinks => ShownTable?.Current is DataPart data && FocusManager?.GetFocusedElement() is not (ComboBox or ComboBoxItem) ? data.Links : null;
 
     private void SaveWhatIsShown()
     {
@@ -516,6 +523,19 @@ public sealed partial class MainWindow : Window, IDialogs
             Overlay.IsVisible = Overlay.Children.Count > 0;
             focused?.Focus();
         }
+    }
+
+    public async Task<RowLink?> ChooseLinkAsync(LinkRequest request)
+    {
+        var chooser = new LinkChooser(request);
+        using var closed = new CancellationTokenSource();
+        var dialog = new Dialog(request.Title, chooser, T.ViewRows, width: 560) { Icon = IconKind.Link, Subtitle = request.Subtitle, CanAccept = false };
+        chooser.Changed += () => dialog.CanAccept = chooser.Chosen != null;
+        chooser.Accepted += () => dialog.Close(true);
+        _ = chooser.LoadAsync(closed.Token);
+        var accepted = await ShowAsync(dialog);
+        await closed.CancelAsync();
+        return accepted ? chooser.Chosen : null;
     }
 
     public async Task<string?> AskNameAsync(string title, string name)

@@ -80,6 +80,49 @@ public sealed class SqliteDialect : SqlDialect
         return double.TryParse(text, culture, out var real) && real.ToString("R", culture) is var shown && (shown == text || shown + ".0" == text);
     }
 
+    private enum Affinity { None, Text, Number }
+
+    /// <summary>What a column does with the values that it gets, with the rules of SQLite.</summary>
+    private static Affinity AffinityOf(string type) =>
+        Has(type, ["INT"]) ? Affinity.Number : Has(type, ["CHAR", "CLOB", "TEXT"]) ? Affinity.Text : type.Length == 0 || Has(type, ["BLOB"]) || IsAny(type) ? Affinity.None : Affinity.Number;
+
+    /// <summary>In a STRICT table it keeps what it is given, and in the others it does not.</summary>
+    private static bool IsAny(string type) => type.Equals("ANY", StringComparison.OrdinalIgnoreCase);
+
+    // The type is of each value and not of its column, and the result only has its text. A key compares in the way of the column that it
+    // refers to. A CAST makes the value do the same with a column of another kind.
+    public override string? KeyLiteral(string text, bool isBinary, string from, string to, bool isReferred)
+    {
+        if (isBinary) return Literal(text, true, to);
+        var (source, target) = (AffinityOf(from), AffinityOf(to));
+        // 5 can be a number or a text, and both can be there.
+        var isLikeNumber = double.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var number) || text is "Inf" or "-Inf";
+        if (isLikeNumber && (IsAny(from) || IsAny(to) || (source != Affinity.Text && !double.IsFinite(number)))) return null;
+        // A column of numbers never keeps a text that looks like one.
+        var value = source == Affinity.Number && IsKept(text) ? text : TextLiteral(text);
+        var isKnown = source != Affinity.None || !isLikeNumber;
+        var isReal = source != Affinity.Text && isLikeNumber && !long.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out _);
+        if (!isReferred)
+        {
+            return target switch
+            {
+                Affinity.Number => value,
+                // SQLite writes a number with decimals in its own way before it compares it with a text.
+                Affinity.Text => isReal ? null : TextLiteral(text),
+                _ => isKnown ? value : null,
+            };
+        }
+        if (!isKnown || source == target) return isKnown ? value : null;
+        return (source, target) switch
+        {
+            (Affinity.Number, _) => value == text ? $"CAST({value} AS NUMERIC)" : value,
+            // The key would change the numbers of the other column into texts, and a filter does not.
+            (Affinity.Text, _) => target == Affinity.None && !isLikeNumber ? value : null,
+            (_, Affinity.Number) => null,
+            _ => value,
+        };
+    }
+
     // A column of bytes can also have texts.
     public override bool IsBinary(string type, string value) => Has(type, ["BLOB"]) && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
     protected override string BytesLiteral(ReadOnlySpan<char> hex) => $"X'{hex}'";

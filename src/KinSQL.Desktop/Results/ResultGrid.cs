@@ -179,6 +179,9 @@ public sealed class ResultGrid : Grid
         e.Handled = true;
     }
 
+    /// <summary>What else can be done with the selected cell.</summary>
+    internal Func<IReadOnlyList<MenuItem>>? MoreActions { get; set; }
+
     private void OnMenu(object? sender, ContextRequestedEventArgs e)
     {
         var t = Texts.Current;
@@ -188,6 +191,11 @@ public sealed class ResultGrid : Grid
         Add(t.Copy, IconKind.Copy, true, () => _ = _cells.CopyAsync());
         if (ValueAsked is { } see) Add(t.SeeWholeValue, IconKind.Eye, true, see);
         if (_cells.HeaderPressed is { } sort && Store is { } store) Add(t.SortBy(store.Columns[column].Name), IconKind.ArrowDownWideNarrow, true, () => sort(column));
+        if (MoreActions?.Invoke() is { Count: > 0 } more)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var item in more) menu.Items.Add(item);
+        }
         if (Edits is { } edits)
         {
             menu.Items.Add(new Separator());
@@ -251,6 +259,8 @@ public sealed class ResultGrid : Grid
         private const double FontSize = 12;
         /// <summary>The room for the icon of a key.</summary>
         private const double KeyWidth = 24;
+        /// <summary>The room for the sign of a cell that can be followed.</summary>
+        private const double LinkWidth = 20;
         private const int MaxMatches = 1_000_000;
         // Enough to fill the widest column that fits in a screen.
         private const int MaxShownText = 600;
@@ -572,7 +582,7 @@ public sealed class ResultGrid : Grid
                 {
                     cells.Next();
                     if (cells.IsNull || _setByUser[c] || _widths[c] >= FirstMaxWidth) continue;
-                    _widths[c] = Math.Min(FirstMaxWidth, Math.Max(_widths[c], WidthOf(Shown(c, cells, 80), FaceOf(c))));
+                    _widths[c] = Math.Min(FirstMaxWidth, Math.Max(_widths[c], WidthOf(Shown(c, cells, 80), FaceOf(c)) + RoomOf(c)));
                 }
             }
             // With less, the later rows may need more.
@@ -660,8 +670,10 @@ public sealed class ResultGrid : Grid
                     if (isChanged && isStored) context.FillRectangle(_palette.Changed, new Rect(x, y, _shown[c] - 1, RowHeight - 1));
                     var text = isChanged || !isStored ? NewText(r, c, isChanged, changed) : Text(r, c, cells);
                     var isNumber = _store.Columns[c].IsNumber && (isChanged ? changed != null : isStored && !cells.IsNull);
-                    var from = isNumber ? x + _shown[c] - CellPadding - text.Width : x + CellPadding;
+                    var from = isNumber ? x + _shown[c] - CellPadding - RoomOf(c) - text.Width : x + CellPadding;
                     context.DrawText(text, new Point(from, y + (RowHeight - text.Height) / 2));
+                    if (isStored && !isChanged && !cells.IsNull && LinkOf(c) != null)
+                        Icon.Draw(context, IconKind.ExternalLink, LinkBounds(x + _shown[c], y), _overLink == (r, c) || r == _selectedRow && c == _selectedColumn ? _palette.Accent : _palette.Faint, size: 11);
                     context.FillRectangle(_palette.SoftLine, new Rect(x + _shown[c] - 1, y, 1, RowHeight));
                     if (r == _selectedRow && c == _selectedColumn)
                         context.DrawRectangle(null, new Pen(isChanged && isStored ? _palette.Warning : _palette.Accent), new Rect(x + 0.5, y + 0.5, _shown[c] - 2, RowHeight - 2));
@@ -707,7 +719,7 @@ public sealed class ResultGrid : Grid
 
         private void Cut(FormattedText text, int column)
         {
-            text.MaxTextWidth = Math.Max(1, _shown[column] - 2 * CellPadding);
+            text.MaxTextWidth = Math.Max(1, _shown[column] - 2 * CellPadding - RoomOf(column));
             text.MaxLineCount = 1;
             text.Trimming = TextTrimming.CharacterEllipsis;
         }
@@ -732,7 +744,7 @@ public sealed class ResultGrid : Grid
         /// <summary>Part of a number would look like another number, so its column grows until it fits.</summary>
         private void FitNumber(int column, FormattedText text)
         {
-            var needed = Math.Ceiling(text.Width) + 2 * CellPadding + 1;
+            var needed = Math.Ceiling(text.Width) + 2 * CellPadding + 1 + RoomOf(column);
             if (needed <= _widths[column] || _setByUser[column]) return;
             _widths[column] = needed;
             _grew = true;
@@ -792,6 +804,63 @@ public sealed class ResultGrid : Grid
                 _texts.Clear();
                 Refresh();
             }
+        }
+
+        // The cells that can be followed
+
+        private IReadOnlyDictionary<string, string>? _links;
+        private (long Row, int Column)? _overLink, _pressedLink;
+
+        /// <summary>The columns of a foreign key, and what is said of following it.</summary>
+        public IReadOnlyDictionary<string, string>? Links
+        {
+            get => _links;
+            set
+            {
+                _links = value;
+                // They need more room than before.
+                if (value is { Count: > 0 }) _sized = false;
+                _texts.Clear();
+                Refresh();
+            }
+        }
+
+        /// <summary>The sign of a cell was pressed. The cell is already the selected one.</summary>
+        public Action<int>? LinkPressed { get; set; }
+
+        internal string? LinkOf(int column) => _links?.GetValueOrDefault(_store!.Columns[column].Name);
+
+        private double RoomOf(int column) => LinkOf(column) != null ? LinkWidth : 0;
+
+        private Rect LinkBounds(double end, double y) => new(end - LinkWidth - 6, y, LinkWidth, RowHeight);
+
+        /// <summary>NULL refers to nothing, and a value that is not saved is not in the key yet.</summary>
+        internal bool CanFollow(long row, int column)
+        {
+            if (row < 0 || _store is not { } store || row >= store.RowCount || LinkOf(column) == null || _edits?.TryGet(row, column, out _) == true || !store.TryRead(row, out var view)) return false;
+            return !view.Cell(column).IsNull;
+        }
+
+        /// <summary>The cell whose sign is under the pointer.</summary>
+        private (long Row, int Column)? LinkAt(Point point)
+        {
+            if (_links is not { Count: > 0 } || point.Y < HeaderHeight || ColumnAt(point.X, out var end) is not (>= 0 and var column) || LinkOf(column) == null || !LinkBounds(end, point.Y).Contains(point)) return null;
+            var place = (long)(_top + (point.Y - HeaderHeight) / RowHeight);
+            return place < _rows && RowAt(place) is var row && CanFollow(row, column) ? (row, column) : null;
+        }
+
+        private void OverLink((long Row, int Column)? cell)
+        {
+            if (_overLink == cell) return;
+            _overLink = cell;
+            ToolTip.SetTip(this, cell is { } over ? LinkOf(over.Column) : null);
+            InvalidateVisual();
+        }
+
+        protected override void OnPointerExited(PointerEventArgs e)
+        {
+            base.OnPointerExited(e);
+            OverLink(null);
         }
 
         /// <summary>Makes the names fit with their icons.</summary>
@@ -861,6 +930,8 @@ public sealed class ResultGrid : Grid
             var place = (long)(_top + (point.Y - HeaderHeight) / RowHeight);
             if (point.Y < HeaderHeight || place >= _rows || ColumnAt(point.X, out _) is not (>= 0 and var column)) return;
             Select(RowAt(place), column);
+            _pressedLink = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ? LinkAt(point) : null;
+            if (_pressedLink != null) return;
             if (e.ClickCount == 2 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             {
                 e.Handled = true;
@@ -882,7 +953,8 @@ public sealed class ResultGrid : Grid
             var point = e.GetPosition(this);
             if (_resizing < 0)
             {
-                Cursor = GripAt(point) >= 0 ? Resize : HeaderPressed != null && point.Y < HeaderHeight && ColumnAt(point.X, out _) >= 0 ? Hand : null;
+                OverLink(LinkAt(point));
+                Cursor = GripAt(point) >= 0 ? Resize : _overLink != null ? Hand : HeaderPressed != null && point.Y < HeaderHeight && ColumnAt(point.X, out _) >= 0 ? Hand : null;
                 return;
             }
             // From here on the user decides, so nothing moves by itself.
@@ -898,6 +970,9 @@ public sealed class ResultGrid : Grid
             base.OnPointerReleased(e);
             _resizing = -1;
             e.Pointer.Capture(null);
+            var pressed = _pressedLink;
+            _pressedLink = null;
+            if (pressed is { } cell && LinkAt(e.GetPosition(this)) == cell) LinkPressed?.Invoke(cell.Column);
         }
 
         protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -954,7 +1029,8 @@ public sealed class ResultGrid : Grid
         internal string Describe()
         {
             if (SelectedText(MaxShownText) is not { } value) return "";
-            return Texts.Current.Cell(_selectedRow + 1, _store!.Columns[_selectedColumn].Name, value);
+            var cell = Texts.Current.Cell(_selectedRow + 1, _store!.Columns[_selectedColumn].Name, value);
+            return CanFollow(_selectedRow, _selectedColumn) ? $"{cell}. {LinkOf(_selectedColumn)}" : cell;
         }
 
         /// <summary>The whole value of the selected cell. NULL gives an empty text.</summary>

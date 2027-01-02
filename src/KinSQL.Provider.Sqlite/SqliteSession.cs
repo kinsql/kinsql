@@ -90,6 +90,7 @@ internal sealed partial class SqliteSession : SqlSession
         // It reads the file, so it fails here if it is not a database.
         await ExecuteAsync(connection, $"{Setup}; SELECT COUNT(*) FROM sqlite_schema", cancel);
         AddRank(connection);
+        AddCollation(connection);
         if (!CanWrite && sqlite3_db_readonly(((SqliteConnection)connection).Handle!, "main") != 1) throw new UnsafeServerException(isTooOld: false);
         await using var command = CreateCommand(connection, "PRAGMA query_only");
         if (await command.ExecuteScalarAsync(cancel) is not 1L) throw new UnsafeServerException(isTooOld: false);
