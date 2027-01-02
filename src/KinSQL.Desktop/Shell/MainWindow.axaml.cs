@@ -13,6 +13,7 @@ using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Queries;
 using KinSQL.Desktop.Storage;
+using KinSQL.Desktop.Stored;
 using KinSQL.Desktop.Tables;
 using KinSQL.Desktop.Transfer;
 using Ellipse = Avalonia.Controls.Shapes.Ellipse;
@@ -103,6 +104,7 @@ public sealed partial class MainWindow : Window, IDialogs
         Explorer.ShowTools(_model.CurrentConnection?.Provider);
         ShowTool();
         if (tab is TableTab table && _model.Explorer.Rows.FirstOrDefault(row => row.IsData && row.Connection == table.Connection && row.Object == table.Item) is { } row) _model.Explorer.Selected = row;
+        if (tab is StoredTab stored && _model.Explorer.Rows.FirstOrDefault(row => row.Stored == stored.Item && row.Connection == stored.Connection) is { } same) _model.Explorer.Selected = same;
         Dispatcher.UIThread.Post(() => { if (_model.SelectedTab is QueryTab && _dialogs.Count == 0) Query.FocusEditor(); }, DispatcherPriority.Loaded);
     }
 
@@ -329,6 +331,12 @@ public sealed partial class MainWindow : Window, IDialogs
         if (e.Key == Key.F5 && ShownTable is { } table)
         {
             table.ReadAgain();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.F5 && _model.SelectedTab is StoredTab && Page.Content is StoredPage stored)
+        {
+            stored.ReadAgain();
             e.Handled = true;
             return;
         }

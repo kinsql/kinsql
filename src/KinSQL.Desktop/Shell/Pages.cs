@@ -23,6 +23,7 @@ internal static class Pages
         PageTab { Kind: PageKind.Backups, Connection: not null } page => new Tools.BackupsPage(page, window),
         PageTab { Kind: PageKind.Statistics } page => new Tools.StatisticsPage(page, window),
         Tables.TableTab table => new Tables.TablePage(table, window),
+        Stored.StoredTab stored => new Stored.StoredPage(stored, window),
         Tables.NewTableTab table => new Tables.NewTablePage(table, window),
         _ => throw new NotSupportedException(tab.GetType().Name),
     };

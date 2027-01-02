@@ -12,12 +12,13 @@ using KinSQL.Desktop.Design;
 using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Queries;
+using KinSQL.Desktop.Stored;
 
 namespace KinSQL.Desktop.Shell;
 
 /// <summary>
 /// Finds a table, a query or something to do by writing a part of its name. After an @, the server looks for it among everything
-/// that the connection has, also the columns, the keys and the indexes.
+/// that the connection has, also the columns, the keys, the indexes, the routines and the triggers.
 /// </summary>
 internal sealed class Palette : UserControl
 {
@@ -47,6 +48,7 @@ internal sealed class Palette : UserControl
     // What the server found for the text that is written.
     private List<FoundObject> _found = [];
     private CancellationTokenSource? _searching;
+    private CancellationTokenSource? _preparing;
     private bool _isOld, _opensFirst;
 
     public Palette(MainWindow window, string text)
@@ -91,6 +93,7 @@ internal sealed class Palette : UserControl
     public void Close(Action? run = null)
     {
         Forget();
+        _preparing?.Cancel();
         Closed?.Invoke(run);
         Closed = null;
     }
@@ -225,6 +228,8 @@ internal sealed class Palette : UserControl
             Say(connection == null ? T.NoConnectionsShort : T.NotConnectedYet);
             return;
         }
+        // A new letter stops the search, and not this.
+        if (_preparing == null) _ = catalog.PrepareSearchAsync((_preparing = new()).Token);
         if (written.Length == 0)
         {
             Show([]);
@@ -259,7 +264,7 @@ internal sealed class Palette : UserControl
             Say(T.NoObjectFound(connection.Name, !connection.Provider.IsFile));
             return;
         }
-        var entries = _found.Select((found, i) => new Entry(IconOf(found.Kind), found.Name, DetailOf(found), () => _ = model.OpenFoundAsync(connection, found)) { Group = i == 0 ? T.ObjectsOf(connection.Name) : "", Written = written }).ToList();
+        var entries = _found.Select((found, i) => new Entry(IconOf(found.Kind), found.Stored?.Label ?? found.Name, DetailOf(found), () => _ = model.OpenFoundAsync(connection, found)) { Group = i == 0 ? T.ObjectsOf(connection.Name) : "", Written = written }).ToList();
         if (_opensFirst && before == 0)
         {
             Close(entries[0].Run);
@@ -278,7 +283,7 @@ internal sealed class Palette : UserControl
         if (connection.IsConnected && model.CurrentConnection == connection) _window.FindObject(written);
     }
 
-    private static string DetailOf(FoundObject found) => found.Kind is FoundKind.Table or FoundKind.View
+    private static string DetailOf(FoundObject found) => found.Kind is FoundKind.Table or FoundKind.View || found.Stored is { Table.Length: 0 }
         ? $"{T.Name(found.Kind)} · {found.Owner.Schema}"
         : T.FoundIn(T.Name(found.Kind), found.Owner.Name, found.Owner.Schema);
 
@@ -289,6 +294,7 @@ internal sealed class Palette : UserControl
         FoundKind.Column => IconKind.Columns3,
         FoundKind.ForeignKey => IconKind.Link,
         FoundKind.Index => IconKind.ListTree,
+        >= FoundKind.Function => StoredTab.IconOf(StoredKind.Function + (kind - FoundKind.Function)),
         _ => IconKind.Key,
     };
 

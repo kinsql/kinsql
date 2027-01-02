@@ -421,9 +421,70 @@ internal sealed class SpanishTexts : Texts
         Core.Connections.FoundKind.PrimaryKey => PrimaryKeyWord,
         Core.Connections.FoundKind.UniqueKey => "Clave única",
         Core.Connections.FoundKind.ForeignKey => ForeignKeyWord,
+        Core.Connections.FoundKind.Function => "Función",
+        Core.Connections.FoundKind.Aggregate => "Función de agregación",
+        Core.Connections.FoundKind.WindowFunction => "Función de ventana",
+        Core.Connections.FoundKind.Procedure => "Procedimiento",
+        Core.Connections.FoundKind.Trigger => "Disparador",
+        Core.Connections.FoundKind.Sequence => "Secuencia",
+        Core.Connections.FoundKind.Event => "Evento",
         _ => IndexWord,
     };
-    public override string WriteAName => "Escribe una parte del nombre de una tabla, una vista, una columna, una clave o un índice.";
+    public override string ShortName(Core.Connections.StoredKind kind) => kind switch
+    {
+        Core.Connections.StoredKind.Aggregate => "agregación",
+        Core.Connections.StoredKind.WindowFunction => "ventana",
+        _ => Name(Core.Connections.FoundKind.Function + (int)kind),
+    };
+    public override string Names(Core.Connections.StoredKind kind) => kind switch
+    {
+        Core.Connections.StoredKind.Procedure => "Procedimientos",
+        Core.Connections.StoredKind.Trigger => "Disparadores",
+        Core.Connections.StoredKind.Sequence => "Secuencias",
+        Core.Connections.StoredKind.Event => "Eventos",
+        _ => "Funciones",
+    };
+    public override string Name(Core.Connections.StoredFactKind kind) => kind switch
+    {
+        Core.Connections.StoredFactKind.Moment => "Cuándo",
+        Core.Connections.StoredFactKind.State => "Estado",
+        Core.Connections.StoredFactKind.Scheduler => "Programador del servidor",
+        Core.Connections.StoredFactKind.Schedule => "Programación",
+        Core.Connections.StoredFactKind.Starts => "Empieza",
+        Core.Connections.StoredFactKind.Ends => "Termina",
+        Core.Connections.StoredFactKind.LastRun => "Última ejecución",
+        Core.Connections.StoredFactKind.Completion => "Al terminar",
+        Core.Connections.StoredFactKind.TimeZone => "Zona horaria",
+        Core.Connections.StoredFactKind.Arguments => "Argumentos",
+        Core.Connections.StoredFactKind.Returns => "Devuelve",
+        Core.Connections.StoredFactKind.Language => "Lenguaje",
+        Core.Connections.StoredFactKind.Behavior => "Comportamiento",
+        Core.Connections.StoredFactKind.DataAccess => "Acceso a datos",
+        Core.Connections.StoredFactKind.Security => "Se ejecuta con los permisos de",
+        Core.Connections.StoredFactKind.DataType => "Tipo de dato",
+        Core.Connections.StoredFactKind.Start => "Primer número",
+        Core.Connections.StoredFactKind.Increment => "Incremento",
+        Core.Connections.StoredFactKind.Minimum => "Mínimo",
+        Core.Connections.StoredFactKind.Maximum => "Máximo",
+        Core.Connections.StoredFactKind.Cache => "Números en memoria",
+        Core.Connections.StoredFactKind.Cycle => "Vuelve a empezar al final",
+        Core.Connections.StoredFactKind.LastValue => "Último número entregado",
+        Core.Connections.StoredFactKind.NextValue => "Siguiente número por reservar",
+        Core.Connections.StoredFactKind.Column => "Columna",
+        Core.Connections.StoredFactKind.Owner => "Propietario",
+        Core.Connections.StoredFactKind.Created => "Creación",
+        Core.Connections.StoredFactKind.Changed => "Último cambio",
+        _ => "Comentario",
+    };
+    public override string NothingThatIsSeen => "Nada que esta cuenta pueda ver";
+    public override string DefinitionHidden => "Sin permiso para ver la definición";
+    public override string DefinitionHiddenText => "Existe, pero el servidor no muestra su texto a esta cuenta. Su propietario o un administrador del servidor puede dar ese permiso.";
+    public override string StoredMissing(string name) => $"{name} no está";
+    public override string StoredMissingText => "Se eliminó o cambió de nombre, o esta cuenta ya no puede verlo.";
+    public override string NoPermissionToSee => "Sin permiso para verlo";
+    public override string NoneYet => "Todavía no hay";
+    public override string CallsFunction => "Llama a la función";
+    public override string WriteAName => "Escribe una parte del nombre de una tabla, una columna, un índice, una función, un disparador o cualquier otro objeto.";
     public override string Searching => "Buscando…";
     public override string FoundCount(int count, bool hasMore) => hasMore ? $"Los primeros {Number(count)} resultados. Hay más." : count == 1 ? "1 resultado" : $"{Number(count)} resultados";
     public override string ShowMore => "Mostrar más resultados";

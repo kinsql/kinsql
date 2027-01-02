@@ -134,6 +134,7 @@ public sealed partial class ExplorerView : UserControl
     private void Open(ExplorerRow row)
     {
         if (row.IsData) _ = Model.OpenTableAsync(row);
+        else if (row.Stored is { } stored) _ = Model.OpenStoredAsync(row.Connection, stored);
         else _ = Model.Explorer.ToggleAsync(row);
     }
 
@@ -142,6 +143,8 @@ public sealed partial class ExplorerView : UserControl
         if (Selected is not { } row) return;
         if (e.Key == Key.Enter) Open(row);
         else if (e.Key == Key.Right && row.CanExpand && !row.IsExpanded) _ = Model.Explorer.ExpandAsync(row);
+        // It is still being read, and nobody wants it any more.
+        else if (e.Key == Key.Left && row.Loading != null) _ = Model.Explorer.ToggleAsync(row);
         else if (e.Key == Key.Left && row.IsExpanded) Model.Explorer.Collapse(row);
         else if (e.Key == Key.Left && row.Parent is { } parent) Model.Explorer.Selected = parent;
         else if (e.Key == Key.F5) _ = Model.Explorer.RefreshAsync(row);
@@ -164,6 +167,7 @@ public sealed partial class ExplorerView : UserControl
             Add(t.ViewRows, IconKind.Columns3, () => _ = Model.OpenTableAsync(row));
             Add(isView ? t.ViewDefinition : t.ViewStructure, isView ? IconKind.CodeXml : IconKind.ListTree, () => _ = Model.OpenTableAsync(row, isView ? TablePart.Definition : TablePart.Structure));
         }
+        if (row.Stored is { } stored) Add(t.ViewDefinition, IconKind.CodeXml, () => _ = Model.OpenStoredAsync(connection, stored));
         if (row.Kind is ExplorerKind.Schema or ExplorerKind.Tables) Add(t.NewTableLabel, IconKind.Plus, () => Model.NewTable(connection, row.Schema), connection.CanWrite);
         Add(t.NewQuery, IconKind.SquarePen, () => Model.Open(connection, row.Schema));
         if (row.IsConnection || row.Kind == ExplorerKind.Schema) Add(t.RunFile, IconKind.Play, () => _ = Model.RunFileAsync(row), connection.CanWrite);
@@ -175,7 +179,7 @@ public sealed partial class ExplorerView : UserControl
             if (row.Object is { Kind: Core.Connections.ObjectKind.Table }) Add(t.ImportCsv, IconKind.Upload, () => _ = Model.ImportCsvAsync(row), connection.CanWrite);
         }
         Separate();
-        if (!row.IsConnection && !row.IsGroup) Add(t.CopyName, IconKind.Copy, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(row.Name));
+        if (!row.IsConnection && !row.IsGroup) Add(t.CopyName, IconKind.Copy, () => _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(row.Stored?.Name ?? row.Name));
         if (connection.IsConnected) Add(t.Refresh, IconKind.RefreshCw, () => _ = Model.Explorer.RefreshAsync(row));
         if (row.IsData && Window is { } window)
         {
