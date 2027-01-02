@@ -45,6 +45,8 @@ public sealed partial class QueryView : UserControl
         _filtering.Stop();
         ResultFilter.TextChanged += (_, _) => { _filtering.Stop(); _filtering.Start(); };
         Results.Seen += ShowRange;
+        Value.Watch(Results);
+        ResultActions.Children.Add(Value.MakeButton());
         Results.EditRefused += () =>
         {
             _wantsToEdit = true;

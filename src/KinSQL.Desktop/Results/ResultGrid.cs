@@ -52,7 +52,14 @@ public sealed class ResultGrid : Grid
         _editor.AddHandler(KeyDownEvent, OnEditorKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _editor.LostFocus += (_, _) => CloseEditor(true);
         _cells.ContextRequested += OnMenu;
+        _cells.Chosen += () => Chosen?.Invoke();
     }
+
+    /// <summary>Another cell is selected, or its value is another one.</summary>
+    internal event Action? Chosen;
+
+    /// <summary>Somebody wants to see the whole value of the selected cell.</summary>
+    internal event Action? ValueAsked;
 
     /// <summary>Other rows are seen, or there are more.</summary>
     public event Action? Seen;
@@ -89,6 +96,7 @@ public sealed class ResultGrid : Grid
     }
 
     public long SelectedRow => _cells.SelectedRow;
+    public int SelectedColumn => _cells.SelectedColumn;
 
     /// <summary>Adds a row over the others, where the user can write.</summary>
     public void AddRow()
@@ -178,6 +186,7 @@ public sealed class ResultGrid : Grid
         var menu = new ContextMenu();
         var (row, column) = (_cells.SelectedRow, _cells.SelectedColumn);
         Add(t.Copy, IconKind.Copy, true, () => _ = _cells.CopyAsync());
+        if (ValueAsked is { } see) Add(t.SeeWholeValue, IconKind.Eye, true, see);
         if (_cells.HeaderPressed is { } sort && Store is { } store) Add(t.SortBy(store.Columns[column].Name), IconKind.ArrowDownWideNarrow, true, () => sort(column));
         if (Edits is { } edits)
         {
@@ -282,6 +291,7 @@ public sealed class ResultGrid : Grid
         /// <summary>The cells are in another place of the screen.</summary>
         public event Action? Moved;
         public event Action<string?>? EditAsked;
+        public event Action? Chosen;
 
         private RowEdits? _edits;
         private double _rowHeight = 31;
@@ -423,6 +433,7 @@ public sealed class ResultGrid : Grid
             Refresh();
             var count = (_store?.RowCount ?? 0) + (_edits?.Added ?? 0);
             if (_selectedRow >= count) _selectedRow = count - 1;
+            Chosen?.Invoke();
         }
 
         /// <summary>Where a cell is, if it can be seen.</summary>
@@ -470,6 +481,7 @@ public sealed class ResultGrid : Grid
                 _selectedRow = -1;
                 _selectedColumn = 0;
                 Refresh();
+                Chosen?.Invoke();
             }
         }
 
@@ -483,6 +495,7 @@ public sealed class ResultGrid : Grid
                 (_widths, _setByUser, _selectedRow, _selectedColumn) = ([.. value.Widths], [.. value.SetByUser], value.Row, value.Column);
                 (_top, _left, _sized) = (value.Top, value.Left, true);
                 Refresh();
+                Chosen?.Invoke();
             }
         }
 
@@ -581,7 +594,7 @@ public sealed class ResultGrid : Grid
         /// <summary>Numbers and dates are read better if all their digits are as wide.</summary>
         private Typeface FaceOf(int column) => _store!.Columns[column] is { IsNumber: true } or { IsDate: true } ? Mono : Regular;
 
-        private static string OneLine(string text)
+        public static string OneLine(string text)
         {
             foreach (var c in text)
             {
@@ -682,7 +695,7 @@ public sealed class ResultGrid : Grid
         }
 
         /// <summary>What the server writes if nothing is given.</summary>
-        private string DefaultOf(int column) => _edits?.Table.Columns[column] switch
+        public string DefaultOf(int column) => _edits?.Table.Columns[column] switch
         {
             { IsAuto: true } => Texts.Current.Automatic,
             { Default: { Length: > 0 } value } => OneLine(value.Length > 80 ? value[..80] : value),
@@ -968,6 +981,7 @@ public sealed class ResultGrid : Grid
             var left = start < _left ? start : start + _shown[column] > _left + room ? Math.Min(start, start + _shown[column] - room) : _left;
             ScrollTo(top, left);
             InvalidateVisual();
+            Chosen?.Invoke();
         }
     }
 

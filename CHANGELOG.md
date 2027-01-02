@@ -7,6 +7,12 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ### Added
 
+- A panel with the whole value of the selected cell, next to the rows of a query or of a table. It opens with its button, with
+  "See the whole value" in the menu of a cell, or with Ctrl+I, which can be changed. It says if the value is NULL, an empty text, only
+  spaces, a text, a JSON or binary. A JSON is seen with indentation, or as it was received, and its numbers, its keys and
+  their order never change. Binary is seen in hexadecimal. A large value is seen by parts, and it is always said which part it is.
+- The same panel shows the whole record: all the columns of the selected row, one below another.
+- The value of the panel can be copied as it is, copied as it is seen, or saved in a file. Nothing is asked to the server.
 - Search the whole connection without opening the explorer, with `Ctrl+P`, with an `@` in the palette, or with Enter in the box of the
   explorer. It finds tables, views, columns, keys and indexes by a part of their name, says which table each one belongs to, and opens
   it there. The server does the search, so it finds only what the account can see.
@@ -37,7 +43,16 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - In MariaDB, a query with double quotes inside a text still cannot be explained, because the server writes its plan wrongly.
 - In MySQL and MariaDB the driver writes the values inside the text that it sends, so the server can show them in its own logs.
 
-## 0.1.0-beta.2 - not published yet
+## 0.1.0-beta.2 - 2027-01-01
+
+Only corrections, most of them about production and privacy. **Only for databases of development and tests.** Windows x64 is the one that is supported.
+
+### Known limits
+
+- The ones of `0.1.0-beta.1` are the same, except those that are corrected here. It has not been tested for eight hours without stopping, and the
+  installer is not signed.
+- In production, with a transaction open in MySQL or MariaDB, each query asks before it runs, also `SELECT 1`. A script asks once.
+- An update that is stopped in the middle was tried, but not in the exact moment in which the files are changed.
 
 ### Changed
 

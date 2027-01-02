@@ -326,6 +326,51 @@ public abstract class Texts
     public abstract string Next { get; }
     public abstract string ResizeResults { get; }
     public abstract string FilterResults { get; }
+
+    // The whole value of a cell
+    public abstract string ShowValue { get; }
+    public abstract string SeeWholeValue { get; }
+    public abstract string ResizeValue { get; }
+    public abstract string CloseValue { get; }
+    public abstract string ValueOrRecord { get; }
+    public abstract string RecordWord { get; }
+    public abstract string NoCell { get; }
+    public abstract string NoCellText { get; }
+    public abstract string ValueNotRead { get; }
+    public abstract string PlainText { get; }
+    public abstract string LongText { get; }
+    public abstract string OnlySpaces { get; }
+    public abstract string EmptyText { get; }
+    public abstract string EmptyTextHelp { get; }
+    public abstract string Binary { get; }
+    public abstract string EmptyBinary { get; }
+    public abstract string EmptyBinaryHelp { get; }
+    public abstract string NullHelp { get; }
+    public abstract string NoValueYet { get; }
+    public abstract string NotSavedYet { get; }
+    public abstract string NotSavedHelp { get; }
+    public abstract string NotJson { get; }
+    public abstract string JsonShape { get; }
+    public abstract string Indented { get; }
+    public abstract string AsReceived { get; }
+    public abstract string CopyExact { get; }
+    public abstract string CopyAsSeen { get; }
+    public abstract string SaveValue { get; }
+    public abstract string CopiedWithNul { get; }
+    public abstract string NotCopied { get; }
+    public abstract string TooLongToCopy { get; }
+    public abstract string Saving { get; }
+    public abstract string PartWord { get; }
+    public abstract string PreviousPart { get; }
+    public abstract string NextPart { get; }
+    public abstract string RowNumber(long row);
+    public abstract string Characters(long count);
+    public abstract string ByteCount(long count);
+    public abstract string NotJsonText(long line, long at);
+    public abstract string PartsCount(int count);
+    public abstract string PartRange(long first, long last, long all);
+    public abstract string ValueSaved(string file);
+
     public abstract string CopyError { get; }
     public abstract string Messages { get; }
     public abstract string InProgress { get; }
