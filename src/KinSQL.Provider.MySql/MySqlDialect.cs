@@ -67,6 +67,9 @@ public sealed class MySqlDialect : SqlDialect
     // The locks of LOCK TABLES end when the next transaction starts, so they would protect nothing.
     protected override bool IsNotFollowed(IReadOnlyList<string> words) => words[0] is "lock" or "unlock" or "delimiter";
 
+    // How a transaction was started cannot be changed, and there is nothing else that refuses what a function writes.
+    public override bool GuardsReadsInTransactions => false;
+
     public override string DefaultRow => "() VALUES ()";
 
     private static bool StartsWithAny(string type, ReadOnlySpan<string> words)

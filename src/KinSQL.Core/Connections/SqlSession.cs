@@ -116,8 +116,12 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
     /// <param name="write">
     /// Lets it change things. Without an open transaction, what it does is saved when it ends.
     /// </param>
+    /// <param name="mayChange">
+    /// It is accepted that a read changes something if the server cannot refuse it. Without this, it does not run when
+    /// <see cref="GuardsReads"/> is false.
+    /// </param>
     /// <exception cref="QueryRefusedException">It could change something and it was not started as a write, or it cannot run.</exception>
-    public QueryRun Start(string sql, bool write = false, long maxResultBytes = 4L * 1024 * 1024 * 1024)
+    public QueryRun Start(string sql, bool write = false, long maxResultBytes = 4L * 1024 * 1024 * 1024, bool mayChange = false)
     {
         var info = write ? Dialect.Classify(sql) : new StatementInfo(StatementKind.Read) { Refusal = Dialect.RefuseToRead(sql) };
         if (info.Refusal is { } refusal) throw new QueryRefusedException(refusal);
@@ -125,6 +129,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         if (write && !settings.CanWrite) throw new QueryRefusedException(new(RefusalReason.ReadOnlyConnection));
         if (info.Commits && Transaction == TransactionState.Open) throw new QueryRefusedException(new(RefusalReason.CommitsTransaction));
         CheckTransaction();
+        if (!write) CheckGuard(mayChange);
         if (_running is { Completion.IsCompleted: false }) throw new InvalidOperationException("A query is already running");
         return _running = new QueryRun((run, cancel) => FetchAsync(sql, write ? info : null, new StoreTarget(maxResultBytes), run, cancel));
     }

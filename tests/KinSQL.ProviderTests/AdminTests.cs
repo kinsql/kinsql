@@ -1,6 +1,7 @@
 using KinSQL.Core.Admin;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
+using KinSQL.Core.Sql;
 using Xunit;
 
 namespace KinSQL.ProviderTests;
@@ -106,7 +107,7 @@ public abstract partial class ServerTests
     [Fact]
     public async Task ListsTheSessionsAndStopsThem()
     {
-        await using var session = await Open();
+        await using var session = await OpenToWrite();
         await using var other = await Open();
         var own = await Find(session, process => process.IsOwn);
         Assert.Equal(session.ProcessId, own.Id);
@@ -127,6 +128,16 @@ public abstract partial class ServerTests
         // What was seen is not what it runs now, or who has that number now.
         Assert.False(await session.StopAsync(idle, false, Timeout));
         Assert.False(await session.StopAsync(busy with { SessionMark = Provider.Id == "postgresql" ? "2020-01-01" : "nobody@nowhere" }, true, Timeout));
+        // A connection that only reads sees it, and cannot stop it.
+        await using (var reading = await Open())
+        {
+            Assert.Equal(busy.Id, (await Find(reading, process => process.Id == busy.Id)).Id);
+            foreach (var ends in (bool[])[false, true])
+            {
+                var refused = await Assert.ThrowsAsync<QueryRefusedException>(() => reading.StopAsync(busy, ends, Timeout));
+                Assert.Equal(RefusalReason.ReadOnlyConnection, refused.Refusal.Reason);
+            }
+        }
         Assert.False(run.Completion.IsCompleted);
         Assert.True(await session.StopAsync(busy, false, Timeout));
         await Ends(run, QueryOutcome.Failed);

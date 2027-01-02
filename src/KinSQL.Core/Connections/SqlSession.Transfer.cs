@@ -11,10 +11,12 @@ public abstract partial class SqlSession
 {
     /// <summary>Runs a query that only reads and writes its rows to a file.</summary>
     /// <param name="file">It gets its name only if all the rows arrived. It is closed at the end.</param>
-    public QueryRun Export(string sql, RowFile file)
+    /// <param name="mayChange">Like in <see cref="Start"/>.</param>
+    public QueryRun Export(string sql, RowFile file, bool mayChange = false)
     {
         if (Dialect.RefuseToRead(sql) is { } refusal) throw new QueryRefusedException(refusal);
         CheckTransaction();
+        CheckGuard(mayChange);
         if (_running is { Completion.IsCompleted: false }) throw new InvalidOperationException("A query is already running");
         return _running = new QueryRun(async (run, cancel) =>
         {

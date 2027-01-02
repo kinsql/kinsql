@@ -62,7 +62,13 @@ public sealed partial class MainModel : ViewModel, ITabHost
         Tabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoTabs));
         SelectedTab = Tabs.FirstOrDefault();
         ReadSaved();
-        _ = WriteAsync(data => data.ForgetHistory(Settings.HistoryDays));
+        _ = WriteAsync(data =>
+        {
+            // What the preferences do not keep can still be there, if it was closed by force or another window had the tabs.
+            var isLeft = data.ForgetHistory(Settings.HistoryDays) && Settings.HistoryDays == 0;
+            if (!Settings.KeepsTabs) isLeft |= data.ForgetDrafts();
+            if (isLeft) data.Clean();
+        });
         _progress = new(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { foreach (var tab in Tabs) tab.ShowProgress(); });
         _saving = new(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => _ = SaveDraftsAsync(all: false));
         _progress.Start();
@@ -729,7 +735,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public async Task DeleteSavedAsync(SavedQuery query)
     {
         if (!await _dialogs.ConfirmAsync(T.DeleteQuery(query.Name), T.Delete)) return;
-        await WriteAsync(data => data.DeleteSavedQuery(query.Id));
+        await WriteAsync(data =>
+        {
+            data.DeleteSavedQuery(query.Id);
+            data.Clean();
+        });
         ReadSaved();
     }
 
@@ -743,7 +753,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public async Task ClearHistoryAsync()
     {
         if (!await _dialogs.ConfirmAsync(T.ClearHistoryQuestion, T.ClearHistory)) return;
-        await WriteAsync(data => data.ClearHistory());
+        await WriteAsync(data =>
+        {
+            data.ClearHistory();
+            data.Clean();
+        });
     }
 
     public bool CanKeepSecrets => _secrets.IsAvailable;
@@ -752,14 +766,23 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public void KeepHistory(int days)
     {
         Settings.HistoryDays = days;
-        _ = WriteAsync(data => data.ForgetHistory(days));
+        _ = WriteAsync(data =>
+        {
+            if (data.ForgetHistory(days)) data.Clean();
+        });
     }
 
     public void KeepTabs(bool keep)
     {
         Settings.KeepsTabs = keep;
         _savedOrder = null;
-        if (!keep) _ = WriteAsync(data => data.KeepDrafts([]));
+        if (!keep)
+        {
+            _ = WriteAsync(data =>
+            {
+                if (data.ForgetDrafts()) data.Clean();
+            });
+        }
         // They are written again, because what was saved is not there any more.
         else foreach (var tab in Queries) tab.MarkUnsaved();
     }
@@ -773,7 +796,11 @@ public sealed partial class MainModel : ViewModel, ITabHost
         }
         foreach (var connection in Connections.ToList()) await ForgetConnectionAsync(connection);
         _trusted.Clear();
-        await WriteAsync(data => data.Clear());
+        await WriteAsync(data =>
+        {
+            data.Clear();
+            data.Clean();
+        });
         ReadSaved();
     }
 

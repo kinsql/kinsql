@@ -17,6 +17,27 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Enter in the box of the explorer searches in the server, and not only in what was already read.
 - A new shortcut does not work if its keys were already given to something else.
 
+## 0.1.0-beta.2 - not published yet
+
+### Changed
+
+- In MySQL and MariaDB, with a transaction open, every query that looks like a read is confirmed before it runs, if the connection is of
+  production or confirms its changes. The server cannot refuse there what a function writes, and before it ran without asking. It is
+  also asked in scripts, when exporting, and when the rows are read again after saving edits.
+- A connection that only reads cannot stop the query or the session of another person any more. It still sees them, and says that the
+  changes have to be allowed first. The question now names the server, and nothing is sent if the connection changed in the meantime.
+- In PostgreSQL, a connection that only reads also refuses the functions that run the SQL of a text, like `query_to_xml`, and the names
+  written with `U&"…"`: they could hide a function that stops a session.
+- The documents explain the two ways to export, how to work with sensitive SQL, which versions get corrections, and what "supported",
+  "preview" and "experimental" mean. Vulnerabilities can also be reported in private in GitHub.
+
+### Fixed
+
+- Turning off the history or the recovery of the tabs, and clearing the history, hid what was saved but did not take it at once out of
+  the file of the local data. Now it does, also when a saved query is deleted and with **Delete everything**.
+- If KinSQL was closed by force, or there was another one open, the tabs could stay in that file after turning off their recovery.
+- The texts about exporting, the history and the local data say what really happens.
+
 ## 0.1.0-beta.1 - 2026-12-31
 
 The first version that anybody can download. It does the same as `0.1.0-alpha.1`, with two corrections. **Only for databases of development and tests.** Windows x64 is the one that is supported.

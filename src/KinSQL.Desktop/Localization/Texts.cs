@@ -164,6 +164,10 @@ public abstract class Texts
     public abstract string ConfirmEdits(int count, string name, bool isProduction);
     public abstract string ConfirmWrites(int count, string name, bool isProduction, bool isBroad);
     public abstract string HiddenWrite(string name);
+    /// <param name="address">Where the server is.</param>
+    public abstract string ConfirmReads(int count, string name, string address, bool isProduction);
+    /// <summary>The edits were saved, and the rows that are seen are the ones from before.</summary>
+    public abstract string NotReadAgain { get; }
     public abstract string Conflict(ConflictReason reason, long row, string detail);
     public abstract string NotEditable(NotEditableReason reason);
     /// <param name="rows">Null if it gave no result.</param>
@@ -1060,9 +1064,12 @@ public abstract class Texts
 
     public abstract string EditNeedsWriting { get; }
 
-    public abstract string StopIsNotReading { get; }
-    public abstract string StopIsNotReadingText { get; }
+    public abstract string StopNeedsWriting { get; }
+    public abstract string StopNeedsWritingText { get; }
+    public abstract string StopNotSent { get; }
+    public abstract string StopNotSentText { get; }
     public abstract string HiddenWritesInTransaction { get; }
+    public abstract string ReadsAskInTransaction { get; }
 
     public abstract string PartCanStay { get; }
 

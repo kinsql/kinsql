@@ -21,6 +21,7 @@ internal sealed class ProcessesPage : ToolPage
     private readonly ContentControl _detail = new();
     private readonly Control _page;
     private IReadOnlyList<ServerProcess> _all = [];
+    private bool _canStop;
 
     public ProcessesPage(PageTab tab, MainWindow window) : base(tab, window, T.ProcessesTitle)
     {
@@ -49,6 +50,7 @@ internal sealed class ProcessesPage : ToolPage
                 _list.At(0, 1), split.At(0, 2), _detail.At(0, 3),
             },
         }, 450);
+        if (tab.Connection is { } connection) tab.Follow(connection, () => { if (connection.CanWrite != _canStop) ShowDetail(_list.Selected); });
     }
 
     private static string Text(long id) => id.ToString(CultureInfo.InvariantCulture);
@@ -111,7 +113,8 @@ internal sealed class ProcessesPage : ToolPage
         var isActive = process.State == ProcessState.Active;
         var bar = Ui.Spread(Ui.Row(9, Ui.Line(T.SessionTitle(process.Id), "section"), StateOf(process)));
         var actions = (StackPanel)bar.Children[0];
-        if (!process.IsOwn)
+        _canStop = Connection.CanWrite;
+        if (!process.IsOwn && _canStop)
         {
             if (isActive) actions.Children.Add(Ui.Line(T.KeepsConnection, "muted"));
             actions.Children.Add(isActive
@@ -119,6 +122,13 @@ internal sealed class ProcessesPage : ToolPage
                 : Ui.Button(T.EndSessionMore, () => _ = StopAsync(process), IconKind.CircleStop, name: "StopProcessButton"));
         }
         var left = Ui.Column(10);
+        if (!process.IsOwn && !_canStop)
+        {
+            var note = Ui.Note("", IconKind.Lock, T.StopNeedsWriting, T.StopNeedsWritingText);
+            note.Name = "StopNote";
+            left.Children.Add(note);
+            actions.Children.Add(Ui.Button(T.AllowWriting, () => _ = Window.Model.AllowWritingAsync(Connection, true), name: "AllowStopButton"));
+        }
         if (process.IsBlocked) left.Children.Add(Ui.Note("warn", IconKind.Lock, T.WaitsFor(Ids(process.BlockedBy))));
         if (_all.Where(other => other.BlockedBy.Contains(process.Id)).Select(other => other.Id).ToList() is { Count: > 0 } waiting) left.Children.Add(Ui.Note("warn", IconKind.Lock, T.Blocks(Ids(waiting))));
         var details = new List<(string, string)>();
@@ -148,12 +158,14 @@ internal sealed class ProcessesPage : ToolPage
 
     private async Task StopAsync(ServerProcess process)
     {
+        var connection = Connection;
+        if (!connection.CanWrite) return;
         var isActive = process.State == ProcessState.Active;
         var ends = !isActive;
         SqlSession session;
         try
         {
-            session = await Tab.SessionAsync(Connection);
+            session = await Tab.SessionAsync(connection);
         }
         catch (Exception error)
         {
@@ -175,10 +187,8 @@ internal sealed class ProcessesPage : ToolPage
             content.Children.Add(Ui.Note("warn", IconKind.Lock, T.StillBlocked, T.StillBlockedText(blocker.Id, NameOf(blocker).ToLowerInvariant(), blocker.InState is { } since ? T.Clock(since) : "–", process.Id),
                 Ui.Button(T.SeeSession(blocker.Id), () => { next = blocker; dialog.Close(false); }, name: "SeeBlockerButton")));
         }
-        // The mode is about the data. This is a power over the server, and it is asked apart.
-        if (!Connection.CanWrite) content.Children.Add(Ui.Note("warn", IconKind.ShieldCheck, T.StopIsNotReading, T.StopIsNotReadingText).Named(T.StopIsNotReading));
-        if (Connection.Profile.Environment == DatabaseEnvironment.Production) content.Children.Add(Ui.Note("bad", IconKind.TriangleAlert, T.IsProductionTitle(Connection.Name), T.IsProductionText));
-        var who = new List<string> { process.User };
+        if (connection.Profile.Environment == DatabaseEnvironment.Production) content.Children.Add(Ui.Note("bad", IconKind.TriangleAlert, T.IsProductionTitle(connection.Name), T.IsProductionText));
+        var who = new List<string> { $"{connection.Name} ({connection.Address})", process.User };
         if (process.Application.Length > 0) who.Add(process.Application);
         if (process.InState is { } time) who.Add(isActive ? T.RunningFor(T.Clock(time)) : $"{NameOf(process)} {T.Clock(time)}");
         dialog = new(isActive ? T.StopQueryOf(process.Id) : T.EndSessionOf(process.Id), content, isActive ? T.CancelQuery : T.EndSession, width: 540)
@@ -186,7 +196,7 @@ internal sealed class ProcessesPage : ToolPage
             Icon = IconKind.CircleStop,
             Back = T.BackWord,
             IsWarning = true,
-            NeedsClick = ends || !Connection.CanWrite,
+            NeedsClick = ends,
             Subtitle = string.Join(" · ", who),
         };
         var accepted = await Window.ShowAsync(dialog);
@@ -197,6 +207,12 @@ internal sealed class ProcessesPage : ToolPage
             _list.Selected = _all.FirstOrDefault(other => other.Id == next.Id);
         }
         if (!accepted) return;
+        // While it was asked, the connection can have gone back to only reading, or be now of another server.
+        if (!connection.CanWrite || !Tab.IsUsing(session))
+        {
+            Say("warn", T.StopNotSent, T.StopNotSentText);
+            return;
+        }
         try
         {
             var stopped = await Ask(() => session.StopAsync(process, ends, Tab.Closed.Token));
@@ -214,7 +230,7 @@ internal sealed class ProcessesPage : ToolPage
             ends = all;
             if (dialog == null) return;
             dialog.Accept = all ? T.EndSession : T.CancelQuery;
-            dialog.NeedsClick = all || !Connection.CanWrite;
+            dialog.NeedsClick = all;
         }
     }
 }
