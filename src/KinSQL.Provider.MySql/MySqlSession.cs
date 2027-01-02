@@ -185,8 +185,9 @@ internal sealed partial class MySqlSession : SqlSession
 
     public override async Task<IReadOnlyList<SchemaObject>> ListObjectsAsync(string schema, CancellationToken cancel = default)
     {
+        // MariaDB also has the sequences there.
         var rows = await ListAsync(
-            "SELECT TABLE_NAME, TABLE_TYPE LIKE '%VIEW%' FROM information_schema.TABLES WHERE TABLE_SCHEMA = @p0 ORDER BY TABLE_NAME", [schema], cancel);
+            "SELECT TABLE_NAME, TABLE_TYPE LIKE '%VIEW%' FROM information_schema.TABLES WHERE TABLE_SCHEMA = @p0 AND TABLE_TYPE <> 'SEQUENCE' ORDER BY TABLE_NAME", [schema], cancel);
         return rows.ConvertAll(row => new SchemaObject(schema, row[0]!, row[1] == "1" ? ObjectKind.View : ObjectKind.Table));
     }
 

@@ -38,8 +38,31 @@ public sealed class Catalog(SqlSession session)
         return links;
     }
 
+    public IReadOnlyList<StoredKind> StoredKinds => session.StoredKinds;
+
+    /// <summary>A list can be empty because of the permissions of the account.</summary>
+    public bool HidesForbidden => session.HidesForbidden;
+
+    public Task<IReadOnlyList<StoredObject>> StoredAsync(string schema, StoredKind kind, CancellationToken cancel) => Once($"s\0{schema}\0{kind}", () => session.ListStoredAsync(schema, kind, cancel));
+
+    /// <summary>It is asked each time, so what is shown is what there is now.</summary>
+    public Task<StoredDetails?> InspectStoredAsync(StoredObject item, CancellationToken cancel) => Task.Run(() => session.InspectStoredAsync(item, cancel), cancel);
+
     /// <summary>How many objects a search gives each time.</summary>
     public const int PageOfFound = 50;
+
+    /// <summary>While the first letters are written. If it fails, the search will say why.</summary>
+    public async Task PrepareSearchAsync(CancellationToken cancel)
+    {
+        try
+        {
+            await Task.Run(() => session.PrepareSearchAsync(cancel), cancel);
+        }
+        catch (Exception)
+        {
+            // Nobody waits for it.
+        }
+    }
 
     /// <summary>The server looks for them, and nothing of it is remembered.</summary>
     public Task<FoundPage> SearchAsync(string text, int offset, CancellationToken cancel) => Task.Run(() => session.SearchAsync(text, offset, PageOfFound, cancel), cancel);
@@ -56,6 +79,7 @@ public sealed class Catalog(SqlSession session)
     {
         _version++;
         _known.Clear();
+        session.ForgetSearch();
     }
 
     private async Task<T> Once<T>(string key, Func<Task<T>> ask)

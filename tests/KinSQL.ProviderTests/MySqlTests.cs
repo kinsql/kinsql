@@ -99,6 +99,164 @@ public class MySqlTests : ServerTests
         return await reader.ReadAsync(Timeout) && reader.GetString(1).Length > 0;
     }
 
+    protected override Task MakeTrigger(string name, string table) => Admin($"CREATE TRIGGER {Provider.Dialect.Quote(name)} BEFORE INSERT ON {Provider.Dialect.Quote(table)} FOR EACH ROW SET NEW.n = 1");
+
+    private static Dictionary<StoredFactKind, string?> FactsOf(StoredDetails? details) => details!.Facts.ToDictionary(fact => fact.Kind, fact => fact.Value);
+
+    [Fact]
+    public async Task ShowsRoutinesAndEvents()
+    {
+        const string body = "BEGIN\n  -- it's 100%\n  IF a > 1 THEN SET b = 2; END IF;\nEND";
+        await Admin($"CREATE PROCEDURE `do it` (IN a INT, INOUT b DECIMAL(10,2)) SQL SECURITY INVOKER COMMENT 'It''s ñ' {body}");
+        await Admin("CREATE FUNCTION `do it` (x INT, y VARCHAR(20)) RETURNS VARCHAR(30) DETERMINISTIC RETURN CONCAT(x, y)");
+        await Admin("CREATE EVENT `every night` ON SCHEDULE EVERY 1 DAY STARTS '2037-01-01 03:00:00' DISABLE COMMENT 'Cleans' DO DELETE FROM t WHERE id < 0");
+        await using var session = await Open();
+        // The same name is a function and a procedure.
+        var function = Assert.Single(await session.ListStoredAsync(_database, StoredKind.Function, Timeout), item => item.Name != "change_it");
+        var procedure = Assert.Single(await session.ListStoredAsync(_database, StoredKind.Procedure, Timeout));
+        Assert.Equal((new(_database, "do it", StoredKind.Function), new(_database, "do it", StoredKind.Procedure)), (function, procedure));
+        var seen = await session.InspectStoredAsync(procedure, Timeout);
+        Assert.EndsWith(body, seen?.Sql);
+        var facts = FactsOf(seen);
+        Assert.Equal(("IN a int, INOUT b decimal(10,2)", "INVOKER", "It's ñ", "NOT DETERMINISTIC"),
+            (facts[StoredFactKind.Arguments]!.Replace("int(11)", "int"), facts[StoredFactKind.Security], facts[StoredFactKind.Comment], facts[StoredFactKind.Behavior]));
+        Assert.False(facts.ContainsKey(StoredFactKind.Returns));
+        facts = FactsOf(await session.InspectStoredAsync(function, Timeout));
+        Assert.Equal(("varchar(30)", "DETERMINISTIC"), (facts[StoredFactKind.Returns], facts[StoredFactKind.Behavior]));
+
+        var night = Assert.Single(await session.ListStoredAsync(_database, StoredKind.Event, Timeout));
+        facts = FactsOf(await session.InspectStoredAsync(night, Timeout));
+        Assert.Equal(("DISABLED", "EVERY 1 DAY", "", "Cleans"), (facts[StoredFactKind.State], facts[StoredFactKind.Schedule], facts[StoredFactKind.LastRun], facts[StoredFactKind.Comment]));
+        Assert.Contains(facts[StoredFactKind.Scheduler], new[] { "ON", "OFF", "DISABLED" });
+
+        Assert.Equal([FoundKind.Function, FoundKind.Procedure], (await session.SearchAsync("DO IT", 0, 1000, Timeout)).Items.Where(item => item.Owner.Schema == _database).Select(item => item.Kind));
+        Assert.Equal(night, (await session.SearchAsync("y night", 0, 1000, Timeout)).Items.Single(item => item.Owner.Schema == _database).Stored);
+        await Remake(session, procedure, "DROP PROCEDURE `do it`");
+        await Remake(session, function, "DROP FUNCTION `do it`");
+        await Remake(session, night, "DROP EVENT `every night`");
+    }
+
+    [Fact]
+    public async Task ASequenceIsNotATable()
+    {
+        await using var session = await Open();
+        if (!session.StoredKinds.Contains(StoredKind.Sequence))
+        {
+            // MySQL has none, and it is not the same as an empty list.
+            Assert.DoesNotContain("MariaDB", session.ServerVersion);
+            await Assert.ThrowsAsync<NotSupportedException>(() => session.ListStoredAsync(_database, StoredKind.Sequence, Timeout));
+            return;
+        }
+        await Admin("CREATE SEQUENCE `bill's %` START WITH 10 INCREMENT BY 5 MAXVALUE 1000 CACHE 20 CYCLE; CREATE TABLE minimum_value (cache_size INT, t_value INT)");
+        var sequence = Assert.Single(await session.ListStoredAsync(_database, StoredKind.Sequence, Timeout));
+        Assert.Equal(["minimum_value", "t"], (await session.ListObjectsAsync(_database, Timeout)).Select(item => item.Name));
+        Assert.Equal(["minimum_value", "t"], (await session.MeasureAsync(_database, Timeout)).Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["minimum_value", "t"], (await session.ReadModelAsync(_database, Timeout)).Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(sequence, (await session.SearchAsync("BILL'S %", 0, 50, Timeout)).Items.Single(item => item.Owner.Schema == _database).Stored);
+        // The columns of a sequence are not of a table, and the ones of a table with the same names are.
+        foreach (var text in new[] { "cache_s", "_value", "minimum_value" })
+            Assert.All((await session.SearchAsync(text, 0, 1000, Timeout)).Items.Where(item => item.Owner.Schema == _database), item => Assert.Equal("minimum_value", item.Owner.Name));
+        var facts = FactsOf(await session.InspectStoredAsync(sequence, Timeout));
+        Assert.Equal(("10", "5", "1000", "20", "YES"), (facts[StoredFactKind.NextValue], facts[StoredFactKind.Increment], facts[StoredFactKind.Maximum], facts[StoredFactKind.Cache], facts[StoredFactKind.Cycle]));
+        // To look at it takes no number.
+        Assert.Equal(10, await Count("SELECT NEXTVAL(`bill's %`)"));
+        Assert.Equal("110", FactsOf(await session.InspectStoredAsync(sequence, Timeout))[StoredFactKind.NextValue]);
+        await Remake(session, sequence, "DROP SEQUENCE `bill's %`");
+    }
+
+    /// <summary>The names of routines are compared apart from the ones of columns, and nobody has to notice.</summary>
+    [Fact]
+    public async Task FindsARoutineWithTheSameTextAsAColumn()
+    {
+        string[] names = ["Año_1", "ANO 1", "straße", "çé%", "a\\b", "[x]^{y}~", "日本語", "zz_año_1", "Ωmega", "it's"];
+        foreach (var name in names) await Admin($"CREATE PROCEDURE {Provider.Dialect.Quote(name)} () SELECT 1");
+        await Admin($"CREATE TABLE named ({string.Join(", ", names.Select(name => $"{Provider.Dialect.Quote(name)} INT"))})");
+        await using var session = await Open();
+        foreach (var text in names.Concat(["ano", "AÑO_1", "1", "_", "%", "STRAS", "CE", "\\", "ωM", "本", "O_", "^{Y", "@"]))
+        {
+            // The server can have many other databases.
+            var all = (await session.SearchAsync(text, 0, 1_000_000, Timeout)).Items;
+            var found = all.Where(item => item.Owner.Schema == _database).ToList();
+            Assert.Equal(found.Where(item => item.Kind == FoundKind.Column && item.Owner.Name == "named").Select(item => item.Name), found.Where(item => item.Kind == FoundKind.Procedure).Select(item => item.Name));
+        }
+
+        // By pages they are the same ones, each one once. A text that only this test has, because others make databases at the same time.
+        var mark = $"x{Guid.NewGuid():N}"[..11];
+        await Admin($"CREATE TABLE {mark}_t ({mark} INT, b_{mark} INT, {mark}_c INT, INDEX {mark}_i (b_{mark}))");
+        foreach (var name in new[] { mark, $"a_{mark}", $"{mark}_z", $"{mark}_b" }) await Admin($"CREATE PROCEDURE `{name}` () SELECT 1; CREATE FUNCTION `{name}` () RETURNS INT DETERMINISTIC RETURN 1");
+        session.ForgetSearch();
+        var pages = new List<FoundObject>();
+        for (var more = true; more;)
+        {
+            var page = await session.SearchAsync(mark, pages.Count, 2, Timeout);
+            pages.AddRange(page.Items);
+            more = page.HasMore;
+        }
+        Assert.Equal(
+        [
+            (FoundKind.Column, mark), (FoundKind.Function, mark), (FoundKind.Procedure, mark),
+            (FoundKind.Table, $"{mark}_t"), (FoundKind.Column, $"{mark}_c"), (FoundKind.Index, $"{mark}_i"), (FoundKind.Function, $"{mark}_b"), (FoundKind.Function, $"{mark}_z"), (FoundKind.Procedure, $"{mark}_b"), (FoundKind.Procedure, $"{mark}_z"),
+            (FoundKind.Column, $"b_{mark}"), (FoundKind.Function, $"a_{mark}"), (FoundKind.Procedure, $"a_{mark}"),
+        ], pages.Select(item => (item.Kind, item.Name)));
+    }
+
+    [Fact]
+    public async Task FindsANewRoutineAfterAChange()
+    {
+        await using var session = await Open();
+        Assert.Empty((await session.SearchAsync("brand_new", 0, 50, Timeout)).Items);
+        await Admin("CREATE PROCEDURE brand_new () SELECT 1");
+        session.ForgetSearch();
+        Assert.Single((await session.SearchAsync("brand_new", 0, 50, Timeout)).Items);
+    }
+
+    [Fact]
+    public async Task SaysWhenTheAccountCannotSeeADefinition()
+    {
+        var user = $"kinsql_{Guid.NewGuid():N}"[..20];
+        await Admin($"CREATE FUNCTION hidden_sum (a INT) RETURNS INT DETERMINISTIC RETURN a + 1; CREATE PROCEDURE hidden_work (a INT) SELECT a; CREATE PROCEDURE not_mine () SELECT 1");
+        await MakeTrigger("hidden_trigger", "t");
+        await Admin($"CREATE EVENT hidden_event ON SCHEDULE EVERY 1 DAY DISABLE DO DELETE FROM t; CREATE USER {user}@'%' IDENTIFIED BY 'kinsql-test'");
+        await Admin($"GRANT SELECT ON {_database}.t TO {user}@'%'; GRANT EXECUTE ON FUNCTION {_database}.hidden_sum TO {user}@'%'; GRANT EXECUTE ON PROCEDURE {_database}.hidden_work TO {user}@'%'");
+        try
+        {
+            StoredObject trigger = new(_database, "hidden_trigger", StoredKind.Trigger, Table: "t"), night = new(_database, "hidden_event", StoredKind.Event);
+            await using (var session = await Provider.OpenAsync(Settings with { User = user, Password = "kinsql-test" }, Timeout))
+            {
+                Assert.True(session.HidesForbidden);
+                foreach (var kind in new[] { StoredKind.Function, StoredKind.Procedure })
+                {
+                    // It is there, it can be run, and its text is not said.
+                    var details = await session.InspectStoredAsync(Assert.Single(await session.ListStoredAsync(_database, kind, Timeout)), Timeout);
+                    Assert.NotNull(details);
+                    Assert.Null(details.Sql);
+                    Assert.Contains("a int", FactsOf(details)[StoredFactKind.Arguments]);
+                }
+                Assert.Equal(["hidden_sum", "hidden_work"], (await session.SearchAsync("hidden", 0, 50, Timeout)).Items.Select(item => item.Name));
+                // The server does not say that these exist.
+                foreach (var kind in new[] { StoredKind.Trigger, StoredKind.Event }) Assert.Empty(await session.ListStoredAsync(_database, kind, Timeout));
+                Assert.Null(await session.InspectStoredAsync(trigger, Timeout));
+                Assert.Null(await session.InspectStoredAsync(night, Timeout));
+                await StillWorks(session);
+            }
+            await Admin($"GRANT TRIGGER, EVENT ON {_database}.* TO {user}@'%'");
+            await using var later = await Provider.OpenAsync(Settings with { User = user, Password = "kinsql-test" }, Timeout);
+            Assert.NotNull((await later.InspectStoredAsync(trigger, Timeout))?.Sql);
+            Assert.NotNull((await later.InspectStoredAsync(night, Timeout))?.Sql);
+            if (!later.StoredKinds.Contains(StoredKind.Sequence)) return;
+            // Its definition can be seen without the permission to read its numbers.
+            await Admin($"CREATE SEQUENCE hidden_numbers; GRANT INSERT ON {_database}.hidden_numbers TO {user}@'%'");
+            await using var last = await Provider.OpenAsync(Settings with { User = user, Password = "kinsql-test" }, Timeout);
+            var sequence = await last.InspectStoredAsync(Assert.Single(await last.ListStoredAsync(_database, StoredKind.Sequence, Timeout)), Timeout);
+            Assert.NotNull(sequence?.Sql);
+            Assert.Null(FactsOf(sequence)[StoredFactKind.NextValue]);
+        }
+        finally
+        {
+            await Admin($"DROP USER {user}@'%'");
+        }
+    }
+
     [Fact]
     public async Task FindsTheSameNameInEachDatabase()
     {

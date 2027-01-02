@@ -27,7 +27,7 @@ public sealed class MemoryTests : IDisposable
         {
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "CREATE TABLE a (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO a VALUES (1, 'one'), (2, 'two'); CREATE TABLE b (id INTEGER PRIMARY KEY, a_id INTEGER REFERENCES a (id))";
+            command.CommandText = "CREATE TABLE a (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO a VALUES (1, 'one'), (2, 'two'); CREATE TABLE b (id INTEGER PRIMARY KEY, a_id INTEGER REFERENCES a (id)); CREATE TRIGGER c AFTER INSERT ON a BEGIN SELECT 1; END";
             command.ExecuteNonQuery();
         }
         using (var data = new LocalData(Path.Combine(_folder, "data"))) data.Save(new Profile { Id = "shop", Name = "Shop", Provider = "sqlite", Database = file });
@@ -42,6 +42,7 @@ public sealed class MemoryTests : IDisposable
         foreach (var kind in Enum.GetValues<PageKind>().Where(kind => kind != PageKind.Plan)) await OpenAndCloseAsync(window, kind.ToString(), () => { model.OpenPage(kind); return Task.CompletedTask; }, closed);
         await OpenAndCloseAsync(window, "query", () => model.Open(model.Connections[0], "", "select * from a").RunAllAsync(), closed);
         await OpenAndCloseAsync(window, "new table", () => { model.NewTable(model.Connections[0], "main"); return Task.CompletedTask; }, closed);
+        await OpenAndCloseAsync(window, "trigger", () => model.OpenStoredAsync(model.Connections[0], new("main", "c", Core.Connections.StoredKind.Trigger, Table: "a")), closed);
         // The window remembers the last box that had the keyboard, and with it its page. It is only one.
         window.Explorer.FilterBox.Focus();
 

@@ -85,6 +85,21 @@ The goal is 300 ms in 95 % of the searches. In the first of the three rounds of 
 after the last letter before asking, and that time is not in the table. The tables are the ones of `tables.ps1` without rows, also
 translated to PostgreSQL. The program that measured it is not in the repository.
 
+Searching also routines, triggers, sequences and events, 2027-01-02. The same 720 tables, now with 300 functions, 60 procedures and 144
+triggers, and in MariaDB also 20 events and 20 sequences. The version before and the new one ran in turns, 360 searches each one. MariaDB had another
+database of 720 tables. Other programs were using the computer much more than the day before, so only the two versions can be compared, and not the days.
+
+| | Median | 95 % | Slowest |
+|---|---|---|---|
+| MariaDB 11.8, before | 342 ms | 671 ms | 1514 ms |
+| MariaDB 11.8, now | 378 ms | 683 ms | 1217 ms |
+| PostgreSQL 18, before | 102 ms | 212 ms | 1008 ms |
+| PostgreSQL 18, now | 74 ms | 208 ms | 353 ms |
+
+With the computer this busy, MariaDB did not reach the goal of 300 ms, with one version or the other. When the search opens, MariaDB reads the names
+of the routines and the triggers once, and it took 287 ms (the median of 15 times), that the first search can have to wait. In the
+explorer, the 144 triggers took 171 ms and the 300 functions 21 ms. In PostgreSQL each list took 6 ms or less.
+
 ### Hours of work
 
 2026-12-31, `0.1.0-alpha.1`, with `soak.ps1`: 0.2 million rows, a query that is canceled, a table and a tool in each round.

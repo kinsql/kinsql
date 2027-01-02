@@ -524,9 +524,70 @@ internal sealed class EnglishTexts : Texts
         Core.Connections.FoundKind.PrimaryKey => PrimaryKeyWord,
         Core.Connections.FoundKind.UniqueKey => "Unique key",
         Core.Connections.FoundKind.ForeignKey => ForeignKeyWord,
+        Core.Connections.FoundKind.Function => "Function",
+        Core.Connections.FoundKind.Aggregate => "Aggregate function",
+        Core.Connections.FoundKind.WindowFunction => "Window function",
+        Core.Connections.FoundKind.Procedure => "Procedure",
+        Core.Connections.FoundKind.Trigger => "Trigger",
+        Core.Connections.FoundKind.Sequence => "Sequence",
+        Core.Connections.FoundKind.Event => "Event",
         _ => IndexWord,
     };
-    public override string WriteAName => "Write a part of the name of a table, a view, a column, a key or an index.";
+    public override string ShortName(Core.Connections.StoredKind kind) => kind switch
+    {
+        Core.Connections.StoredKind.Aggregate => "aggregate",
+        Core.Connections.StoredKind.WindowFunction => "window",
+        _ => Name(Core.Connections.FoundKind.Function + (int)kind),
+    };
+    public override string Names(Core.Connections.StoredKind kind) => kind switch
+    {
+        Core.Connections.StoredKind.Procedure => "Procedures",
+        Core.Connections.StoredKind.Trigger => "Triggers",
+        Core.Connections.StoredKind.Sequence => "Sequences",
+        Core.Connections.StoredKind.Event => "Events",
+        _ => "Functions",
+    };
+    public override string Name(Core.Connections.StoredFactKind kind) => kind switch
+    {
+        Core.Connections.StoredFactKind.Moment => "When",
+        Core.Connections.StoredFactKind.State => "State",
+        Core.Connections.StoredFactKind.Scheduler => "Scheduler of the server",
+        Core.Connections.StoredFactKind.Schedule => "Schedule",
+        Core.Connections.StoredFactKind.Starts => "Starts",
+        Core.Connections.StoredFactKind.Ends => "Ends",
+        Core.Connections.StoredFactKind.LastRun => "Last run",
+        Core.Connections.StoredFactKind.Completion => "At the end",
+        Core.Connections.StoredFactKind.TimeZone => "Time zone",
+        Core.Connections.StoredFactKind.Arguments => "Arguments",
+        Core.Connections.StoredFactKind.Returns => "Returns",
+        Core.Connections.StoredFactKind.Language => "Language",
+        Core.Connections.StoredFactKind.Behavior => "Behavior",
+        Core.Connections.StoredFactKind.DataAccess => "Access to data",
+        Core.Connections.StoredFactKind.Security => "Runs with the permissions of",
+        Core.Connections.StoredFactKind.DataType => "Data type",
+        Core.Connections.StoredFactKind.Start => "First number",
+        Core.Connections.StoredFactKind.Increment => "Step",
+        Core.Connections.StoredFactKind.Minimum => "Minimum",
+        Core.Connections.StoredFactKind.Maximum => "Maximum",
+        Core.Connections.StoredFactKind.Cache => "Numbers kept in memory",
+        Core.Connections.StoredFactKind.Cycle => "Starts again at the end",
+        Core.Connections.StoredFactKind.LastValue => "Last number given",
+        Core.Connections.StoredFactKind.NextValue => "Next number to keep",
+        Core.Connections.StoredFactKind.Column => "Column",
+        Core.Connections.StoredFactKind.Owner => "Owner",
+        Core.Connections.StoredFactKind.Created => "Created",
+        Core.Connections.StoredFactKind.Changed => "Changed",
+        _ => "Comment",
+    };
+    public override string NothingThatIsSeen => "Nothing that this account can see";
+    public override string DefinitionHidden => "No permission to see the definition";
+    public override string DefinitionHiddenText => "It exists, and the server does not show its text to this account. Its owner or an administrator of the server can give that permission.";
+    public override string StoredMissing(string name) => $"{name} is not there";
+    public override string StoredMissingText => "It was deleted or changed its name, or this account cannot see it any more.";
+    public override string NoPermissionToSee => "No permission to see it";
+    public override string NoneYet => "None yet";
+    public override string CallsFunction => "Calls the function";
+    public override string WriteAName => "Write a part of the name of a table, a column, an index, a function, a trigger or any other object.";
     public override string Searching => "Searching…";
     public override string FoundCount(int count, bool hasMore) => hasMore ? $"The first {Number(count)} results. There are more." : count == 1 ? "1 result" : $"{Number(count)} results";
     public override string ShowMore => "Show more results";

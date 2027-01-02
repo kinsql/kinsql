@@ -105,6 +105,21 @@ public class SqliteTests : ProviderTests
         Assert.NotNull(await FindTable(session, "SELECT * FROM main.t"));
     }
 
+    protected override Task MakeTrigger(string name, string table) => Admin($"CREATE TRIGGER {Provider.Dialect.Quote(name)} AFTER INSERT ON {Provider.Dialect.Quote(table)} BEGIN SELECT 1; END");
+
+    [Fact]
+    public async Task ShowsTheTriggerOfAView()
+    {
+        await Admin("CREATE VIEW seen AS SELECT id FROM t; CREATE TRIGGER seen_change INSTEAD OF INSERT ON Seen BEGIN UPDATE t SET n = 1; UPDATE t SET n = 2; END");
+        await using var session = await Open();
+        Assert.Equal([StoredKind.Trigger], session.StoredKinds);
+        var found = Assert.Single((await session.SearchAsync("seen_ch", 0, 50, Timeout)).Items);
+        Assert.Equal(ObjectKind.View, found.Owner.Kind);
+        var details = await session.InspectStoredAsync(found.Stored!, Timeout);
+        Assert.Equal(ObjectKind.View, details?.Table?.Kind);
+        Assert.EndsWith("UPDATE t SET n = 2; END", details?.Sql);
+    }
+
     [Fact]
     public async Task FindsTheRestWhenAViewIsBroken()
     {

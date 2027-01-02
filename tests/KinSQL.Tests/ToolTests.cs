@@ -25,7 +25,7 @@ namespace KinSQL.Tests;
 
 /// <summary>The tools of a database. The ones with a server need KINSQL_TEST_POSTGRESQL or KINSQL_TEST_MYSQL.</summary>
 [Collection("window")]
-public sealed class ToolTests : IDisposable
+public sealed partial class ToolTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"kinsql-test-{Guid.NewGuid():N}");
 
@@ -80,12 +80,14 @@ public sealed class ToolTests : IDisposable
         return InWindow(new Profile { Id = "shop", Name = "Comercio local", Provider = "sqlite", Database = file, Environment = DatabaseEnvironment.Development }, "", use);
     }
 
-    private async Task InServer(string engine, Func<MainWindow, Connection, SqlSession, Task> use)
+    /// <param name="limit">Makes the account of the window, and not only the database. It has the same password as the one of the tests.</param>
+    private async Task InServer(string engine, Func<MainWindow, Connection, SqlSession, Task> use, Func<SqlSession, string, string, Task>? limit = null)
     {
         var server = TestServer.From(engine == "mysql" ? "KINSQL_TEST_MYSQL" : "KINSQL_TEST_POSTGRESQL");
         if (server == null) Assert.Skip($"There is no server of {engine} for the tests");
         var provider = Desktop.Providers.Find(engine);
         var name = TestServer.NewDatabase();
+        var account = limit == null ? server.User : $"{name}_u";
         await using (var admin = await provider.OpenAsync(server.Settings with { CanWrite = true, Database = engine == "mysql" ? "" : "postgres" }, Timeout))
         {
             await admin.ChangeAsync([$"CREATE DATABASE {name}"], false, Timeout);
@@ -94,13 +96,15 @@ public sealed class ToolTests : IDisposable
         {
             await using var session = await provider.OpenAsync(server.Settings with { CanWrite = true, Database = name }, Timeout);
             await session.ChangeAsync([.. Shop.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), Orders(300), engine == "mysql" ? "ANALYZE TABLE pedidos" : "ANALYZE"], false, Timeout);
-            await InWindow(new Profile { Id = "shop", Name = "Comercio local", Provider = engine, Host = server.Host, Port = server.Port, User = server.User, Database = name, Encryption = Encryption.Preferred, Environment = DatabaseEnvironment.Development },
+            if (limit != null) await limit(session, account, server.Password);
+            await InWindow(new Profile { Id = "shop", Name = "Comercio local", Provider = engine, Host = server.Host, Port = server.Port, User = account, Database = name, Encryption = Encryption.Preferred, Environment = DatabaseEnvironment.Development },
                 server.Password, (window, connection) => use(window, connection, session));
         }
         finally
         {
             await using var admin = await provider.OpenAsync(server.Settings with { CanWrite = true, Database = engine == "mysql" ? "" : "postgres" }, CancellationToken.None);
             await admin.ChangeAsync([$"DROP DATABASE IF EXISTS {name}"], false, CancellationToken.None);
+            if (limit != null) await admin.ChangeAsync([$"DROP USER IF EXISTS {account}"], false, CancellationToken.None);
         }
     }
 
@@ -583,6 +587,11 @@ public sealed class ToolTests : IDisposable
         await Until(() => model.Explorer.Rows.Any(row => row.IsData && row.Name == "pedidos"));
         var table = model.Explorer.Rows.First(row => row.IsData && row.Name == "pedidos");
         foreach (var part in new[] { TablePart.Data, TablePart.Structure, TablePart.Indexes, TablePart.Definition }) await SeeAsync($"table-{part}", () => _ = model.OpenTableAsync(table, part));
+        await session.ChangeAsync([engine == "mysql" ? "CREATE FUNCTION una_funcion_con_un_nombre_bastante_largo (cliente INT, desde DATE, hasta DATE) RETURNS INT DETERMINISTIC RETURN cliente"
+            : "CREATE FUNCTION una_funcion_con_un_nombre_bastante_largo (cliente int, desde date, hasta date) RETURNS int LANGUAGE sql AS 'SELECT 1'"], false, Timeout);
+        var function = (await session.ListStoredAsync(schema, StoredKind.Function, Timeout)).Single(item => item.Name.StartsWith("una_funcion"));
+        await SeeAsync("stored", () => _ = model.OpenStoredAsync(connection, function));
+        await SeeAsync("stored-missing", () => _ = model.OpenStoredAsync(connection, function with { Name = "otra" }));
         await SeeAsync("table-new", () => model.NewTable(connection, schema));
         await SeeAsync("query", () => _ = model.Open(connection, "", "SELECT * FROM pedidos").RunAllAsync());
         Assert.True(problems.Count == 0, string.Join("\n", problems));

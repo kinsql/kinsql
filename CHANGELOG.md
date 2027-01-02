@@ -23,6 +23,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - If a key has a NULL, or its value cannot be compared exactly, it is said, and no row is shown.
 - `Alt+Left` goes back to the tab that was seen before (`Ctrl+Option+Left` in macOS). From the rows that a key gave, it goes back to the
   row where it started, with the same filter, page and scroll. `Alt+Right` undoes it. All of them can be changed in the preferences.
+- Functions, procedures, triggers, sequences and events, in the explorer, in the search and in a page with their definition and what the
+  server says of them. A kind that the database does not have is not shown. If the account cannot see a definition, the page says so,
+  and if an empty list can be because of the permissions, it says that too. They are only read: the definition can be opened in a new
+  query, and nothing runs by itself.
 - Parameters in the queries: `:name`, written the same in all the databases. Before running, explaining or exporting, KinSQL asks for the
   value and the type of each one: text, whole number, exact decimal, date, date and time, true or false, or NULL. They are sent apart from
   the SQL, and remembered only while the tab is open. A value can be marked as confidential, and then it is not shown in the questions,
@@ -49,6 +53,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - A file of SQL with parameters does not run: it says which one it found, and in which line. It can be opened in the editor.
 - In MariaDB, a query with double quotes inside a text still cannot be explained, because the server writes its plan wrongly.
 - In MySQL and MariaDB the driver writes the values inside the text that it sends, so the server can show them in its own logs.
+
+### Fixed
+
+- A sequence of MariaDB was shown as if it were a table, also in the model and in the statistics.
 
 ## 0.1.0-beta.2 - 2027-01-01
 
