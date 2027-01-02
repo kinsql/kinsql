@@ -201,4 +201,6 @@ with a word that reads.
 - The file is opened without permission to write, and `query_only` covers any other. `ATTACH` and the `PRAGMA`s that
   change something are refused.
 
+Following a foreign key only reads: it opens the rows of a table with a filter, in the same kind of session and with the same limits.
+
 **The strongest protection is still an account that can only read.** Use one for production.

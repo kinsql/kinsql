@@ -39,6 +39,7 @@ internal sealed class TablePage : UserControl, IPage
         _chooser.Name = "TableParts";
         var head = new TableHead(tab, window, tab.IsView ? T.ViewWord : "");
         head.Actions.Children.Add(parts);
+        if (tab.IsFollowed) head.Actions.Children.Insert(0, BackButton(tab, window));
         Content = new DockPanel { Children = { head.Docked(Dock.Top), _content } };
         tab.PropertyChanged += OnTabChanged;
         if (tab.Connection is { } connection)
@@ -47,6 +48,27 @@ internal sealed class TablePage : UserControl, IPage
             tab.Follow(connection, FollowConnection);
         }
         Show();
+    }
+
+    /// <summary>Goes to the row where the key was followed.</summary>
+    private static Button BackButton(TableTab tab, MainWindow window)
+    {
+        var button = Ui.Button(T.GoToLastTab, window.Model.GoBack, IconKind.ChevronLeft, "ghost", "BackToRowButton");
+        tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(TableTab.Origin)) Show(); };
+        Show();
+        return button;
+
+        void Show()
+        {
+            button.IsVisible = tab.Origin != null;
+            if (tab.Origin is not { } origin) return;
+            var text = T.BackTo(origin.Tab.Title);
+            var words = Ui.Line(text);
+            words.MaxWidth = 220;
+            button.Content = Ui.Row(8, Ui.Icon(IconKind.ChevronLeft), words);
+            button.Named(text);
+            ToolTip.SetTip(button, text);
+        }
     }
 
     /// <summary>The part that is seen.</summary>

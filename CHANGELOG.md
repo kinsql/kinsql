@@ -16,11 +16,17 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Search the whole connection without opening the explorer, with `Ctrl+P`, with an `@` in the palette, or with Enter in the box of the
   explorer. It finds tables, views, columns, keys and indexes by a part of their name, says which table each one belongs to, and opens
   it there. The server does the search, so it finds only what the account can see.
+- From the rows of a table, go to the row that a foreign key refers to, and to the rows of other tables that refer to one. The cells of
+  a key have a small sign to press, and it is also in the menu of the cell, in the record of the panel, and in `F4` and `Shift+F4`. With
+  several keys, each choice says its table, its schema and its columns. Keys of several columns, to another schema or to the same table
+  work too. The rows open in a tab of their own, so the other tabs keep their filters and their changes.
+- If a key has a NULL, or its value cannot be compared exactly, it is said, and no row is shown.
+- `Alt+Left` goes back to the tab that was seen before (`Ctrl+Option+Left` in macOS). From the rows that a key gave, it goes back to the
+  row where it started, with the same filter, page and scroll. `Alt+Right` undoes it. All of them can be changed in the preferences.
 - Functions, procedures, triggers, sequences and events, in the explorer, in the search and in a page with their definition and what the
   server says of them. A kind that the database does not have is not shown. If the account cannot see a definition, the page says so,
   and if an empty list can be because of the permissions, it says that too. They are only read: the definition can be opened in a new
   query, and nothing runs by itself.
-- `Alt+Left` goes back to the tab that was seen before (`Ctrl+Option+Left` in macOS). Both can be changed in the preferences.
 - Parameters in the queries: `:name`, written the same in all the databases. Before running, explaining or exporting, KinSQL asks for the
   value and the type of each one: text, whole number, exact decimal, date, date and time, true or false, or NULL. They are sent apart from
   the SQL, and remembered only while the tab is open. A value can be marked as confidential, and then it is not shown in the questions,
@@ -33,6 +39,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 - Enter in the box of the explorer searches in the server, and not only in what was already read.
 - A new shortcut does not work if its keys were already given to something else.
+- In PostgreSQL, a foreign key to a table with partitions is shown once, and not once more for each partition.
 - **Delete everything** also deletes the snippets.
 - Before running a script of several megabytes, the window does not stop while the script is read.
 

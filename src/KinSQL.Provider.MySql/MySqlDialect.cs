@@ -85,6 +85,19 @@ public sealed class MySqlDialect : SqlDialect
     protected override bool IsNumeric(string type, string text) =>
         StartsWithAny(type, ["tinyint", "smallint", "mediumint", "int", "bigint", "decimal", "numeric", "float", "double", "real", "year", "bit"]);
 
+    public override string? KeyLiteral(string text, bool isBinary, string from, string to, bool isReferred)
+    {
+        // It is shown with fewer digits than it has.
+        if (StartsWithAny(from, ["float"]) || StartsWithAny(to, ["float"])) return null;
+        // When the clock goes back, two moments are written in the same way.
+        if (StartsWithAny(from, ["timestamp"])) return null;
+        // The key compares their numbers, and here there are only their names.
+        if (StartsWithAny(from, ["enum", "set"]) && from != to) return null;
+        // The server would convert one of them, and values that are different could look the same.
+        if (IsNumeric(from, text) != IsNumeric(to, text)) return null;
+        return Literal(text, isBinary, to);
+    }
+
     public override bool IsBinary(string type, string value) =>
         StartsWithAny(type, ["binary", "varbinary", "blob", "tinyblob", "mediumblob", "longblob", "point", "linestring", "polygon", "multi", "geom", "vector"]);
 

@@ -97,14 +97,61 @@ public sealed partial class MainModel : ViewModel, ITabHost
 
     private DocumentTab? _before;
 
-    partial void OnSelectedTabChanged(DocumentTab? oldValue, DocumentTab? newValue) => _before = oldValue;
+    // The ones that going back left, the last one at the end.
+    private readonly List<DocumentTab> _after = [];
+    private bool _isMoving;
 
-    public bool CanGoBack => _before != null;
+    partial void OnSelectedTabChanged(DocumentTab? oldValue, DocumentTab? newValue)
+    {
+        _before = oldValue;
+        if (!_isMoving) _after.Clear();
+    }
 
-    /// <summary>Goes to the tab that was seen before this one. Doing it again comes back here.</summary>
+    private TabOrigin? Origin => (SelectedTab as TableTab)?.Origin;
+
+    public bool CanGoBack => Origin != null || _before != null;
+    public bool CanGoForward => _after.Count > 0;
+
+    /// <summary>
+    /// From the rows that a key gave, goes to the row where it started, whatever was seen in between, and from there to the one before.
+    /// From any other tab, goes to the one that was seen before. Doing it again comes back here.
+    /// </summary>
     public void GoBack()
     {
-        if (_before is { } tab) SelectedTab = tab;
+        if (SelectedTab is not { } from) return;
+        if (Origin is { } origin)
+        {
+            Move(origin.Tab);
+            _before = origin.Before == origin.Tab ? null : origin.Before;
+        }
+        else if (_before is { } tab) Move(tab);
+        else return;
+        // Between two tabs it goes back and forth, and the way does not grow.
+        if (_after.Count > 0 && _after[^1] == SelectedTab) _after.RemoveAt(_after.Count - 1);
+        else _after.Add(from);
+    }
+
+    /// <summary>Undoes the last time that it went back.</summary>
+    public void GoForward()
+    {
+        if (_after.Count == 0) return;
+        var tab = _after[^1];
+        _after.RemoveAt(_after.Count - 1);
+        Move(tab);
+    }
+
+    private void Move(DocumentTab tab)
+    {
+        _isMoving = true;
+        SelectedTab = tab;
+        _isMoving = false;
+        FocusRows(tab);
+    }
+
+    /// <summary>The keyboard goes to its rows when they are seen.</summary>
+    private static void FocusRows(DocumentTab tab)
+    {
+        if (tab is TableTab { Part: TablePart.Data } table) table.Wanted = new(FoundKind.Table, table.Item.Name);
     }
 
     /// <summary>The connection that is being used, or the only one.</summary>
@@ -544,11 +591,43 @@ public sealed partial class MainModel : ViewModel, ITabHost
     /// <summary>Goes to a table, if it is already open.</summary>
     public TableTab ShowTable(Connection connection, SchemaObject table, TablePart part = TablePart.Structure)
     {
-        var tab = Tabs.OfType<TableTab>().FirstOrDefault(tab => tab.Connection == connection && tab.Item == table);
+        var tab = Tabs.OfType<TableTab>().FirstOrDefault(tab => !tab.IsFollowed && tab.Connection == connection && tab.Item == table);
         if (tab == null) return Show(new TableTab(this, connection, table) { Part = part });
         tab.Part = part;
         SelectedTab = tab;
         return tab;
+    }
+
+    /// <summary>
+    /// Shows the rows that a foreign key joins to a row, in a tab of their own: nothing that is open loses its filters or its changes.
+    /// </summary>
+    public async Task FollowAsync(TableTab from, SchemaObject target, IReadOnlyList<RowFilter> filters)
+    {
+        if (from.Connection is not { } connection) return;
+        var before = SelectedTab == from ? _before : null;
+        // The same rows are not opened twice, unless they are on the way back from here.
+        var tab = Tabs.OfType<TableTab>().FirstOrDefault(open => open.IsFollowed && open.Connection == connection && open.Item == target && open.Filters.SequenceEqual(filters) && !IsOnTheWay(open));
+        if (tab == null)
+        {
+            tab = new TableTab(this, connection, target) { IsFollowed = true };
+            tab.StartWith(filters);
+            Show(tab);
+        }
+        else
+        {
+            tab.Part = TablePart.Data;
+            SelectedTab = tab;
+        }
+        tab.Origin = new(from, before == tab ? null : before);
+        FocusRows(tab);
+        await tab.LoadAsync();
+        await tab.ShowRowsAsync();
+
+        bool IsOnTheWay(TableTab open)
+        {
+            for (DocumentTab? at = from; at != null; at = (at as TableTab)?.Origin?.Tab) if (at == open) return true;
+            return false;
+        }
     }
 
     public NewTableTab NewTable(Connection connection, string schema) => Show(new NewTableTab(this, connection, schema));
@@ -565,9 +644,12 @@ public sealed partial class MainModel : ViewModel, ITabHost
     /// <summary>The table does not exist any more, so there is nothing to lose.</summary>
     public async Task ForgetTableAsync(TableTab tab)
     {
-        await RemoveAsync(tab);
+        foreach (var open in TabsOf(tab.Connection!, tab.Item)) await RemoveAsync(open);
         await RefreshExplorerAsync(tab.Connection!);
     }
+
+    /// <summary>All the tabs of a table: the one of the whole table and the ones that a key opened.</summary>
+    public IReadOnlyList<TableTab> TabsOf(Connection connection, SchemaObject table) => [.. Tabs.OfType<TableTab>().Where(tab => tab.Connection == connection && tab.Item == table)];
 
     private Task RefreshExplorerAsync(Connection connection) =>
         Explorer.Rows.FirstOrDefault(row => row.IsConnection && row.Connection == connection) is { } root ? Explorer.RefreshAsync(root) : Task.CompletedTask;
@@ -576,7 +658,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public async Task ExportRowsAsync(TableTab tab)
     {
         if (tab.Rows is not { IsRunning: false, Selected: { Store: { } rows } result } || tab.Connection is not { } connection) return;
-        var request = new ExportRequest(tab.Title, tab.FullName, connection.Provider.Dialect) { Loaded = rows, IsComplete = tab is { Offset: 0, HasMore: false }, CanRunAgain = true, HasEdits = result.HasEdits };
+        var request = new ExportRequest(tab.Item.Name, tab.FullName, connection.Provider.Dialect) { Loaded = rows, IsComplete = tab is { Offset: 0, HasMore: false }, CanRunAgain = true, HasEdits = result.HasEdits };
         if (await _dialogs.AskExportAsync(request) is not { } choice) return;
         await (choice.OnlyLoaded ? tab.Rows.ExportLoadedAsync(rows, choice) : tab.Rows.ExportAsync(tab.Sql(), choice));
     }
@@ -653,6 +735,14 @@ public sealed partial class MainModel : ViewModel, ITabHost
         if (SelectedTab == tab) SelectedTab = at + 1 < Tabs.Count ? Tabs[at + 1] : at > 0 ? Tabs[at - 1] : null;
         Tabs.Remove(tab);
         _before = before == SelectedTab ? null : before;
+        _after.Remove(tab);
+        // What was opened from it goes back to where it came from.
+        foreach (var open in Tabs.OfType<TableTab>())
+        {
+            if (open.Origin is not { } origin) continue;
+            if (origin.Tab == tab) open.Origin = (tab as TableTab)?.Origin;
+            else if (origin.Before == tab) open.Origin = origin with { Before = null };
+        }
         tab.StopFollowing();
         await tab.CloseAsync();
         await SaveDraftsAsync(all: false);
