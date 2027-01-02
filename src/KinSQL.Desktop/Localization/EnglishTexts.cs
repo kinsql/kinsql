@@ -278,7 +278,7 @@ internal sealed class EnglishTexts : Texts
     public override string ConfidentialTip => "It is not shown here, in the confirmations or in the messages";
     public override string ConfidentialValue => "confidential";
     public override string NullTip => "No value, which is not the same as an empty text";
-    public override string EmptyText => "empty text";
+    public override string EmptyValue => "empty text";
     public override string Characters(int count) => $"{Number(count)} characters";
     public override string ParameterPlace => "A parameter can only be in the place of a value, and not of a name or of a word of SQL.";
     public override string ParameterNeedsType => "The server does not know the type of a parameter. Write it after the name, like :name::text.";

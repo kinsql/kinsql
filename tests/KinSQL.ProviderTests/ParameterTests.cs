@@ -25,7 +25,7 @@ public abstract partial class ProviderTests
     {
         await using var session = await Open();
         foreach (var text in new[] { "", "it's", "\\' OR 1=1 -- ", "\"a\" `b` [c]", "línea 1\nlínea 2 😀", ":b @p0 $1 ?", "'; DROP TABLE t; --", "\\", "%_" })
-            Assert.Equal([text, text], (await Read(session, "SELECT :a, :a WHERE :a = :a", Text("a", text)))[0]);
+            Assert.Equal([text, text], (await Read(session, "SELECT :a, :a FROM t WHERE :a = :a", Text("a", text)))[0]);
         Assert.Equal(1, await Count("SELECT COUNT(*) FROM t"));
     }
 

@@ -29,7 +29,7 @@ internal static class ParameterTexts
         if (value.IsSecret) return $"{Hidden}  ({type}, {Texts.Current.ConfidentialValue})";
         if (value.Text is not { } text) return "NULL";
         if (value.Type != ParameterType.Text) return $"{text.Trim()}  ({type})";
-        if (text.Length == 0) return $"''  ({Texts.Current.EmptyText})";
+        if (text.Length == 0) return $"''  ({Texts.Current.EmptyValue})";
         var shown = OnOneLine(text.Length > Most ? text[..Most] : text);
         return text.Length > Most ? $"'{shown}…  ({type}, {Texts.Current.Characters(text.Length)})" : $"'{shown}'  ({type})";
     }

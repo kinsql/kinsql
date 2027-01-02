@@ -187,7 +187,7 @@ public sealed class ParameterUseTests : IDisposable
         // It looks like a read, and the file refuses it. The values are seen also there.
         person.Writes = Values(("id", null, null, false), ("where", "", null, false));
         await tab.RunAsync(0, "with a as (select 1) update orders set customer = :id where id = 1 and '' = :where");
-        Assert.Contains($"-- :id = NULL\n-- :where = ''  ({T.EmptyText})\n\n", person.Shown[^1]);
+        Assert.Contains($"-- :id = NULL\n-- :where = ''  ({T.EmptyValue})\n\n", person.Shown[^1]);
         Assert.StartsWith("1:-:12.5", Data());
     });
 

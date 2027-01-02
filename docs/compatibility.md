@@ -21,7 +21,7 @@ has no roles.
 
 ## Parameters
 
-The names, the types and NULL are tested with SQLite, MariaDB 11.8 and PostgreSQL 18. Not tested with MySQL or with older versions.
+The names, the types and NULL are tested with SQLite, MySQL 5.7 and 8.4, MariaDB 10.6 and 11.8, and PostgreSQL 12 and 18.
 
 MariaDB does not write well the plan of a query with double quotes inside a text, so that plan is not shown.
 

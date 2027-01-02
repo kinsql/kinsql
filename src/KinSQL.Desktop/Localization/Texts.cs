@@ -243,7 +243,7 @@ public abstract class Texts
     public abstract string ConfidentialTip { get; }
     public abstract string ConfidentialValue { get; }
     public abstract string NullTip { get; }
-    public abstract string EmptyText { get; }
+    public abstract string EmptyValue { get; }
     public abstract string Characters(int count);
     public abstract string ParameterPlace { get; }
     public abstract string ParameterNeedsType { get; }

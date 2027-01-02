@@ -278,7 +278,7 @@ internal sealed class SpanishTexts : Texts
     public override string ConfidentialTip => "No se muestra aquí, en las confirmaciones ni en los mensajes";
     public override string ConfidentialValue => "confidencial";
     public override string NullTip => "Sin valor, que no es lo mismo que un texto vacío";
-    public override string EmptyText => "texto vacío";
+    public override string EmptyValue => "texto vacío";
     public override string Characters(int count) => $"{Number(count)} caracteres";
     public override string ParameterPlace => "Un parámetro solo puede estar en el lugar de un valor, y no en el de un nombre o una palabra de SQL.";
     public override string ParameterNeedsType => "El servidor no sabe de qué tipo es un parámetro. Escríbelo después del nombre, como :nombre::text.";
