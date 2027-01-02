@@ -13,7 +13,7 @@
     <!-- Only the system that is asked for with -r, so the lock files are the same everywhere. -->
     <UseDefaultPublishRuntimeIdentifier>false</UseDefaultPublishRuntimeIdentifier>
     <NuGetAuditMode>all</NuGetAuditMode>
-    <Version>0.1.0-beta.2</Version>
+    <Version>0.2.0-alpha.1</Version>
     <Authors>KinSQL contributors</Authors>
     <Product>KinSQL</Product>
     <Copyright>Copyright (c) KinSQL contributors</Copyright>
