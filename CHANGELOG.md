@@ -38,6 +38,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ### Fixed
 
+- In MySQL 5.7, a query that was canceled while the server ordered its rows was shown as failed, and not as canceled.
 - In MariaDB, explaining a query with a text that has a quote, like `'it''s'`, gave an error.
 - A screen reader says the name of each suggestion of the editor.
 

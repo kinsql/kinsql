@@ -242,7 +242,7 @@ internal sealed class PreferencesPage : UserControl, IPage
         void Choose(AppAction action, string pressed)
         {
             var gesture = Shortcuts.Parse(pressed);
-            if (gesture == null || !Shortcuts.IsUsable(gesture)) _wrong = T.NeedsControl;
+            if (gesture == null || !Shortcuts.IsUsable((KeyGesture)gesture)) _wrong = T.NeedsControl;
             else if (_window.Actions.FirstOrDefault(other => other.Id != action.Id && Equals(other.Gesture, gesture)) is { } used) _wrong = T.UsedBy(used.Name);
             else
             {
