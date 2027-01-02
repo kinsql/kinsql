@@ -2,7 +2,8 @@
 
 ## Report a vulnerability
 
-Do not open a public issue. Write to **contact@kinsql.com** with:
+Do not open a public issue. Use the [private form of GitHub](https://github.com/kinsql/kinsql/security/advisories/new), or write to
+**contact@kinsql.com**, with:
 
 - What an attacker could do, and what is needed for it.
 - The steps to repeat it, the version and the operating system.
@@ -14,7 +15,13 @@ soon as somebody reads it, and it is credited in the notes of the version that f
 
 ## Supported versions
 
-There is no release yet. Only the `main` branch is maintained.
+| Version | Corrections |
+|---|---|
+| The latest one in the [releases](https://github.com/kinsql/kinsql/releases) | Yes, in a new version |
+| The `main` branch | Yes |
+| Earlier versions | No. Install the latest one |
+
+The published versions are betas. They are for databases of development and tests, not for production.
 
 ## What matters most
 

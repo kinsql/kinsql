@@ -25,6 +25,26 @@ Windows x64 alone. Then the others are not published, and the changelog says so.
 When GitHub has no machines for it, `tools/release/check.sh win-x64` does the same in a computer, with a clean copy of the last commit
 and the servers that it is given. It is enough for a private alpha of that system. Nothing public is made without the runs of GitHub.
 
+## Branches
+
+| Branch | What it has |
+|---|---|
+| `release/0.1` | Only corrections. All the versions of 0.1 are made from here, and their tags are in it |
+| `main` | The next version. New features go here, and also each correction of `release/0.1` |
+
+A correction goes to both, so the next version does not bring the error back. Nothing of `main` goes to `release/0.1` if it is not a
+correction.
+
+### How the repository is protected
+
+- `main` needs a pull request, with `ci` passed and its conversations closed. The owner of the repository can skip this. Nobody can
+  delete the branch or rewrite its history.
+- Tags `v*` cannot be moved or deleted by anybody.
+- `release/0.1` does not have these rules: they only cover `main`. `ci` runs in its pull requests, but not when something is pushed to
+  it directly.
+- GitHub looks for secrets and refuses a push that has one, CodeQL looks at the code, and vulnerabilities can be reported in private.
+- `package` says where each file was built, so it can be checked with `gh attestation verify`.
+
 ## What a version has
 
 | File | For |
@@ -37,20 +57,25 @@ and the servers that it is given. It is enough for a private alpha of that syste
 | `KinSQL-<version>-<system>.cdx.json` | The list of components (SBOM), in CycloneDX |
 | `SHA256SUMS-<system>` | Checksums of all of them |
 
-macOS is experimental: it is built and it starts, but nobody has used it, and it is not signed or notarized.
+Windows x64 is the supported one. Windows ARM64 and Linux are a preview. macOS is experimental: it is built and it starts, but it is not
+signed or notarized, and nobody has worked with it. [Compatibility](compatibility.md) says what each word means. That `package` passes
+only says that the application was seen starting: it does not change the category of a system.
 
 ## Steps
 
-1. `main` is clean, and its last runs of `ci`, `servers` and `platforms` passed. For a private alpha, see above.
+1. The branch of the version, like `release/0.1`, is clean, and `ci`, `servers` and `platforms` passed with its last commit. `servers`,
+   `platforms` and `package` can be started by hand in any branch: `gh workflow run platforms --ref release/0.1`. `ci` runs in the pull
+   request. For a private alpha, see above.
 2. Change `Version` in `Directory.Build.props`, and give its name and date to `Unreleased` in `CHANGELOG.md`.
-3. Run the `package` workflow, which also checks that each one starts, and download what it built.
+3. Run the `package` workflow in that branch, which also checks that each one starts, and download what it built.
 4. Install it in a clean computer of each system. Connect, run a query, update from the version before and uninstall. The data of
    the user has to stay.
-5. Check the checksums: `sha256sum -c SHA256SUMS-win-x64`. In a public repository, also where it was built:
+5. Check the checksums: `sha256sum -c SHA256SUMS-win-x64`. Also where it was built:
    `gh attestation verify <file> --repo kinsql/kinsql`.
 6. Make the tag in the commit that was checked and packed: `git tag -a v<version> -m "KinSQL <version>"`, and push it.
 7. **With the approval of a person:** make a release of GitHub with all the files of all the systems, with `--prerelease` if it is not
    the final one. The application reads the updates from there, so the names cannot change.
+8. Take the change of `CHANGELOG.md` to `main`, and each correction that is not there yet.
 
 To build one by hand: `tools/release/pack.sh win-x64`, in the same system that it is for.
 
@@ -59,11 +84,3 @@ To build one by hand: `tools/release/pack.sh win-x64`, in the same system that i
 - A certificate to sign in Windows. Without it, Windows warns when it is installed.
 - An account of Apple to sign and notarize, and somebody that uses it in a Mac.
 - Two weeks of daily work with it, starting with databases of development.
-
-## The day that the repository is public
-
-It is one step that cannot be taken back, so a person does it. GitHub does not offer the rest for a private repository in this plan:
-
-1. Rules for `main`: no force push, no deletion, and `ci` has to pass.
-2. Secret scanning with push protection, CodeQL with its default setup, and private reports of vulnerabilities.
-3. Run `package` again. From then on it also says where each file was built, and the application can find updates.
