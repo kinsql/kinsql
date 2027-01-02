@@ -72,6 +72,196 @@ public class PostgreSqlTests : ServerTests
         return await builder.Build().OpenConnectionAsync(Timeout);
     }
 
+    protected override async Task MakeTrigger(string name, string table)
+    {
+        await Admin("CREATE OR REPLACE FUNCTION does_nothing() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'");
+        await Admin($"CREATE TRIGGER {Provider.Dialect.Quote(name)} BEFORE INSERT ON {Provider.Dialect.Quote(table)} FOR EACH ROW EXECUTE FUNCTION does_nothing()");
+    }
+
+    private static Dictionary<StoredFactKind, string?> FactsOf(StoredDetails? details) => details!.Facts.ToDictionary(fact => fact.Kind, fact => fact.Value);
+
+    [Fact]
+    public async Task FunctionsWithTheSameNameAreNotMixed()
+    {
+        await Admin("""
+            CREATE SCHEMA sales; CREATE SCHEMA "Sales"; CREATE TYPE sales.state AS ENUM ('a'); CREATE TYPE "Sales".state AS ENUM ('b');
+            CREATE FUNCTION public.total() RETURNS int LANGUAGE sql AS 'SELECT 0';
+            CREATE FUNCTION public.total(a int) RETURNS int LANGUAGE sql AS 'SELECT 1';
+            CREATE FUNCTION public.total(a int, VARIADIC b text[] DEFAULT '{}') RETURNS SETOF int LANGUAGE sql STABLE SECURITY DEFINER AS 'SELECT 2';
+            CREATE FUNCTION public.total(a sales.state) RETURNS int LANGUAGE sql AS 'SELECT 3';
+            CREATE FUNCTION public.total(a "Sales".state) RETURNS int LANGUAGE sql AS 'SELECT 4';
+            CREATE PROCEDURE public.total(a text, INOUT b int) LANGUAGE sql AS 'SELECT 5';
+            CREATE FUNCTION "Sales"."Total's %"("it's a" int) RETURNS int LANGUAGE sql AS $$SELECT 6 -- it's$$;
+            CREATE FUNCTION sales.total(a int) RETURNS int LANGUAGE sql AS 'SELECT 7';
+            COMMENT ON FUNCTION public.total(int) IS 'It''s one';
+            """);
+        await using var session = await Open();
+        var functions = await session.ListStoredAsync("public", StoredKind.Function, Timeout);
+        Assert.Equal(["total(\"Sales\".state)", "total()", "total(integer)", "total(integer, text[])", "total(sales.state)"], functions.Select(item => item.Label).Order(StringComparer.Ordinal));
+        foreach (var (arguments, body) in new[] { ("", "SELECT 0"), ("integer", "SELECT 1"), ("integer, text[]", "SELECT 2"), ("sales.state", "SELECT 3"), ("\"Sales\".state", "SELECT 4") })
+            Assert.Contains(body, (await session.InspectStoredAsync(functions.Single(item => item.Arguments == arguments), Timeout))?.Sql);
+        var facts = FactsOf(await session.InspectStoredAsync(functions.Single(item => item.Arguments == "integer, text[]"), Timeout));
+        Assert.Equal(("SETOF integer", "STABLE", "DEFINER", "sql"), (facts[StoredFactKind.Returns], facts[StoredFactKind.Behavior], facts[StoredFactKind.Security], facts[StoredFactKind.Language]));
+        Assert.Contains("VARIADIC b text[] DEFAULT", facts[StoredFactKind.Arguments]);
+        Assert.Equal("It's one", FactsOf(await session.InspectStoredAsync(functions.Single(item => item.Arguments == "integer"), Timeout))[StoredFactKind.Comment]);
+        var procedure = Assert.Single(await session.ListStoredAsync("public", StoredKind.Procedure, Timeout));
+        Assert.Contains("SELECT 5", (await session.InspectStoredAsync(procedure, Timeout))?.Sql);
+
+        // A search says the same ones, each one once, also if it is read by pages.
+        var found = new List<FoundObject>();
+        for (var more = true; more;)
+        {
+            var page = await session.SearchAsync("TOTAL", found.Count, 2, Timeout);
+            found.AddRange(page.Items);
+            more = page.HasMore;
+        }
+        var odd = Assert.Single(await session.ListStoredAsync("Sales", StoredKind.Function, Timeout));
+        Assert.Equal("Total's %", odd.Name);
+        Assert.Equal(functions.Append(procedure).Append(odd).Append(new("sales", "total", StoredKind.Function, "integer")).Select(item => $"{item.Schema}.{item.Label}").Order(StringComparer.Ordinal),
+            found.Select(item => $"{item.Stored!.Schema}.{item.Stored.Label}").Order(StringComparer.Ordinal));
+        await Remake(session, odd, "DROP FUNCTION \"Sales\".\"Total's %\"(int)");
+        await Remake(session, procedure, "DROP PROCEDURE public.total(text, int)");
+    }
+
+    [Fact]
+    public async Task ShowsAggregatesAndWindowFunctions()
+    {
+        await Admin("""
+            CREATE FUNCTION add_up(numeric, numeric) RETURNS numeric LANGUAGE sql IMMUTABLE AS 'SELECT $1 + $2';
+            CREATE FUNCTION take_away(numeric, numeric) RETURNS numeric LANGUAGE sql IMMUTABLE AS 'SELECT $1 - $2';
+            CREATE FUNCTION finish(numeric) RETURNS text LANGUAGE sql IMMUTABLE AS 'SELECT $1::text';
+            CREATE AGGREGATE "Sum it" (numeric) (SFUNC = add_up, STYPE = numeric, FINALFUNC = finish, INITCOND = '0', COMBINEFUNC = add_up, MSFUNC = add_up, MINVFUNC = take_away, MSTYPE = numeric, MINITCOND = '0', MFINALFUNC = finish, PARALLEL = SAFE);
+            CREATE AGGREGATE biggest (int) (SFUNC = int4larger, STYPE = int, SORTOP = >);
+            CREATE AGGREGATE how_many (*) (SFUNC = int8inc, STYPE = bigint, INITCOND = '0');
+            CREATE AGGREGATE middle (float8 ORDER BY anyelement) (SFUNC = ordered_set_transition, STYPE = internal, FINALFUNC = percentile_disc_final, FINALFUNC_EXTRA);
+            CREATE AGGREGATE my_rank (VARIADIC "any" ORDER BY VARIADIC "any") (SFUNC = ordered_set_transition_multi, STYPE = internal, FINALFUNC = rank_final, FINALFUNC_EXTRA, HYPOTHETICAL);
+            CREATE FUNCTION my_row() RETURNS bigint LANGUAGE internal WINDOW IMMUTABLE AS 'window_row_number';
+            """);
+        await using var session = await Open();
+        var all = await session.ListStoredAsync("public", StoredKind.Function, Timeout);
+        Assert.Equal(5, all.Count(item => item.Kind == StoredKind.Aggregate));
+        Assert.Equal(new("public", "my_row", StoredKind.WindowFunction, ""), all.Single(item => item.Kind == StoredKind.WindowFunction));
+        Assert.Equal(3, all.Count(item => item.Kind == StoredKind.Function));
+        Assert.Equal(all.Single(item => item.Name == "Sum it"), (await session.SearchAsync("sum it", 0, 50, Timeout)).Items.Single().Stored);
+        foreach (var item in all.Where(item => item.Kind == StoredKind.Aggregate))
+        {
+            // The server does not give its text, so this is how it is known that nothing is missing.
+            var made = await Aggregates(item.Name);
+            var arguments = (await Text($"SELECT pg_get_function_identity_arguments(oid) FROM pg_proc WHERE proname = '{item.Name}' AND pronamespace = 'public'::regnamespace")) is { Length: > 0 } text ? text : "*";
+            await Remake(session, item, $"DROP AGGREGATE \"{item.Name}\" ({arguments})");
+            Assert.Equal(made, await Aggregates(item.Name));
+        }
+        await Remake(session, all.Single(item => item.Kind == StoredKind.WindowFunction), "DROP FUNCTION my_row()");
+
+        Task<string> Aggregates(string name) => Text($"SELECT (to_jsonb(a) - 'aggfnoid')::text || p.proparallel::text FROM pg_aggregate a JOIN pg_proc p ON p.oid = a.aggfnoid WHERE p.proname = '{name}' AND p.pronamespace = 'public'::regnamespace");
+    }
+
+    private async Task<string> Text(string sql)
+    {
+        await using var command = new NpgsqlCommand(sql, _admin) { AllResultTypesAreUnknown = true };
+        return await command.ExecuteScalarAsync(Timeout) as string ?? "";
+    }
+
+    [Fact]
+    public async Task ShowsOnlyTheRoutinesThatSomebodyWrote()
+    {
+        // The type brings its own functions, and the extension too.
+        await Admin("CREATE TYPE span AS RANGE (subtype = float8); CREATE FUNCTION mine() RETURNS int LANGUAGE sql AS 'SELECT 1'");
+        if (await Count("SELECT count(*) FROM pg_available_extensions WHERE name = 'pgcrypto'") > 0) await Admin("CREATE EXTENSION pgcrypto");
+        await using var session = await Open();
+        Assert.Equal("mine", Assert.Single(await session.ListStoredAsync("public", StoredKind.Function, Timeout)).Name);
+        Assert.Empty((await session.SearchAsync("span", 0, 50, Timeout)).Items);
+        Assert.Empty((await session.SearchAsync("gen_salt", 0, 50, Timeout)).Items);
+        // The ones of the system are in its schema.
+        var system = await session.ListStoredAsync("pg_catalog", StoredKind.Function, Timeout);
+        Assert.NotNull((await session.InspectStoredAsync(system.Single(item => item.Label == "lower(text)"), Timeout))?.Sql);
+    }
+
+    [Fact]
+    public async Task ATriggerBelongsToItsTable()
+    {
+        await Admin("CREATE SCHEMA other; CREATE TABLE a (id int, n int); CREATE TABLE other.a (id int); CREATE VIEW seen AS SELECT id FROM a; CREATE TABLE parts (id int) PARTITION BY RANGE (id); CREATE TABLE part_1 PARTITION OF parts FOR VALUES FROM (0) TO (9)");
+        await MakeTrigger("touch", "t");
+        await MakeTrigger("touch", "a");
+        await MakeTrigger("whole", "parts");
+        await MakeTrigger("only_here", "part_1");
+        await Admin("""
+            CREATE TRIGGER touch AFTER UPDATE OF id OR DELETE ON other.a FOR EACH STATEMENT EXECUTE FUNCTION does_nothing();
+            CREATE TRIGGER touch INSTEAD OF INSERT ON seen FOR EACH ROW EXECUTE FUNCTION does_nothing();
+            ALTER TABLE a DISABLE TRIGGER touch; COMMENT ON TRIGGER touch ON a IS 'Off for now';
+            CREATE TABLE child (t_id int REFERENCES t (id));
+            """);
+        await using var session = await Open();
+        var all = await session.ListStoredAsync("public", StoredKind.Trigger, Timeout);
+        // Not the ones that the server makes: of a foreign key, or in each partition for the trigger of the whole table.
+        Assert.Equal([("only_here", "part_1"), ("touch", "a"), ("touch", "seen"), ("touch", "t"), ("whole", "parts")], all.Select(item => (item.Name, item.Table)));
+        var details = await session.InspectStoredAsync(all[1], Timeout);
+        var facts = FactsOf(details);
+        Assert.Equal(("DISABLED", "Off for now", "BEFORE INSERT FOR EACH ROW"), (facts[StoredFactKind.State], facts[StoredFactKind.Comment], facts[StoredFactKind.Moment]));
+        Assert.Equal(new("public", "does_nothing", StoredKind.Function, ""), details?.Calls);
+        // There can be another table with that name, and where it is copied to is not known.
+        Assert.Contains(" ON public.a ", details?.Sql);
+        Assert.NotNull(await session.InspectStoredAsync(details!.Calls!, Timeout));
+        details = await session.InspectStoredAsync(all[2], Timeout);
+        Assert.Equal((new("public", "seen", ObjectKind.View), "INSTEAD OF INSERT FOR EACH ROW"), (details?.Table, FactsOf(details)[StoredFactKind.Moment]));
+        var found = (await session.SearchAsync("touch", 0, 50, Timeout)).Items.Select(item => item.Stored!).ToList();
+        Assert.Equal([("other", "a"), ("public", "a"), ("public", "seen"), ("public", "t")], found.Select(item => (item.Schema, item.Table)));
+        facts = FactsOf(await session.InspectStoredAsync(found[0], Timeout));
+        Assert.Equal(("ENABLED", "AFTER UPDATE OR DELETE FOR EACH STATEMENT"), (facts[StoredFactKind.State], facts[StoredFactKind.Moment]));
+        Assert.Single((await session.SearchAsync("whole", 0, 50, Timeout)).Items);
+    }
+
+    [Fact]
+    public async Task ShowsSequencesWithoutTakingANumber()
+    {
+        await Admin("""
+            CREATE SEQUENCE "Bill's %" AS smallint START WITH 10 INCREMENT BY 5 MAXVALUE 100 CACHE 3 CYCLE; COMMENT ON SEQUENCE "Bill's %" IS 'Numbers';
+            CREATE TABLE "Bills" (id serial, "other Id" int GENERATED ALWAYS AS IDENTITY (START WITH 7));
+            """);
+        await using var session = await Open();
+        var all = await session.ListStoredAsync("public", StoredKind.Sequence, Timeout);
+        Assert.Equal(["Bill's %", "Bills_id_seq", "Bills_other Id_seq"], all.Select(item => item.Name).Order(StringComparer.Ordinal));
+        var own = all.Single(item => item.Name == "Bill's %");
+        var facts = FactsOf(await session.InspectStoredAsync(own, Timeout));
+        Assert.Equal(("", "smallint", "10", "5", "100", "3", "YES", "Numbers"), (facts[StoredFactKind.LastValue], facts[StoredFactKind.DataType], facts[StoredFactKind.Start], facts[StoredFactKind.Increment],
+            facts[StoredFactKind.Maximum], facts[StoredFactKind.Cache], facts[StoredFactKind.Cycle], facts[StoredFactKind.Comment]));
+        Assert.Equal(10, await Count("SELECT nextval('\"Bill''s %\"')"));
+        Assert.Equal("20", FactsOf(await session.InspectStoredAsync(own, Timeout))[StoredFactKind.LastValue]);
+        await Admin("COMMENT ON SEQUENCE \"Bill's %\" IS NULL");
+        await Remake(session, own, "DROP SEQUENCE \"Bill's %\"");
+
+        var serial = await session.InspectStoredAsync(all.Single(item => item.Name == "Bills_id_seq"), Timeout);
+        Assert.Equal((new("public", "Bills", ObjectKind.Table), "id"), (serial?.Table, FactsOf(serial)[StoredFactKind.Column]));
+        Assert.Contains("OWNED BY public.\"Bills\".id", serial?.Sql);
+        // It cannot be made apart from its column.
+        await Remake(session, all.Single(item => item.Name == "Bills_other Id_seq"), "ALTER TABLE \"Bills\" ALTER \"other Id\" DROP IDENTITY");
+        Assert.Equal(own, (await session.SearchAsync("bill's", 0, 50, Timeout)).Items.Single().Stored);
+    }
+
+    [Fact]
+    public async Task SaysWhenTheAccountCannotSeeTheNumberOfASequence()
+    {
+        var user = $"kinsql_test_{Guid.NewGuid():N}"[..24];
+        await Admin($"CREATE SEQUENCE hidden_numbers; SELECT nextval('hidden_numbers'); CREATE FUNCTION hidden_sum() RETURNS int LANGUAGE sql AS 'SELECT 42'; REVOKE ALL ON FUNCTION hidden_sum() FROM PUBLIC; CREATE ROLE {user} LOGIN PASSWORD 'kinsql-test'; GRANT SELECT ON t TO {user}");
+        try
+        {
+            await using var session = await Provider.OpenAsync(Settings with { User = user, Password = "kinsql-test" }, Timeout);
+            var details = await session.InspectStoredAsync(new("public", "hidden_numbers", StoredKind.Sequence), Timeout);
+            Assert.NotNull(details?.Sql);
+            Assert.Null(FactsOf(details)[StoredFactKind.LastValue]);
+            // PostgreSQL shows the text of a function also to who cannot run it.
+            Assert.False(session.HidesForbidden);
+            Assert.Contains("SELECT 42", (await session.InspectStoredAsync(new("public", "hidden_sum", StoredKind.Function, ""), Timeout))?.Sql);
+            await Admin($"GRANT USAGE ON SEQUENCE hidden_numbers TO {user}");
+            Assert.Equal("1", FactsOf(await session.InspectStoredAsync(new("public", "hidden_numbers", StoredKind.Sequence), Timeout))[StoredFactKind.LastValue]);
+            await StillWorks(session);
+        }
+        finally
+        {
+            await Admin($"DROP OWNED BY {user}; DROP ROLE {user}");
+        }
+    }
+
     [Fact]
     public async Task FindsTheSameNameInEachSchema()
     {

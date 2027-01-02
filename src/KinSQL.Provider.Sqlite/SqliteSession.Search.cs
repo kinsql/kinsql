@@ -35,7 +35,8 @@ internal sealed partial class SqliteSession
           SELECT v AS k, name AS n, name AS o, v, {Rank}(name, @p0) AS rank FROM r
           UNION ALL SELECT 2, c.name, r.name, r.v, {Rank}(c.name, @p0)
           FROM (SELECT * FROM r WHERE name NOT IN ({string.Join(", ", broken.Select(name => Dialect.Literal(name, false, "TEXT")))})) r JOIN pragma_table_xinfo(r.name, 'main') c
-          UNION ALL SELECT 6, name, tbl_name, 0, {Rank}(name, @p0) FROM main.sqlite_schema WHERE type = 'index' AND name NOT LIKE 'sqlite\_%' ESCAPE '\')
+          UNION ALL SELECT 6, name, tbl_name, 0, {Rank}(name, @p0) FROM main.sqlite_schema WHERE type = 'index' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
+          UNION ALL SELECT {FoundNumber(StoredKind.Trigger)}, name, tbl_name, tbl_name COLLATE NOCASE IN (SELECT name FROM r WHERE v), {Rank}(name, @p0) FROM main.sqlite_schema WHERE type = 'trigger')
         WHERE rank IS NOT NULL ORDER BY rank, k, lower(n), n, o LIMIT {limit + 1} OFFSET {offset}
         """, [text], cancel);
 
