@@ -5,6 +5,7 @@ using KinSQL.Core.Editing;
 using KinSQL.Core.Structure;
 using KinSQL.Desktop.Design;
 using KinSQL.Desktop.Localization;
+using KinSQL.Desktop.Results;
 using KinSQL.Desktop.Shell;
 
 namespace KinSQL.Desktop.Tables;
@@ -48,9 +49,11 @@ internal sealed class DataPart : DockPanel, IFindingPart
         var left = Ui.Row(8);
         if (!tab.IsView) left.Children.AddRange([_add, _import, new Border { Width = 1, Height = 20, Margin = new(5, 0) }.Paint(Border.BackgroundProperty, "Line")]);
         left.Children.AddRange([_filters, _filter]);
-        Children.Add(new Border { Child = Ui.Spread(new Border { Child = left, ClipToBounds = true }, _stop, _refresh, _export) }.With("bar").Docked(Dock.Top));
+        Value = new() { Children = { _rows } };
+        Value.Watch(_rows.Grid);
+        Children.Add(new Border { Child = Ui.Spread(new Border { Child = left, ClipToBounds = true }, _stop, _refresh, _export, Value.MakeButton()) }.With("bar").Docked(Dock.Top));
         Children.Add(new Border { MinHeight = 52, Child = Ui.Spread(Ui.Row(8, _icon, _status, _summary), _range, _previous, _next, _discard, _review) }.With("foot").Docked(Dock.Bottom));
-        Children.Add(_rows);
+        Children.Add(Value);
 
         _rows.Changed += Show;
         _rows.Grid.Seen += Show;
@@ -70,6 +73,7 @@ internal sealed class DataPart : DockPanel, IFindingPart
     }
 
     internal RowsPanel Rows => _rows;
+    internal ValueSplit Value { get; }
 
     public bool GoTo(WantedItem wanted)
     {

@@ -90,6 +90,8 @@ People use this with databases of production. These rules come before any featur
 - The file is written with another name that ends in `.part`, and gets its own at the end. If it fails or is canceled, no file is
   left, and the one that was there is not touched. If KinSQL is closed by force, the `.part` file can stay.
 - **Exported files are not encrypted.** They have what the query has, in the clear, where the user chose.
+- **A value saved from its panel** is the one of the screen, byte by byte, also if it is an edit that is not saved yet. It is written with
+  another name too, and it is not encrypted.
 - **Before importing**, a file of SQL is read whole without running anything. The question says how many statements it has, and
   how many delete an object or change a whole table. The file is locked, so what runs is what was read.
 - **All or nothing** is the first choice. It is not offered if the server would save something in the middle, like `CREATE TABLE` in

@@ -155,6 +155,24 @@ the variables of the servers and 13 GB free:
 KINSQL_TEST_TRANSFER_GB=10 dotnet run --project tests/KinSQL.ProviderTests -c Release -- -method "*MovesMoreThan*"
 ```
 
+## A value of 50 MB in its panel
+
+2027-01-01, the same computer while it did other work, with the tests and not with the native build. Measured once. The value was put
+in a result by the test, without a server.
+
+| What | Text with lines | Text in one line | JSON with 530,000 objects | JSON with one text |
+|---|---|---|---|---|
+| Until it is seen | 0.14 s | 0.16 s | 1.4 s | 0.14 s |
+| The window stops while it is read, at most | 5 ms | 4 ms | 26 ms | 3 ms |
+| Show another part, with its drawing | 23 ms | 45 ms | 27 ms | 176 ms |
+| Memory of .NET while it is seen | 50 MB | 51 MB | 48 MB | 50 MB |
+
+With the computer busier, the JSON with many objects took up to 5 s. The memory is the one of the value, once. To repeat it:
+
+```bash
+dotnet run --project tests/KinSQL.Tests -c Release -- -method "*AValueOf50Megabytes*" -showLiveOutput
+```
+
 ## Not measured
 
 Linux, macOS, ARM, a computer with 8 GB, a server in another network, eight hours of work without stopping, and

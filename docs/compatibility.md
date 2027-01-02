@@ -56,7 +56,7 @@ What an account without all the permissions sees:
 PostgreSQL does not give the text of an aggregate or of a sequence, so KinSQL writes it from the catalog. The tests make both again
 from that text, and compare them. It has no owner, no permissions and no comment.
 
-Tested with MariaDB 11.8, PostgreSQL 18 and SQLite (2027-01-02). Not tested yet with MySQL, MariaDB 10.6 and PostgreSQL 12.
+Tested with MySQL 5.7 and 8.4, MariaDB 10.6 and 11.8, PostgreSQL 12 and 18, and SQLite (2027-01-02).
 
 ## Systems
 

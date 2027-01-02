@@ -360,6 +360,8 @@
   <Style Selector="ListBox.entries Border.entry"><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="9,0" /><Setter Property="CornerRadius" Value="4" /></Style>
   <Style Selector="ListBox.entries ListBoxItem:pointerover Border.entry"><Setter Property="Background" Value="{DynamicResource NeutralSoft}" /></Style>
   <Style Selector="ListBox.entries ListBoxItem:selected Border.entry"><Setter Property="Background" Value="{DynamicResource AccentSoft}" /></Style>
+  <!-- The columns of a row, one below another. -->
+  <Style Selector="ListBox.fields ListBoxItem"><Setter Property="Padding" Value="12,6,12,7" /><Setter Property="CornerRadius" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="BorderBrush" Value="{DynamicResource LineSoft}" /></Style>
   <Style Selector="ListBox.rows ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="Height" Value="31" /><Setter Property="CornerRadius" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="BorderBrush" Value="{DynamicResource LineSoft}" /></Style>
   <Style Selector="ListBox.rows ListBoxItem:nth-child(even)"><Setter Property="Background" Value="{DynamicResource SurfaceSubtle}" /></Style>
   <Style Selector="ListBox.rows ListBoxItem:pointerover"><Setter Property="Background" Value="{DynamicResource SurfaceLine}" /></Style>
