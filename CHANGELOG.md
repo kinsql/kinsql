@@ -5,6 +5,17 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ## Unreleased
 
+## 0.1.0-beta.2 - 2027-01-01
+
+Only corrections, most of them about production and privacy. **Only for databases of development and tests.** Windows x64 is the one that is supported.
+
+### Known limits
+
+- The ones of `0.1.0-beta.1` are the same, except those that are corrected here. It has not been tested for eight hours without stopping, and the
+  installer is not signed.
+- In production, with a transaction open in MySQL or MariaDB, each query asks before it runs, also `SELECT 1`. A script asks once.
+- An update that is stopped in the middle was tried, but not in the exact moment in which the files are changed.
+
 ### Changed
 
 - In MySQL and MariaDB, with a transaction open, every query that looks like a read is confirmed before it runs, if the connection is of
