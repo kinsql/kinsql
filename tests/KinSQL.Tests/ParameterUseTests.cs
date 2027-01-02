@@ -376,6 +376,36 @@ public sealed class ParameterUseTests : IDisposable
         Assert.Contains("visible", tab.Plan!.Text);
     });
 
+    /// <summary>Looking for the parameters of 10 MB is done away from the window.</summary>
+    [Fact]
+    public Task ALongScriptWithParametersDoesNotStopTheWindow() => WithModel(Shop(DatabaseEnvironment.Development), async (model, person) =>
+    {
+        const string line = "insert into orders (customer, total) values ('at 10:30', :total);\n";
+        var tab = model.Open(model.Connections[0], "", string.Concat(Enumerable.Repeat(line, 10_000_000 / line.Length)));
+        await model.AllowWritingAsync(model.Connections[0], true);
+        // It goes back, so nothing runs.
+        person.Writes = null;
+        // The best of some, because the computer can be busy with something else.
+        var shortest = double.MaxValue;
+        for (var i = 0; i < 3; i++)
+        {
+            var running = tab.RunAllAsync();
+            var longest = 0.0;
+            while (!running.IsCompleted)
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                await Task.Delay(5, Timeout);
+                longest = Math.Max(longest, clock.Elapsed.TotalMilliseconds);
+            }
+            await running;
+            shortest = Math.Min(shortest, longest);
+        }
+        Assert.Equal(["total"], person.Requests[0].Known.Select(value => value.Name));
+        Assert.Equal(Start, Data());
+        TestContext.Current.SendDiagnosticMessage($"The window waited {shortest:0} ms");
+        Assert.True(shortest < 400, $"{shortest:0} ms");
+    });
+
     // The dialog
 
     private Task InWindow(Func<MainWindow, Task> use) => HeadlessApp.Ui.Dispatch(async () =>

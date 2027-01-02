@@ -107,8 +107,12 @@ public sealed partial class QueryTab : DocumentTab
     public Task RunAllAsync() => RunAsync(async () =>
     {
         var statements = await Document.StatementsAsync();
-        var text = Document.Text.Text;
-        return [.. statements.Select(statement => (statement.In(text), statement.Start))];
+        var written = Document.Text.CreateSnapshot();
+        return await Task.Run(() =>
+        {
+            var text = written.Text;
+            return statements.Select(statement => (statement.In(text), statement.Start)).ToList();
+        });
     });
 
     private async Task RunAsync(Func<Task<List<(string Sql, int Start)>>> find)
@@ -123,7 +127,7 @@ public sealed partial class QueryTab : DocumentTab
         {
             var texts = await find();
             // All of them are looked at before running the first one.
-            var statements = Look(texts, await FindParametersAsync(texts.ConvertAll(text => text.Sql)), connection);
+            var statements = await LookAsync(texts, await FindParametersAsync(texts.ConvertAll(text => text.Sql)), connection);
             if (HasEdits && !await _host.Dialogs.ConfirmAsync(T.DiscardEditsQuestion(EditCount), T.DiscardEdits)) return;
             // The values go first, because what is confirmed after them shows them.
             if (await AskValuesAsync(statements.ConvertAll(statement => (statement.Sql, statement.Marks)), connection, T.Run) is not { } values) return;
@@ -222,16 +226,28 @@ public sealed partial class QueryTab : DocumentTab
 
     /// <summary>What each statement does.</summary>
     /// <exception cref="QueryRefusedException">One of them cannot run. None did.</exception>
-    private List<Ready> Look(List<(string Sql, int Start)> texts, IReadOnlyList<ParameterMark>[] marks, Connection connection)
+    private async Task<List<Ready>> LookAsync(List<(string Sql, int Start)> texts, IReadOnlyList<ParameterMark>[] marks, Connection connection)
+    {
+        const int Long = 100_000;
+        var (dialect, canWrite, isOpen) = (Document.Dialect, connection.CanWrite, Transaction == TransactionState.Open);
+        if (texts.Sum(text => (long)text.Sql.Length) < Long) return Look(texts, marks, dialect, canWrite, isOpen);
+        // The window would wait for it.
+        var ready = await Task.Run(() => Look(texts, marks, dialect, canWrite, isOpen));
+        _waiting!.Token.ThrowIfCancellationRequested();
+        // What was looked at is only true for the mode that it had.
+        if (connection.CanWrite != canWrite) throw new OperationCanceledException();
+        return ready;
+    }
+
+    private static List<Ready> Look(List<(string Sql, int Start)> texts, IReadOnlyList<ParameterMark>[] marks, SqlDialect dialect, bool canWrite, bool isOpen)
     {
         if (texts.Count == 0) throw new QueryRefusedException(new Refusal(RefusalReason.Empty));
-        var isOpen = Transaction == TransactionState.Open;
         var ready = new List<Ready>();
         for (var i = 0; i < texts.Count; i++)
         {
             var (sql, start) = texts[i];
             var masked = SqlParameters.Mask(sql, marks[i]);
-            var info = connection.CanWrite ? Document.Dialect.Classify(masked) : new(StatementKind.Read) { Refusal = Document.Dialect.RefuseToRead(masked) };
+            var info = canWrite ? dialect.Classify(masked) : new(StatementKind.Read) { Refusal = dialect.RefuseToRead(masked) };
             if (info.Refusal is { } refusal) throw new QueryRefusedException(refusal);
             if (info.Commits && isOpen) throw new QueryRefusedException(new(RefusalReason.CommitsTransaction));
             if (info.Kind == StatementKind.Begin && isOpen) throw new QueryRefusedException(new(RefusalReason.TransactionControl, "BEGIN"));

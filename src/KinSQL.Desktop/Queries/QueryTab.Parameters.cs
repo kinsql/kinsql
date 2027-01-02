@@ -33,15 +33,12 @@ public sealed partial class QueryTab
     /// <returns>The values of each text: null if it has no parameters. Null instead of a list if the user goes back.</returns>
     private async Task<IReadOnlyList<ParameterValue>?[]?> AskValuesAsync(IReadOnlyList<(string Sql, IReadOnlyList<ParameterMark> Marks)> texts, Connection connection, string action)
     {
-        var names = new List<string>();
-        var counts = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (sql, marks) in texts)
-        {
-            names.AddRange(SqlParameters.Names(sql, marks));
-            counts.UnionWith(marks.Where(mark => mark.IsCount).Select(mark => mark.Name(sql)));
-        }
-        if (names.Count == 0) return new IReadOnlyList<ParameterValue>?[texts.Count];
-        var known = names.Distinct(StringComparer.Ordinal).Select(name => _values.GetValueOrDefault(name)
+        if (texts.All(text => text.Marks.Count == 0)) return new IReadOnlyList<ParameterValue>?[texts.Count];
+        // A script can have thousands of them, and the window would wait.
+        var (names, counts) = await Task.Run(() => (texts.Select(text => SqlParameters.Names(text.Sql, text.Marks)).ToArray(),
+            texts.SelectMany(text => text.Marks.Where(mark => mark.IsCount).Select(mark => mark.Name(text.Sql))).ToHashSet(StringComparer.Ordinal)));
+        _waiting!.Token.ThrowIfCancellationRequested();
+        var known = names.SelectMany(all => all).Distinct(StringComparer.Ordinal).Select(name => _values.GetValueOrDefault(name)
             ?? new ParameterValue(name, counts.Contains(name) ? ParameterType.Integer : ParameterType.Text, "", SqlSecrets.IsSecretName(name))).ToList();
         var request = new ParametersRequest(known, Document.Dialect, connection.Name, connection.Profile.Environment == DatabaseEnvironment.Production, action);
         var answer = await _host.Dialogs.AskParametersAsync(request);
@@ -49,7 +46,7 @@ public sealed partial class QueryTab
         _waiting!.Token.ThrowIfCancellationRequested();
         if (answer == null) return null;
         foreach (var value in answer) _values[value.Name] = value;
-        return [.. texts.Select(text => text.Marks.Count == 0 ? null : (IReadOnlyList<ParameterValue>)[.. SqlParameters.Names(text.Sql, text.Marks).Select(name => _values[name])])];
+        return [.. names.Select(all => all.Count == 0 ? null : (IReadOnlyList<ParameterValue>)[.. all.Select(name => _values[name])])];
     }
 
     /// <summary>What the user has to see before it runs.</summary>
