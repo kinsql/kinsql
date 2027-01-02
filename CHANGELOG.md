@@ -34,6 +34,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Snippets: pieces of SQL with a name, for one engine or for all. They are inserted from the suggestions of the editor or from the palette,
   and the key Tab goes through the places to fill, written `${name}`. They are made in **History**, **Snippets**, and nothing runs when one
   is inserted.
+- Check a transfer: how the rows of a table or of a query would go to a table that exists, in a connection of the same engine. It opens from
+  the menu of a table, from the result of a query and from the palette. It shows both ends, which columns fit, which can fail and which lose
+  something, and what the destination has: keys, defaults, triggers. Then it reads the source and says which rows would fail and why, and what
+  cannot be known. **This version only checks: it writes nothing**, and it has no button to write.
 
 ### Changed
 
@@ -51,6 +55,8 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ### Known limits
 
+- The check of a transfer never says that it will go well. Foreign keys, other constraints, triggers and what others change are not known without
+  writing. In the destination it looks for the first 100,000 keys of each unique key. MySQL and MariaDB count as two engines.
 - A file of SQL with parameters does not run: it says which one it found, and in which line. It can be opened in the editor.
 - In MariaDB, a query with double quotes inside a text still cannot be explained, because the server writes its plan wrongly.
 - In MySQL and MariaDB the driver writes the values inside the text that it sends, so the server can show them in its own logs.

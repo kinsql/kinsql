@@ -857,7 +857,7 @@ internal sealed class SpanishTexts : Texts
     public override string RowsOfOtherLength(long rows, int columns) => $"{Rows(rows)} sin {Number(columns)} valores";
     public override string LinesAndExample(System.Collections.Generic.IReadOnlyList<long> lines, string example) => $"{(lines.Count == 1 ? "Línea" : "Líneas")} {string.Join(", ", lines.Select(Number))}{(example.Length > 0 ? $", por ejemplo {example}" : "")}.";
     public override string RowsWithProblem(long rows, string column, KinSQL.Core.Transfer.CsvProblem problem) => $"{Rows(rows)}, columna {column}: {Problem(problem)}";
-    public override string Problem(KinSQL.Core.Transfer.CsvProblem problem) => problem switch { KinSQL.Core.Transfer.CsvProblem.NotANumber => "no es un número", KinSQL.Core.Transfer.CsvProblem.NotAnInteger => "tiene decimales y la columna no los admite", KinSQL.Core.Transfer.CsvProblem.NotADate => "la fecha no existe o está escrita de otra forma", KinSQL.Core.Transfer.CsvProblem.TooLong => "es más largo de lo que admite la columna", KinSQL.Core.Transfer.CsvProblem.Missing => "la columna necesita un valor", _ => "la fila tiene otra cantidad de valores" };
+    public override string Problem(KinSQL.Core.Transfer.CsvProblem problem) => problem switch { KinSQL.Core.Transfer.CsvProblem.NotANumber => "no es un número", KinSQL.Core.Transfer.CsvProblem.NotAnInteger => "tiene decimales y la columna no los admite", KinSQL.Core.Transfer.CsvProblem.NotADate => "la fecha no existe o está escrita de otra forma", KinSQL.Core.Transfer.CsvProblem.TooLong => "es más largo de lo que admite la columna", KinSQL.Core.Transfer.CsvProblem.Missing => "la columna necesita un valor", KinSQL.Core.Transfer.CsvProblem.OutOfRange => "está fuera de los límites de la columna", KinSQL.Core.Transfer.CsvProblem.NotInEncoding => "tiene letras que la codificación de la columna no admite", KinSQL.Core.Transfer.CsvProblem.NotAChoice => "no es uno de los valores que admite la columna", _ => "la fila tiene otra cantidad de valores" };
     public override string DatesNotSure => "Las fechas se pueden leer de dos formas";
     public override string DatesNotSureText => "Ninguna de las primeras filas aclara si va antes el día o el mes. Comprueba el orden elegido arriba.";
     public override string RowsToInsert => "Filas que se insertan";
@@ -870,6 +870,105 @@ internal sealed class SpanishTexts : Texts
     public override string ToInsert => "insertar";
     public override string ToClose => "cerrar";
     public override KinSQL.Core.Transfer.DateOrder UsualDates => KinSQL.Core.Transfer.DateOrder.DayFirst;
+
+    // Transfers
+    public override string CheckTransfer => "Comprobar una transferencia…";
+    public override string TransferTitle => "Comprobar una transferencia";
+    public override string TransferOnlyChecks => "Solo comprueba. Esta versión no escribe ninguna fila.";
+    public override string TransferEnds => "Origen y destino";
+    public override string TransferCheckStep => "Comprobación";
+    public override string TransferSource => "Origen";
+    public override string TransferAccount => "Cuenta";
+    public override string TransferChooseTable => "Elige la tabla de destino.";
+    public override string TransferOpenOnes => "Aparecen las conexiones abiertas del mismo motor. MySQL y MariaDB cuentan como dos.";
+    public override string TransferReading => "Leyendo el destino…";
+    public override string TransferNotPossible => "No puede ser el destino";
+    public override string TransferReadOnly(string connection) => $"{connection} es de solo lectura. Para elegirla como destino, primero hay que permitir los cambios en ella.";
+    public override string TransferSameTable => "Es la misma tabla que el origen, aunque la conexión tenga otro nombre.";
+    public override string TransferReadsTarget => "La consulta también lee la tabla de destino";
+    public override string TransferReadsTargetText => "Lo que se inserta podría cambiar lo que la consulta lee.";
+    public override string TransferToProduction(string connection) => $"El destino, {connection}, es una base de datos de producción";
+    public override string TransferToProductionText => "Comprueba que es la que quieres. Las lecturas de la comprobación también le dan trabajo al servidor.";
+    public override string TransferAccept(string loss) => $"Aceptar: {loss}";
+    public override string TransferFits => "Encaja";
+    public override string TransferCannotConvert => "Los tipos no se pueden convertir";
+    public override string TransferMayFail(string reasons) => $"Puede fallar: {reasons}";
+    public override string TransferColumnCannotConvert(string column) => $"Los valores no se pueden convertir al tipo de {column}. Elige otra columna o déjala fuera.";
+    public override string TransferLossNotAccepted(string column) => $"{column} puede perder datos. Acéptalo en su fila o déjala fuera.";
+    public override string TransferColumnIsClosed(string column) => $"{column} no admite valores: los pone la base de datos, o la cuenta no tiene permiso.";
+    public override string TransferLeaveOut => "Dejar fuera";
+    public override string TransferAboutTarget => "Lo que tiene el destino";
+    public override string TransferUniqueKeys(string keys) => $"Claves únicas: {keys}";
+    public override string TransferForeignKeys(string keys) => $"Claves foráneas: {keys}";
+    public override string TransferRules(string rules) => $"Otras restricciones: {rules}";
+    public override string TransferTriggers(string triggers) => $"Disparadores que se ejecutarían: {triggers}";
+    public override string TransferNoTriggers => "Disparadores: no se ve ninguno con esta cuenta";
+    public override string TransferCounterStays(string column) => $"El contador de {column} no avanza con los números que se insertan, así que el siguiente podría repetirse.";
+    public override string TransferRowPolicies => "La tabla tiene reglas por fila, que pueden rechazar algunas.";
+    public override string TransferMost => "Filas que se pueden omitir antes de detenerse";
+    public override string TransferMostIsWrong => "Escribe cuántas filas se pueden omitir, desde 0.";
+    public override string TransferRunCheck => "Comprobar sin escribir";
+    public override string TransferRunAgain => "Comprobar otra vez";
+    public override string TransferChecking(long rows, long keys) => keys > 0 ? $"{Number(rows)} filas leídas, {Number(keys)} claves buscadas en el destino…" : $"{Number(rows)} filas leídas…";
+    public override string TransferRowsRead => "Filas leídas";
+    public override string TransferWrongValues => "Con valores no válidos";
+    public override string TransferRepeated => "Con clave repetida";
+    public override string TransferExisting => "Claves que ya existen";
+    public override string TransferPartial => "Comprobación parcial";
+    public override string TransferPartialText(long rows, string reason) => $"Solo se leyeron {Number(rows)} filas del origen. {reason} De las demás no se sabe nada.";
+    public override string TransferWasStopped => "Se detuvo.";
+    public override string TransferWouldFail(long rows) => rows == 1 ? "Al menos 1 fila fallaría" : $"Al menos {Number(rows)} filas fallarían";
+    public override string TransferNothingFound => "No se encontró ningún problema en lo que se comprobó";
+    public override string TransferAllRead(long rows) => $"Se leyeron todas las filas del origen: {Number(rows)}.";
+    public override string TransferUndoesAll(long row) => row > 0 ? $"Con todo o nada, se detendría en la fila {Number(row)} o antes, y se desharía todo: no quedaría ninguna fila." : "Con todo o nada, se detendría en la primera fila que fallara y se desharía todo: no quedaría ninguna fila.";
+    public override string TransferGoesOverMost(long most) => $"Son más de las {Number(most)} que se pueden omitir: se detendría, y las filas guardadas hasta entonces se quedarían.";
+    public override string TransferLeavesOut(long most) => $"Las filas que fallaran se omitirían y las demás se guardarían por partes. Con más de {Number(most)}, se detendría, y lo ya guardado se quedaría.";
+    public override string TransferRowsAndExample(System.Collections.Generic.IReadOnlyList<long> rows, string example) => $"{(rows.Count == 1 ? "Fila" : "Filas")} {string.Join(", ", rows.Select(Number))}{(example.Length > 0 ? $". Por ejemplo: {example}" : "")}";
+    public override string TransferChanged(string column, long values) => $"{column}: {(values == 1 ? "1 valor cambiaría" : $"{Number(values)} valores cambiarían")}, como se aceptó";
+    public override string TransferExampleOnly(string example) => $"Por ejemplo: {example}";
+    public override string TransferRepeatedKey(string key, long rows) => $"{key}: {(rows == 1 ? "1 fila repite" : $"{Number(rows)} filas repiten")} la clave de otra anterior del origen";
+    public override string TransferExistingKey(string key, long rows) => $"{key}: {(rows == 1 ? "1 clave ya existe" : $"{Number(rows)} claves ya existen")} en el destino";
+    public override string TransferUnknown => "Lo que no se sabe sin escribir";
+    public override string TransferUnknownText => "Si se cumplen las claves foráneas y las demás restricciones, qué harían los disparadores, si el servidor admite cada fila y qué cambian otros mientras tanto.";
+    public override string TransferKeyNotWhole(string key) => $"{key}: no se buscaron claves, porque el origen no da todas sus columnas.";
+    public override string TransferKeyNotCompared(string key) => $"{key}: no se buscó si sus claves ya existen en el destino.";
+    public override string TransferKeyNotFound(string key, string error) => $"{key}: no se pudo buscar en el destino. {error}";
+    public override string TransferKeysCompared(string key, long keys) => $"{key}: en el destino solo se buscaron las primeras {Number(keys)} claves.";
+    public override string TransferKeyIsLoose(string key) => $"{key}: el destino puede tomar como iguales textos que solo cambian en mayúsculas, acentos o espacios. Entre las filas del origen solo se cuentan los idénticos.";
+    public override string TransferKeyChanges(string key) => $"{key}: pierde datos al convertirse, así que dos claves distintas podrían acabar iguales.";
+    public override string TransferColumnsNotChecked(string columns) => $"Columnas con valores que KinSQL no puede comprobar: {columns}.";
+    public override string TransferOnlyReads => "La consulta cambia datos, así que no puede ser el origen.";
+    public override string TransferSkipsWrong => "Omitir las filas que fallan, hasta un límite, y guardar las demás";
+    public override string TransferRepeatedNotLooked(string key) => $"{key}: no se buscaron claves repetidas entre las filas del origen.";
+    public override string TransferExistingFail => "Una fila cuya clave ya existe en el destino falla. Ninguna se actualiza.";
+    public override string TransferIndexNotChecked(string index) => $"{index}: KinSQL no comprueba este índice único.";
+    public override string TransferReason(FitReason reason) => reason switch
+    {
+        FitReason.Nulls => "hay valores vacíos (NULL)",
+        FitReason.Range => "números o fechas fuera de rango",
+        FitReason.Length => "textos demasiado largos",
+        FitReason.Encoding => "letras que la codificación no tiene",
+        FitReason.Choice => "valores que no están en la lista",
+        FitReason.Format => "valores de otro tipo o con otro formato",
+        FitReason.ZeroDates => "fechas con ceros",
+        FitReason.Unknown => "solo lo sabe el servidor",
+        FitReason.Decimals => "se redondean los decimales",
+        FitReason.Precision => "se pierden las últimas cifras",
+        FitReason.Time => "se pierde la hora",
+        FitReason.Fraction => "se pierden fracciones de segundo",
+        FitReason.Zone => "cambia la zona horaria",
+        FitReason.Padding => "no se conservan los espacios o ceros finales",
+        FitReason.Writing => "se escribe de otra forma, como 007 y 7",
+        _ => "el servidor lo convierte a su manera",
+    };
+    public override string TransferProblem(TargetProblem problem) => problem switch
+    {
+        TargetProblem.View => "Es una vista, y las filas van a una tabla.",
+        TargetProblem.NotATable => "No es una tabla normal: sus filas están en otro lugar o no se guardan.",
+        TargetProblem.ReadOnlyServer => "El servidor, o su archivo, no admite cambios.",
+        TargetProblem.ReadOnlyAccount => "En esta base de datos, las sesiones de la cuenta son de solo lectura.",
+        _ => "La cuenta no tiene permiso para insertar en esta tabla.",
+    };
 
     public override string ContinueEditing => "Seguir editando";
     public override string OpenInEditor => "Abrir en el editor";

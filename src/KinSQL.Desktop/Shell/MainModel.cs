@@ -6,6 +6,7 @@ using KinSQL.Core.Connections;
 using KinSQL.Core.Editing;
 using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
+using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Queries;
@@ -707,6 +708,34 @@ public sealed partial class MainModel : ViewModel, ITabHost
         if (row.Object is not { } table || await _dialogs.PickFileAsync(T.ImportCsv, "*.csv", "*.tsv", "*.txt") is not { } path) return;
         await Open(row.Connection, row.Schema, $"-- {T.ImportCsv} {Path.GetFileName(path)}", table.Name).ImportCsvAsync(path, table.Schema, table.Name);
     }
+
+    /// <summary>What is seen has rows that could go to another table.</summary>
+    public bool CanCheckTransfer => SelectedTab is TableTab or QueryTab { IsRunning: false, Connection: not null, Selected.Store: not null };
+
+    /// <summary>Plans and checks how the rows that are seen would go to another table. It writes nothing.</summary>
+    public async Task CheckTransferAsync()
+    {
+        if (!CanCheckTransfer) return;
+        if (SelectedTab is TableTab { Connection: { } connection } table)
+        {
+            // With filters it is not the table that is seen.
+            await (table is { Filters.Count: > 0, Rows.Selected.Store: { } rows }
+                ? _dialogs.CheckTransferAsync(new(connection, table.Item.Schema, table.Title) { Sql = table.Sql(), Masked = table.Sql(), Columns = [.. rows.Columns.Select(TransferColumn.Of)], Limit = Limit })
+                : CheckTransferAsync(connection, table.Item));
+            return;
+        }
+        if (SelectedTab is not QueryTab { Connection: { } source, Selected: { Store: { } store } result } tab) return;
+        var dialect = tab.Document.Dialect;
+        var masked = result.Masked(dialect);
+        if (dialect.RefuseToRead(masked) != null)
+        {
+            tab.Status = T.TransferOnlyReads;
+            return;
+        }
+        await _dialogs.CheckTransferAsync(new(source, tab.Schema, tab.Title) { Sql = result.Sql, Masked = masked, Values = result.Values, Columns = [.. store.Columns.Select(TransferColumn.Of)], Limit = Limit });
+    }
+
+    public Task CheckTransferAsync(Connection connection, SchemaObject table) => _dialogs.CheckTransferAsync(new(connection, table.Schema, table.Name, table) { Limit = Limit });
 
     public async Task RunFileAsync(ExplorerRow row)
     {

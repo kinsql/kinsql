@@ -283,6 +283,7 @@ public sealed partial class MainWindow : Window, IDialogs
             new("history", ActionGroup.Navigation, T.Page(PageKind.History), "Ctrl+H", () => _model.OpenPage(PageKind.History)),
             new("snippets", ActionGroup.Navigation, T.Snippets, "", () => _model.OpenPage(PageKind.History, part: "snippets")),
             new("shortcuts", ActionGroup.Navigation, T.AllShortcuts, "F1", () => _model.OpenPage(PageKind.Preferences, part: "shortcuts")),
+            new("check-transfer", ActionGroup.Tables, T.CheckTransfer, "", () => _ = _model.CheckTransferAsync(), () => _model.CanCheckTransfer),
             new("edit-cell", ActionGroup.Tables, T.EditCell, "F2"),
             new("follow", ActionGroup.Tables, T.FollowKey, "F4", () => _ = ShownLinks?.FollowAsync(), () => ShownLinks != null),
             new("referring", ActionGroup.Tables, T.SeeReferring, "Shift+F4", () => _ = ShownLinks?.SeeReferringAsync(), () => ShownLinks != null),
@@ -672,6 +673,15 @@ public sealed partial class MainWindow : Window, IDialogs
         form.Changed = () => (dialog.Accept, dialog.Subtitle, dialog.CanAccept, dialog.NeedsClick) = (form.Accept, form.Subtitle, form.CanAccept, form.IsLast && request.IsProduction);
         form.Changed();
         return await ShowAsync(dialog) ? form.ToChoice() : null;
+    }
+
+    public async Task CheckTransferAsync(TransferRequest request)
+    {
+        using var form = new TransferForm(request, _model.Connections);
+        var dialog = new Dialog(T.TransferTitle, form, T.Continue, () => Task.FromResult<string?>(form.Next()), 820) { Icon = IconKind.ShieldCheck, Subtitle = T.TransferOnlyChecks, Back = T.Close, Extra = [form.Back] };
+        form.Changed = () => (dialog.Accept, dialog.CanAccept) = (form.Accept, form.CanAccept);
+        form.Changed();
+        await ShowAsync(dialog);
     }
 
     public async Task<string?> PickFileAsync(string title, params IReadOnlyList<string> extensions)

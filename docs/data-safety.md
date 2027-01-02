@@ -128,6 +128,28 @@ People use this with databases of production. These rules come before any featur
 - A file of SQL can do anything that the user can. Only run the ones that you trust.
 - Orders of the `mysql` and `psql` programs, like `source` or `\connect`, stop the file: they are not SQL.
 
+## Checking a transfer
+
+It says how the rows of a table or of a query would go to another table. **It writes nothing, and this version cannot do the transfer.**
+
+- The source and the destination are read in sessions that the server keeps read-only, also if their connections allow changes. It is not
+  a transaction that is undone: that would run triggers and move counters. The tests compare the rows, the counters and the next automatic number.
+- **What cannot be the destination:** a connection that only reads, a server or an account that only reads, a table without permission to
+  insert, a view, and the table of the source. The server says if two connections are the same place, whatever their names are.
+  A replica says that it is another server.
+- If a query names the destination among other tables, it is warned. If a view hides it, KinSQL does not know it.
+- **A column that would lose something** is not accepted until its box is marked: rounded decimals, a time or a time zone that is lost, zeros at
+  the start. Types that cannot be converted are refused.
+- **All or nothing** would undo everything with the first error. **Leaving out the rows that fail** would save the others by parts, and with more
+  than the limit it would stop, and what was saved would stay. A row whose key already exists fails.
+- **What is checked:** NULL, limits, lengths, precision, encoding and lists of values, in each row; keys that are repeated in the source; and whether
+  the first 100,000 keys of each unique key are in the destination. What was not looked at is listed in the result.
+- **What is never known:** whether foreign keys, other constraints, triggers and permissions of each row would let it in, and what others
+  change in the meantime. So the result does not say that it will go well.
+- Among the rows of the source, only identical keys count as repeated. The destination could also take as equal `Ana` and `ana`, and it is said.
+- It follows the limit of time of the queries, and it can be stopped. Then the result says that it is partial, and how many rows were read.
+- The rows do not stay in memory. The keys that are compared go to temporary files that are encrypted, and are deleted at the end.
+
 ## Updates
 
 - Nobody looks for a version without the user asking for it, with the button or with a preference that starts turned off. Then the application connects to GitHub, and nothing else.

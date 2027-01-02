@@ -736,6 +736,80 @@ public abstract class Texts
 
     /// <summary>The order in which the dates are usually written, to use it when a file does not make it clear.</summary>
     public abstract KinSQL.Core.Transfer.DateOrder UsualDates { get; }
+
+    // Transfers
+    public abstract string CheckTransfer { get; }
+    public abstract string TransferTitle { get; }
+    public abstract string TransferOnlyChecks { get; }
+    public abstract string TransferEnds { get; }
+    public abstract string TransferCheckStep { get; }
+    public abstract string TransferSource { get; }
+    public abstract string TransferAccount { get; }
+    public abstract string TransferChooseTable { get; }
+    public abstract string TransferOpenOnes { get; }
+    public abstract string TransferReading { get; }
+    public abstract string TransferNotPossible { get; }
+    public abstract string TransferReadOnly(string connection);
+    public abstract string TransferSameTable { get; }
+    public abstract string TransferReadsTarget { get; }
+    public abstract string TransferReadsTargetText { get; }
+    public abstract string TransferToProduction(string connection);
+    public abstract string TransferToProductionText { get; }
+    public abstract string TransferAccept(string loss);
+    public abstract string TransferFits { get; }
+    public abstract string TransferCannotConvert { get; }
+    public abstract string TransferMayFail(string reasons);
+    public abstract string TransferColumnCannotConvert(string column);
+    public abstract string TransferLossNotAccepted(string column);
+    public abstract string TransferColumnIsClosed(string column);
+    public abstract string TransferLeaveOut { get; }
+    public abstract string TransferAboutTarget { get; }
+    public abstract string TransferUniqueKeys(string keys);
+    public abstract string TransferForeignKeys(string keys);
+    public abstract string TransferRules(string rules);
+    public abstract string TransferTriggers(string triggers);
+    public abstract string TransferNoTriggers { get; }
+    public abstract string TransferCounterStays(string column);
+    public abstract string TransferRowPolicies { get; }
+    public abstract string TransferMost { get; }
+    public abstract string TransferMostIsWrong { get; }
+    public abstract string TransferRunCheck { get; }
+    public abstract string TransferRunAgain { get; }
+    public abstract string TransferChecking(long rows, long keys);
+    public abstract string TransferRowsRead { get; }
+    public abstract string TransferWrongValues { get; }
+    public abstract string TransferRepeated { get; }
+    public abstract string TransferExisting { get; }
+    public abstract string TransferPartial { get; }
+    public abstract string TransferPartialText(long rows, string reason);
+    public abstract string TransferWasStopped { get; }
+    public abstract string TransferWouldFail(long rows);
+    public abstract string TransferNothingFound { get; }
+    public abstract string TransferAllRead(long rows);
+    public abstract string TransferUndoesAll(long row);
+    public abstract string TransferGoesOverMost(long most);
+    public abstract string TransferLeavesOut(long most);
+    public abstract string TransferRowsAndExample(System.Collections.Generic.IReadOnlyList<long> rows, string example);
+    public abstract string TransferChanged(string column, long values);
+    public abstract string TransferExampleOnly(string example);
+    public abstract string TransferRepeatedKey(string key, long rows);
+    public abstract string TransferExistingKey(string key, long rows);
+    public abstract string TransferUnknown { get; }
+    public abstract string TransferUnknownText { get; }
+    public abstract string TransferKeyNotWhole(string key);
+    public abstract string TransferKeyNotCompared(string key);
+    public abstract string TransferKeyNotFound(string key, string error);
+    public abstract string TransferKeysCompared(string key, long keys);
+    public abstract string TransferKeyIsLoose(string key);
+    public abstract string TransferKeyChanges(string key);
+    public abstract string TransferColumnsNotChecked(string columns);
+    public abstract string TransferOnlyReads { get; }
+    public abstract string TransferSkipsWrong { get; }
+    public abstract string TransferRepeatedNotLooked(string key);
+    public abstract string TransferExistingFail { get; }
+    public abstract string TransferIndexNotChecked(string index);
+    public abstract string TransferReason(FitReason reason);
+    public abstract string TransferProblem(TargetProblem problem);
     public string SizeOf(long bytes) => Size(bytes);
 
     public abstract string ContinueEditing { get; }

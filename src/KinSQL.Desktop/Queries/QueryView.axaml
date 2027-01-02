@@ -114,6 +114,9 @@
             <Button x:Name="CopyErrorButton" Click="OnCopyError" IsVisible="False">
               <StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="Copy" /><TextBlock Text="{Binding T.CopyError}" VerticalAlignment="Center" /></StackPanel>
             </Button>
+            <Button x:Name="CheckTransferButton" Classes="sq" Click="OnCheckTransfer" IsEnabled="{Binding IsIdle}" IsVisible="False" ToolTip.Tip="{Binding T.CheckTransfer}" AutomationProperties.Name="{Binding T.CheckTransfer}">
+              <d:Icon Kind="ShieldCheck" />
+            </Button>
             <Button x:Name="ExportButton" Click="OnExport" IsEnabled="{Binding IsIdle}" IsVisible="False" ToolTip.Tip="{Binding T.ExportTip}">
               <StackPanel Orientation="Horizontal" Spacing="8"><d:Icon Kind="Download" /><TextBlock Text="{Binding T.ExportResult}" VerticalAlignment="Center" /></StackPanel>
             </Button>

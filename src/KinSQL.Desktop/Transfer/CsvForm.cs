@@ -33,9 +33,8 @@ internal sealed class CsvForm : StackPanel, IDisposable
     private readonly StackPanel _notes = Ui.Column(8);
     private readonly StackPanel _file;
     private readonly Control _columns;
-    private readonly StackPanel _rowsOfColumns = Ui.Column(0);
+    private readonly ColumnMap _map;
     private readonly SelectableTextBlock _sample = new SelectableTextBlock().With("mono small");
-    private readonly List<(ComboBox Target, ContentControl Result)> _targets = [];
 
     private int _step;
     private List<string?[]> _rows = [];
@@ -55,18 +54,8 @@ internal sealed class CsvForm : StackPanel, IDisposable
         _separator.SelectedIndex = ExportForm.Characters.IndexOf(GuessSeparator(request.Path));
         var formats = new Grid { ColumnDefinitions = new("*,12,*"), Children = { Ui.Field(T.Separator, _separator), Ui.Field(T.Encoding, _encoding).At(2) } };
         _file = Ui.Column(15, formats, _header, _emptyIsNull, Ui.Column(6, Ui.Text(T.Preview, "bold"), new Border { Child = new ScrollViewer { Content = _sample, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } }.With("code")));
-        var header = Line(T.ColumnOfTheFile, T.Example, Ui.Line(T.ColumnOf(request.Name), "bold ink2"), Ui.Line(T.Result, "bold ink2"));
-        header.Height = 32;
-        foreach (var name in header.Children.OfType<Border>().Select(cell => cell.Child).OfType<TextBlock>()) name.Classes.Replace(["bold", "ink2"]);
-        _columns = Ui.Column(14,
-            Ui.Card(new DockPanel
-            {
-                Children =
-                {
-                    new Border { Child = header, BorderThickness = new(0, 0, 0, 1) }.Paint(Border.BackgroundProperty, "SurfaceApp").Paint(Border.BorderBrushProperty, "Line").Docked(Dock.Top),
-                    new ScrollViewer { MaxHeight = 330, Content = _rowsOfColumns },
-                },
-            }), _notes);
+        _map = new(T.ColumnOfTheFile, T.Example, T.ColumnOf(request.Name));
+        _columns = Ui.Column(14, _map, _notes);
         Back = Ui.Button(T.StepBack, () => GoTo(_step - 1), IconKind.ChevronLeft, "ghost", "StepBackButton");
         Children.AddRange([_steps, _page]);
 
@@ -95,7 +84,7 @@ internal sealed class CsvForm : StackPanel, IDisposable
     private bool HasHeader => _header.IsChecked == true;
     private bool EmptyIsNull => _emptyIsNull.IsChecked == true;
     private ValueStyle Style => new((DateOrder)_dates.SelectedIndex, _point.SelectedIndex == 1 ? ',' : '.');
-    private TableColumn?[] Targets => [.. _targets.Select(target => target.Target.SelectedIndex > 0 ? _request.Table.Columns[target.Target.SelectedIndex - 1] : null)];
+    private TableColumn?[] Targets => [.. Enumerable.Range(0, _map.Count).Select(i => _map.TargetOf(i) is >= 0 and var target ? _request.Table.Columns[target] : null)];
 
     /// <summary>What the dialog does when it is accepted: null closes it, a text is a problem, and an empty one stays.</summary>
     public string? Next()
@@ -123,34 +112,12 @@ internal sealed class CsvForm : StackPanel, IDisposable
     {
         _step = step;
         Back.IsVisible = step > 0;
-        var steps = Ui.Row(10);
-        string[] names = [T.File, T.Columns, T.Review];
-        for (var i = 0; i < names.Length; i++)
-        {
-            if (i > 0) steps.Children.Add(new Border { Width = 34, Height = 1, VerticalAlignment = VerticalAlignment.Center }.Paint(Border.BackgroundProperty, "Line"));
-            steps.Children.Add(StepOf(i + 1, names[i], i.CompareTo(step)));
-        }
         foreach (var box in (ComboBox[])[_dates, _point]) (box.Parent as Panel)?.Children.Remove(box);
         var styles = Ui.Row(8, Ui.Line(T.Dates, "ink2"), _dates.Named(T.Dates), Ui.Line(T.Decimals, "ink2"), _point.Named(T.Decimals));
         styles.IsVisible = step == 1;
-        _steps.Content = new Border { MinHeight = 33, Child = Ui.Spread(steps, styles) };
+        _steps.Content = new Border { MinHeight = 33, Child = Ui.Spread(StepBar.Make([T.File, T.Columns, T.Review], step), styles) };
         _page.Content = step switch { 0 => _file, 1 => _columns, _ => Summary() };
         Changed?.Invoke();
-    }
-
-    private static StackPanel StepOf(int number, string name, int place)
-    {
-        var tone = place < 0 ? "ok" : place == 0 ? "accent bold" : "ink2";
-        Control mark = place < 0 ? Ui.Icon(IconKind.Check, "ok", 10) : new TextBlock { Text = $"{number}", FontSize = 10.5 }.With("mono");
-        mark.HorizontalAlignment = HorizontalAlignment.Center;
-        mark.VerticalAlignment = VerticalAlignment.Center;
-        var circle = new Border { Width = 19, Height = 19, CornerRadius = new(10), BorderThickness = new(1.25), Child = mark }.Paint(Border.BorderBrushProperty, place < 0 ? "PositiveInk" : place == 0 ? "Accent" : "Ink2");
-        if (place == 0)
-        {
-            circle.Paint(Border.BackgroundProperty, "Accent");
-            mark.Paint(TextBlock.ForegroundProperty, "OnAccent");
-        }
-        return Ui.Row(7, circle, Ui.Line(name, tone));
     }
 
     private static char GuessSeparator(string path)
@@ -184,10 +151,9 @@ internal sealed class CsvForm : StackPanel, IDisposable
     private void FillColumns()
     {
         _isFilling = true;
-        _rowsOfColumns.Children.Clear();
-        _targets.Clear();
+        _map.Clear();
         var table = _request.Table.Columns;
-        string[] names = [T.DoNotImport, .. table.Select(column => column.Name)];
+        string[] names = [.. table.Select(column => column.Name)];
         for (var i = 0; i < _rows[0].Length; i++)
         {
             var header = HasHeader ? _rows[0][i] ?? "" : T.ColumnNumber(i + 1);
@@ -195,38 +161,14 @@ internal sealed class CsvForm : StackPanel, IDisposable
             // By its name, or by its place if it has none.
             var target = HasHeader ? table.ToList().FindIndex(column => column.Name.Equals(header.Trim(), StringComparison.OrdinalIgnoreCase)) : i;
             if (target >= table.Count || (target >= 0 && table[target].IsGenerated)) target = -1;
-            var box = Ui.Choice(names, target + 1, _ => Check()).With("mono").Named(header);
-            box.HorizontalAlignment = HorizontalAlignment.Stretch;
-            var result = new ContentControl { VerticalAlignment = VerticalAlignment.Center };
-            _targets.Add((box, result));
-            Add(Line(header, OneLine(example, 60), box, result));
+            _map.Add(header, OneLine(example, 60), T.DoNotImport, names, target, Check);
         }
-        var rows = _rows.Skip(HasHeader ? 1 : 0).Where(row => row.Length == _targets.Count).ToList();
+        var rows = _rows.Skip(HasHeader ? 1 : 0).Where(row => row.Length == _map.Count).ToList();
         var targets = Targets;
         var (style, isSure) = CsvValues.Guess(rows.SelectMany(row => row.Zip(targets).Where(pair => pair.Second != null).Select(pair => (pair.First, pair.Second!))), T.UsualDates);
         (_dates.SelectedIndex, _point.SelectedIndex) = ((int)style.Dates, style.Point == ',' ? 1 : 0);
         _isSure = isSure;
         _isFilling = false;
-    }
-
-    private void Add(Grid row)
-    {
-        row.Height = 47;
-        var line = new Border { Child = row, BorderThickness = new(0, 0, 0, 1) }.Paint(Border.BorderBrushProperty, "LineSoft");
-        if (_rowsOfColumns.Children.Count % 2 == 1) line.Paint(Border.BackgroundProperty, "SurfaceSubtle");
-        _rowsOfColumns.Children.Add(line);
-    }
-
-    private static Grid Line(string name, string example, Control target, Control result)
-    {
-        var row = new Grid { ColumnDefinitions = new("150,150,200,*") };
-        Control[] cells = [Ui.Line(name, "mono"), Ui.Line(example, "mono ink2"), target, result];
-        for (var i = 0; i < cells.Length; i++)
-        {
-            cells[i].VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(new Border { Child = cells[i], Padding = new Thickness(12, 0, i == 2 ? 12 : 0, 0), ClipToBounds = true }.At(i));
-        }
-        return row;
     }
 
     /// <summary>Reads the whole file again with what is chosen now.</summary>
@@ -283,23 +225,16 @@ internal sealed class CsvForm : StackPanel, IDisposable
     private void ShowResults()
     {
         var targets = Targets;
-        for (var i = 0; i < _targets.Count; i++)
+        for (var i = 0; i < _map.Count; i++)
         {
             var found = _report?.Columns[i];
-            _targets[i].Result.Content = targets[i] == null ? Ui.Line(T.IsLeftOut, "muted")
+            _map.Show(i, targets[i] == null ? Ui.Line(T.IsLeftOut, "muted")
                 : found == null ? Ui.Line("…", "muted")
                 : found.Wrong > 0 ? Ui.Line(T.WrongRows(found.Wrong), "bad")
-                : Ui.Line(T.RightRows(found.Right), "ok");
+                : Ui.Line(T.RightRows(found.Right), "ok"));
         }
         // The columns of the table that the file does not have.
-        while (_rowsOfColumns.Children.Count > _targets.Count) _rowsOfColumns.Children.RemoveAt(_rowsOfColumns.Children.Count - 1);
-        var missing = _request.Table.Columns.Where(column => !targets.Contains(column)).ToList();
-        foreach (var column in missing)
-        {
-            var isNeeded = column is { IsNullable: false, IsAuto: false, IsGenerated: false, Default: null };
-            Add(Line("—", "", Ui.Line(column.Name, "mono"), Ui.Line(
-                column.IsAuto || column.IsGenerated ? T.GivenByTheDatabase : column.Default is { } usual ? T.UsesDefault(usual) : isNeeded ? T.NeedsAValue : T.StaysNull, isNeeded ? "bad" : "ink2")));
-        }
+        _map.ShowOthers(_request.Table.Columns.Where(column => !targets.Contains(column)));
 
         _notes.Children.Clear();
         if (_problem != null) _notes.Children.Add(Ui.Note("bad", IconKind.CircleAlert, T.FileNotUnderstood, _problem));

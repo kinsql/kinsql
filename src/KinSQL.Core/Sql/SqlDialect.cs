@@ -1,3 +1,5 @@
+using KinSQL.Core.Transfer;
+
 namespace KinSQL.Core.Sql;
 
 public enum RefusalReason
@@ -64,6 +66,10 @@ public abstract class SqlDialect
     /// <summary>Whether a number is written without quotes. The text has only digits, a point and a sign.</summary>
     protected abstract bool IsNumeric(string type, string text);
     protected abstract string BytesLiteral(ReadOnlySpan<char> hex);
+
+    /// <summary>What a column of this type admits.</summary>
+    /// <param name="isResult">It is the type of a result, which does not say its lengths.</param>
+    public abstract ColumnType TypeOf(string type, bool isResult = false);
 
     /// <summary>Why a value of a parameter cannot be sent without changing it, or null.</summary>
     public virtual ValueProblem? Check(ParameterValue value) => value.Problem;

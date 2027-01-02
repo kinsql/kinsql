@@ -1,4 +1,5 @@
 using KinSQL.Core.Sql;
+using KinSQL.Core.Transfer;
 
 namespace KinSQL.Provider.MySql;
 
@@ -100,6 +101,73 @@ public sealed class MySqlDialect : SqlDialect
 
     public override bool IsBinary(string type, string value) =>
         StartsWithAny(type, ["binary", "varbinary", "blob", "tinyblob", "mediumblob", "longblob", "point", "linestring", "polygon", "multi", "geom", "vector"]);
+
+    // MariaDB admits later ones from 11.5 on, and that is said by the server of the destination.
+    internal static (string First, string Last) Moments => ("1970-01-01 00:00:01", "2038-01-19 03:14:07");
+
+    public override ColumnType TypeOf(string type, bool isResult = false)
+    {
+        var (name, numbers) = ColumnType.Split(type);
+        var words = name.Split(' ');
+        var isUnsigned = words.Contains("unsigned") || words.Contains("zerofill");
+        var (first, second) = (numbers.Length > 0 ? numbers[0] : (int?)null, numbers.Length > 1 ? numbers[1] : 0);
+        // A type without its numbers has the ones that the server gives it, but in a result they are not known.
+        var fraction = first ?? (isResult ? 6 : 0);
+        switch (words[0])
+        {
+            case "tinyint": return Integer(1);
+            case "smallint": return Integer(2);
+            case "mediumint": return Integer(3);
+            case "int" or "integer": return Integer(4);
+            case "bigint": return Integer(8);
+            case "bit": return new(TypeFamily.Integer, name) { Min = 0, Max = first is { } bits && bits < 64 ? (1UL << bits) - 1 : ulong.MaxValue };
+            case "decimal" or "numeric" or "float" or "double" or "real" when first != null:
+                return new(TypeFamily.Decimal, name) { Digits = first.Value, Scale = second, Min = isUnsigned ? 0 : null, IsShownShort = words[0] == "float" };
+            case "decimal" or "numeric": return new(TypeFamily.Decimal, name) { Min = isUnsigned ? 0 : null };
+            case "float": return new(TypeFamily.Real, name) { IsSingle = true, IsShownShort = true };
+            case "double" or "real": return new(TypeFamily.Real, name);
+            case "char" or "varchar": return new(TypeFamily.Text, name) { Length = first ?? long.MaxValue, IsPadded = words[0] == "char" };
+            case "tinytext" or "text" or "mediumtext" or "longtext": return new(TypeFamily.Text, name) { MaxBytes = Bytes(words[0][..^4]) };
+            case "binary" or "varbinary": return new(TypeFamily.Bytes, name) { Length = first ?? long.MaxValue, IsPadded = words[0] == "binary" };
+            case "tinyblob" or "blob" or "mediumblob" or "longblob": return new(TypeFamily.Bytes, name) { Length = Bytes(words[0][..^4]) };
+            case "date": return new(TypeFamily.Date, name);
+            case "datetime": return new(TypeFamily.Moment, name) { Fraction = fraction };
+            case "timestamp": return new(TypeFamily.Moment, name) { Fraction = fraction, HasZone = true, Moments = Moments };
+            case "time": return new(TypeFamily.Time, name) { Fraction = fraction };
+        }
+        // The letters of its values matter, so they are read from the original.
+        if (StartsWithAny(type, ["enum", "set"])) return new(StartsWithAny(type, ["enum"]) ? TypeFamily.Choice : TypeFamily.Choices, type) { Choices = Choices(type) };
+        return new(TypeFamily.Other, name);
+
+        ColumnType Integer(int bytes)
+        {
+            var all = (decimal)Math.Pow(2, 8 * bytes);
+            return new(TypeFamily.Integer, name) { Min = isUnsigned ? 0 : bytes == 8 ? long.MinValue : -all / 2, Max = bytes == 8 ? isUnsigned ? ulong.MaxValue : long.MaxValue : (isUnsigned ? all : all / 2) - 1 };
+        }
+
+        // In a result, all of them have the same name.
+        long Bytes(string size) => isResult ? long.MaxValue : size switch { "tiny" => 255, "" => 65_535, "medium" => 16_777_215, _ => uint.MaxValue };
+    }
+
+    /// <summary>The values of enum('a','it''s').</summary>
+    private static List<string> Choices(string type)
+    {
+        var found = new List<string>();
+        var start = type.IndexOf('\'');
+        for (var i = start + 1; start >= 0 && i < type.Length; i++)
+        {
+            if (type[i] != '\'') continue;
+            if (i + 1 < type.Length && type[i + 1] == '\'')
+            {
+                i++;
+                continue;
+            }
+            found.Add(type[(start + 1)..i].Replace("''", "'"));
+            start = type.IndexOf('\'', i + 1);
+            i = start;
+        }
+        return found;
+    }
 
     protected override string BytesLiteral(ReadOnlySpan<char> hex) => $"X'{hex}'";
     protected override string TextLiteral(string text) => $"'{text.Replace(@"\", @"\\").Replace("'", "''")}'";

@@ -117,6 +117,9 @@ public sealed partial class Connection(Profile profile) : ViewModel
     /// <summary>A connection to the server of its own, for a tab.</summary>
     public Task<SqlSession> OpenSessionAsync(string schema, CancellationToken cancel = default) => OpenSessionAsync(schema, CanWrite, cancel);
 
+    /// <summary>One that the server keeps without changing anything, whatever the connection allows.</summary>
+    public Task<SqlSession> OpenReadingAsync(string schema, CancellationToken cancel) => OpenSessionAsync(schema, false, cancel);
+
     private async Task<SqlSession> OpenSessionAsync(string schema, bool canWrite, CancellationToken cancel)
     {
         var provider = Provider;

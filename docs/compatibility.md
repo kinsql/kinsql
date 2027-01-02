@@ -64,6 +64,19 @@ from that text, and compare them. It has no owner, no permissions and no comment
 
 Tested with MySQL 5.7 and 8.4, MariaDB 10.6 and 11.8, PostgreSQL 12 and 18, and SQLite (2027-01-02).
 
+## Checking a transfer
+
+Both ends are of the same engine. MySQL and MariaDB are two, because types with the same name are not the same in them.
+
+| Database | What is not checked, and is said |
+|---|---|
+| All | Unique indexes with a condition or an expression. Types that KinSQL does not know, like the geometric ones |
+| PostgreSQL | Which rows a policy refuses. The types that somebody made, apart from the lists of values |
+| SQLite | A table that is not `STRICT` takes almost any value, so less can fail |
+
+Tested with MariaDB 11.8, PostgreSQL 18 and SQLite (2027-01-02). Not tested yet: MySQL, MariaDB 10.6, PostgreSQL 12, a server that is
+all read-only, and a replica.
+
 ## Following a foreign key
 
 It works from the rows of a table, not from a view or from the result of a query: there it is not certain which table each value comes
