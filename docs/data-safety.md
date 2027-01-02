@@ -22,7 +22,8 @@ People use this with databases of production. These rules come before any featur
 - **Reads inside a transaction of MySQL and MariaDB.** There the server cannot refuse what a function writes, and no text is enough to
   know that it only reads: a table can be a view that calls a function. So in production, or if the connection confirms its
   changes, **every** read is shown and confirmed while a transaction is open: when it runs alone or in a script, when it is exported, and
-  when the rows are read again after saving edits. Refusing it changes nothing, and the transaction stays open. In the other connections it is not asked:
+  when the rows are read again after saving edits. A very long text is shown only in part, and it says so with "…". A file of SQL is
+  confirmed once, as a whole, with how many statements it has. Refusing it changes nothing, and the transaction stays open. In the other connections it is not asked:
   the notice of the open transaction says it. PostgreSQL and SQLite refuse the change also there, so they only ask about what they refused.
 - **Questions.** In production, each change is shown and confirmed. In the other ones, only what deletes an object or changes
   all the rows of a table.
@@ -57,6 +58,7 @@ People use this with databases of production. These rules come before any featur
 
 - A connection that only reads sees the sessions of the server, and cannot stop the query or the session of another one. The page says
   that the changes have to be allowed first, with the same step as for any other change. The button is not there, and the session refuses it too.
+  A query that is written on purpose can still find a way in PostgreSQL, if the account has that permission: see [Read-only mode](#read-only-mode).
 - With the changes allowed, a question names the server and the session, and closing a session needs a click, not only the Enter key. Before the
   order is sent, it is checked that the connection still allows changes and that nobody closed it in the meantime. If not, nothing is sent. What
   that session had not saved is undone by the server.
@@ -135,7 +137,7 @@ with a word that reads.
 **PostgreSQL**
 
 - A read-only transaction lets some functions run that change the server, like `pg_terminate_backend` or `lo_export`. The
-  known ones are refused by their name. Functions of extensions or of the user are not known.
+  known ones are refused by their name, and also the ones that run the SQL of a text. Functions of extensions or of the user are not known.
 
 **SQLite**
 

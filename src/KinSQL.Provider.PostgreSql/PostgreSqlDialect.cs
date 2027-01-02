@@ -16,6 +16,8 @@ public sealed class PostgreSqlDialect : SqlDialect
         "pg_stat_reset", "pg_stat_reset_shared", "pg_stat_statements_reset", "pg_log_backend_memory_contexts",
         "lo_export", "lo_import", "pg_file_write", "pg_file_unlink", "pg_file_rename", "pg_execute_server_program",
         "dblink", "dblink_exec", "dblink_connect", "set_config", "pg_advisory_lock", "pg_advisory_lock_shared",
+        // They run the SQL of a text, where the other ones would not be seen.
+        "query_to_xml", "query_to_xmlschema", "query_to_xml_and_xmlschema", "ts_stat", "ts_rewrite",
     ];
 
     public static PostgreSqlDialect Instance { get; } = new();
@@ -89,6 +91,11 @@ public sealed class PostgreSqlDialect : SqlDialect
         {
             var name = word.StartsWith('"') ? word.Trim('"') : word;
             if (Effects.Contains(name)) return new(RefusalReason.HasEffects, name);
+        }
+        // U&"pg\005fcancel_backend" is another way to write a name, that would hide it.
+        for (var i = 2; i < words.Count; i++)
+        {
+            if (words[i - 2] == "u" && words[i - 1].Length == 0 && words[i].StartsWith('"') && (words[i].Contains('\\') || words.Contains("uescape"))) return new(RefusalReason.NotSupported, "U&\"…\"");
         }
         if (HasSequence(words, "for", "update") || HasSequence(words, "for", "share") ||
             HasSequence(words, "for", "no", "key", "update") || HasSequence(words, "for", "key", "share"))

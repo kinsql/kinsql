@@ -275,7 +275,10 @@ public sealed partial class QueryTab : DocumentTab
         return accepts;
     }
 
-    /// <summary>Asks before a read that the server cannot guard, if the connection confirms its changes.</summary>
+    /// <summary>
+    /// Asks before a read that the server cannot guard, if the connection confirms its changes. Who calls it looks before at
+    /// whether it is guarded, so the session refuses it if that is not true any more when it starts.
+    /// </summary>
     private async Task<bool> MayReadAsync(SqlSession session, Connection connection, string sql) =>
         session.GuardsReads || !connection.ConfirmsWrites || await ConfirmReadsAsync([sql], connection);
 
@@ -312,6 +315,7 @@ public sealed partial class QueryTab : DocumentTab
     private async Task<bool> RunOneAsync(SqlSession session, Connection connection, int number, Ready statement)
     {
         // A procedure before it can have left a transaction open, and that was not known when it was asked.
+        var mayChange = statement.IsAccepted || !session.GuardsReads;
         if (statement is { Info.Kind: StatementKind.Read, IsAccepted: false } && !await MayReadAsync(session, connection, statement.Sql)) return false;
         var result = new QueryResult(number, statement.Sql, statement.Start) { IsWrite = statement.Info.Kind == StatementKind.Write };
         if (Results.Count == MaxResults)
@@ -326,7 +330,7 @@ public sealed partial class QueryTab : DocumentTab
             return await ControlAsync(session, connection, statement.Info.Kind, result);
 
         var isWrite = statement.Info.Kind == StatementKind.Write;
-        var (run, outcome) = await FollowAsync(session, connection, result, isWrite);
+        var (run, outcome) = await FollowAsync(session, connection, result, isWrite, mayChange);
         if (!isWrite && connection.CanWrite && outcome == QueryOutcome.Failed && session.NeedsWriting(run.Error!) && !_stop)
         {
             // It looked like a read. The server refused it, so nothing was done.
@@ -334,18 +338,17 @@ public sealed partial class QueryTab : DocumentTab
             if (!await _host.Dialogs.ConfirmSqlAsync(T.HiddenWrite(connection.Name), result.Sql, T.Run, isProduction || statement.Info.IsBroad)) return false;
             result.Store?.Dispose();
             result.Store = null;
-            (run, outcome) = await FollowAsync(session, connection, result, write: isWrite = true);
+            (run, outcome) = await FollowAsync(session, connection, result, write: isWrite = true, mayChange);
         }
         if (isWrite && statement.Info.LeavesState | statement.Info.IsBroad | statement.Info.Commits) connection.Catalog?.Forget();
         if (outcome == QueryOutcome.Complete && !isWrite) await FindTableAsync(session, connection, result);
         return outcome == QueryOutcome.Complete && session.Transaction is TransactionState.None or TransactionState.Open;
     }
 
-    private async Task<(QueryRun Run, QueryOutcome Outcome)> FollowAsync(SqlSession session, Connection connection, QueryResult result, bool write)
+    private async Task<(QueryRun Run, QueryOutcome Outcome)> FollowAsync(SqlSession session, Connection connection, QueryResult result, bool write, bool mayChange)
     {
         var started = DateTimeOffset.Now;
-        // Who can change something without being asked was decided before.
-        var run = _run = session.Start(result.Sql, write, mayChange: true);
+        var run = _run = session.Start(result.Sql, write, mayChange: mayChange);
         if (_stop) run.Cancel();
         using var limit = _host.Limit is { } most ? new Timer(_ => run.Cancel(), null, most, Timeout.InfiniteTimeSpan) : null;
         ShowProgress();
@@ -610,12 +613,13 @@ public sealed partial class QueryTab : DocumentTab
         _read = session;
         try
         {
+            var mayChange = !session.GuardsReads;
             if (!await MayReadAsync(session, connection, result.Sql))
             {
                 result.EditProblem = T.NotReadAgain;
                 return;
             }
-            var run = _run = session.Start(result.Sql, mayChange: true);
+            var run = _run = session.Start(result.Sql, mayChange: mayChange);
             var store = await run.Store;
             var outcome = await run.Completion;
             var old = result.Store;
@@ -706,8 +710,9 @@ public sealed partial class QueryTab : DocumentTab
         if (_opening is { } opening) await opening.ContinueWith(_ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         if (_session is not { } session) return;
         _session = null;
-        await Task.Run(async () => await session.DisposeAsync());
+        // Before waiting: what runs from now on goes to another session.
         ShowTransaction();
+        await Task.Run(async () => await session.DisposeAsync());
     }
 
     public override async Task CloseAsync()

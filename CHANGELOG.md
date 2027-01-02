@@ -12,6 +12,8 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
   also asked in scripts, when exporting, and when the rows are read again after saving edits.
 - A connection that only reads cannot stop the query or the session of another person any more. It still sees them, and says that the
   changes have to be allowed first. The question now names the server, and nothing is sent if the connection changed in the meantime.
+- In PostgreSQL, a connection that only reads also refuses the functions that run the SQL of a text, like `query_to_xml`, and the names
+  written with `U&"…"`: they could hide a function that stops a session.
 
 ## 0.1.0-beta.1 - 2026-12-31
 

@@ -56,6 +56,8 @@ public class ReadOnlyRuleTests
     [InlineData("/* a /* b */ ; drop table a */ select 1")]
     [InlineData("table orders")]
     [InlineData("select \"for\", 'pg_terminate_backend' from t")]
+    [InlineData("select u \"a name\" from t")]
+    [InlineData("select u&\"b\" from t")]
     public void AllowsInPostgreSql(string sql) => Assert.Null(PostgreSqlDialect.Instance.RefuseToRead(sql));
 
     [Theory]
@@ -68,6 +70,10 @@ public class ReadOnlyRuleTests
     [InlineData("begin")]
     [InlineData("select pg_catalog . \"pg_terminate_backend\" (1)")]
     [InlineData("select lo_export(1, 'x')")]
+    [InlineData("select query_to_xml('select pg_terminate_backend(1)', true, true, '')")]
+    [InlineData("select * from ts_stat('select to_tsvector(pg_terminate_backend(1)::text)')")]
+    [InlineData("select U&\"pg\\005fterminate_backend\"(1)")]
+    [InlineData("select u&\"pg!005fterminate_backend\" uescape '!' (1)")]
     [InlineData("select * from t for no key update")]
     public void RefusesInPostgreSql(string sql) => Assert.NotNull(PostgreSqlDialect.Instance.RefuseToRead(sql));
 
