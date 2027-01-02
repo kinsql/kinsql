@@ -3,6 +3,8 @@ name: package
 # Builds the installers of a version and keeps them here. It publishes nothing: a person does it later.
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ["tools/release/**", "tools/bench/app.ps1", ".github/workflows/package.yml", "Directory.Build.props"]
 
 permissions:
   contents: read
@@ -42,9 +44,19 @@ jobs:
           global-json-file: global.json
       - run: tools/release/pack.sh ${{ matrix.rid }}
       - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} tools/release/try.sh ${{ matrix.rid }}
+      # The machine is new, so it is the clean computer where the update from the last published version is tried.
+      - if: matrix.rid == 'win-x64'
+        timeout-minutes: 10
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $last = gh release list --repo ${{ github.repository }} --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName'
+          gh release download $last --repo ${{ github.repository }} --pattern 'KinSQL.Desktop-win-x64-Setup.exe' --dir artifacts/before
+          tools/release/install.ps1 -Before artifacts/before/KinSQL.Desktop-win-x64-Setup.exe -Built artifacts/release/win-x64
       # It says that the files were made here, from this commit. GitHub only does it for public repositories in this plan.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: ${{ !github.event.repository.private }}
+        if: ${{ !github.event.repository.private && github.event_name != 'pull_request' }}
         with:
           subject-path: artifacts/release/${{ matrix.rid }}/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
