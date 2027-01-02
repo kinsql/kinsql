@@ -211,7 +211,7 @@ internal sealed partial class MySqlSession
 
     public override string StopStatement(ServerProcess process, bool endsSession) => string.Create(CultureInfo.InvariantCulture, $"KILL {(endsSession ? "CONNECTION" : "QUERY")} {process.Id}");
 
-    public override async Task<bool> StopAsync(ServerProcess process, bool endsSession, CancellationToken cancel = default)
+    protected override async Task<bool> StopProcessAsync(ServerProcess process, bool endsSession, CancellationToken cancel)
     {
         // The server does not compare it by itself, so it is looked at just before.
         var rows = await ListAsync("SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = @p0 AND CONCAT(USER, '@', HOST) = @p1", [process.Id.ToString(CultureInfo.InvariantCulture), process.SessionMark], cancel);
