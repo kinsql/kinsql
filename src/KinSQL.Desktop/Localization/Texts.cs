@@ -212,6 +212,23 @@ public abstract class Texts
     public abstract string FileHasParameters(string name, long line);
 
     public abstract string ParametersTitle { get; }
+    public abstract string Snippets { get; }
+    public abstract string SnippetCount(int count);
+    public abstract string InsertSnippet { get; }
+    public abstract string NewSnippet { get; }
+    public abstract string EditSnippet { get; }
+    public abstract string SaveAsSnippet { get; }
+    public abstract string SnippetName { get; }
+    public abstract string SnippetEngine { get; }
+    public abstract string AllEngines { get; }
+    public abstract string SnippetHelp { get; }
+    public abstract string SnippetNeedsText { get; }
+    public abstract string SnippetTooLong(int most);
+    public abstract string SnippetExists(string name);
+    public abstract string SnippetHasSecret { get; }
+    public abstract string DeleteSnippet(string name);
+    public abstract string NoSnippets { get; }
+    public abstract string NoSnippetsText { get; }
     public abstract string ParametersSubtitle(int count, string connection, bool isProduction);
     public abstract string ParametersHelp { get; }
     public abstract string ParameterName { get; }

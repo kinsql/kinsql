@@ -59,13 +59,17 @@ public sealed record HistoryEntry(string ConnectionId, string Connection, string
     public long Id { get; init; }
 }
 
+/// <summary>A piece of SQL to write again.</summary>
+/// <param name="Provider">The only engine that it is for, or empty.</param>
+public sealed record Snippet(string Id, string Name, string Provider, string Text);
+
 public sealed record SavedQuery(string Id, string Name, string ConnectionId, string Text);
 
 /// <summary>The local data was made by a later version, so it is not touched.</summary>
 public sealed class NewerDataException() : Exception("The local data was made by a later version of KinSQL.");
 
 /// <summary>
-/// What KinSQL remembers in this computer: connections, open tabs, saved queries and history. Its
+/// What KinSQL remembers in this computer: connections, open tabs, saved queries, snippets and history. Its
 /// methods can be called from any thread.
 /// </summary>
 public sealed class LocalData : IDisposable
@@ -98,6 +102,9 @@ public sealed class LocalData : IDisposable
         """
         CREATE TABLE backups (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, database TEXT NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL,
             created INTEGER NOT NULL, bytes INTEGER NOT NULL) STRICT;
+        """,
+        """
+        CREATE TABLE snippets (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, text TEXT NOT NULL) STRICT;
         """,
     ];
 
@@ -308,7 +315,7 @@ public sealed class LocalData : IDisposable
     }
 
     /// <summary>Everything but the preferences and the open tabs.</summary>
-    public void Clear() => Write("DELETE FROM history; DELETE FROM saved_queries; DELETE FROM ssh_hosts; DELETE FROM backups; DELETE FROM connections");
+    public void Clear() => Write("DELETE FROM history; DELETE FROM saved_queries; DELETE FROM snippets; DELETE FROM ssh_hosts; DELETE FROM backups; DELETE FROM connections");
 
     public void ClearHistory() => Write("DELETE FROM history");
 
@@ -318,6 +325,13 @@ public sealed class LocalData : IDisposable
     public void Save(SavedQuery query) => Write("INSERT OR REPLACE INTO saved_queries (id, name, connection_id, text) VALUES (@0, @1, @2, @3)", query.Id, query.Name, query.ConnectionId, query.Text);
 
     public void DeleteSavedQuery(string id) => Write("DELETE FROM saved_queries WHERE id = @0", id);
+
+    public IReadOnlyList<Snippet> Snippets() => Read("SELECT id, name, provider, text FROM snippets ORDER BY name COLLATE NOCASE", [],
+        r => new Snippet(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3)));
+
+    public void Save(Snippet snippet) => Write("INSERT OR REPLACE INTO snippets (id, name, provider, text) VALUES (@0, @1, @2, @3)", snippet.Id, snippet.Name, snippet.Provider, snippet.Text);
+
+    public void DeleteSnippet(string id) => Write("DELETE FROM snippets WHERE id = @0", id);
 
     /// <summary>The copies of a connection, the latest first.</summary>
     public IReadOnlyList<BackupEntry> Backups(string connectionId) => Read("SELECT id, connection_id, database, path, content, created, bytes FROM backups WHERE connection_id = @0 ORDER BY created DESC LIMIT 200", [connectionId],

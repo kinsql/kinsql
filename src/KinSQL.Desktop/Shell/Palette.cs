@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using KinSQL.Core.Connections;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Design;
+using KinSQL.Desktop.Editor;
 using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Queries;
@@ -16,7 +17,7 @@ using KinSQL.Desktop.Queries;
 namespace KinSQL.Desktop.Shell;
 
 /// <summary>
-/// Finds a table, a query or something to do by writing a part of its name. After an @, the server looks for it among everything
+/// Finds a table, a query, a snippet or something to do by writing a part of its name. After an @, the server looks for it among everything
 /// that the connection has, also the columns, the keys and the indexes.
 /// </summary>
 internal sealed class Palette : UserControl
@@ -201,9 +202,12 @@ internal sealed class Palette : UserControl
         var model = _window.Model;
         var queries = onlyActions ? [] : model.Tabs.Where(tab => Has(tab.Title)).Select(tab => new Entry(tab.Icon, tab.Title, T.IsOpen, () => model.SelectedTab = tab))
             .Concat(model.SavedQueries.Where(query => Has(query.Name)).Select(query => new Entry(IconKind.Bookmark, query.Name, T.SavedOne, () => model.OpenSaved(query)))).Take(MostOfEach);
+        // Without a text there are none, because all of them would hide what is usual.
+        var snippets = onlyActions || written.Length == 0 ? [] : model.SnippetsFor(model.CurrentConnection?.Provider).Where(snippet => Has(snippet.Name))
+            .Select(snippet => new Entry(IconKind.SquarePen, snippet.Name, SnippetText.OneLine(snippet.Text, 80), () => _window.InsertSnippet(snippet))).Take(MostOfEach);
         var actions = _window.Actions.Where(action => action.Run != null && action.Id != "palette" && action.CanRun?.Invoke() != false && Has(action.Name))
             .Select(action => new Entry(IconKind.CornerDownLeft, action.Name, "", action.Run!, Keys: Shortcuts.Parts(action.Gesture))).Take(onlyActions ? 50 : MostOfEach);
-        var entries = Group(T.Objects, Best(objects)).Concat(Group(T.QueriesGroup, queries)).Concat(Group(T.ActionsGroup, actions)).ToList();
+        var entries = Group(T.Objects, Best(objects)).Concat(Group(T.QueriesGroup, queries)).Concat(Group(T.Snippets, snippets)).Concat(Group(T.ActionsGroup, actions)).ToList();
         Show(entries);
 
         bool Has(string name) => name.Contains(written, StringComparison.CurrentCultureIgnoreCase);

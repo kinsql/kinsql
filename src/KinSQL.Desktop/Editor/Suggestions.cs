@@ -4,7 +4,7 @@ using KinSQL.Desktop.Connections;
 
 namespace KinSQL.Desktop.Editor;
 
-public enum SuggestionKind { Column, Table, View, Schema, Alias, Function, Keyword }
+public enum SuggestionKind { Column, Table, View, Schema, Alias, Function, Keyword, Snippet }
 
 /// <param name="Text">What is written if it is chosen.</param>
 /// <param name="Owner">The table of a column.</param>
@@ -37,7 +37,7 @@ internal static class Suggestions
     }
 
     /// <returns>Where the word starts in the statement, and what it can be.</returns>
-    public static async Task<(int Start, string Prefix, List<Suggestion> Items)> FindAsync(string statement, int caret, SqlDialect dialect, Catalog? catalog, string schema)
+    public static async Task<(int Start, string Prefix, List<Suggestion> Items)> FindAsync(string statement, int caret, SqlDialect dialect, Catalog? catalog, string schema, IEnumerable<Storage.Snippet>? snippets = null)
     {
         var context = SqlContext.Read(statement, caret, dialect.Syntax);
         var items = new List<Suggestion>();
@@ -65,6 +65,7 @@ internal static class Suggestions
                 }
                 items.AddRange(SqlWords.Functions.Concat(dialect.OwnFunctions).Select(name => new Suggestion(SuggestionKind.Function, name, name)));
                 items.AddRange(SqlWords.Keywords.Concat(dialect.OwnKeywords).Distinct().Select(name => new Suggestion(SuggestionKind.Keyword, name, name)));
+                items.AddRange((snippets ?? []).Select(snippet => new Suggestion(SuggestionKind.Snippet, snippet.Name, snippet.Text, Comment: SnippetText.OneLine(snippet.Text, 160))));
                 break;
         }
         return (context.Start, context.Prefix, [.. items.DistinctBy(item => (item.Kind, item.Name))]);

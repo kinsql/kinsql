@@ -7,6 +7,7 @@ using AvaloniaEdit;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
+using AvaloniaEdit.Snippets;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Design;
 
@@ -32,6 +33,7 @@ public sealed class SqlEditor : TextEditor
         TextArea.TextView.LineTransformers.Add(new SqlColorizer(this));
         TextArea.TextView.BackgroundRenderers.Add(new CurrentStatement(this));
         TextArea.TextView.BackgroundRenderers.Add(new ErrorMark(this));
+        TextArea.TextView.BackgroundRenderers.Add(new PlaceMarks(this));
         Options.HighlightCurrentLine = true;
         Options.LineHeightFactor = 1.5;
         Padding = new(0, 13, 0, 0);
@@ -98,6 +100,7 @@ public sealed class SqlEditor : TextEditor
         {
             if (_sql == value) return;
             _window?.Close();
+            StopFilling();
             if (_sql != null) _sql.OutlineChanged -= OnOutlineChanged;
             _sql = value;
             Document = value?.Text ?? new TextDocument();
@@ -108,6 +111,14 @@ public sealed class SqlEditor : TextEditor
     /// <summary>What is known of the server, to suggest names. It can be null.</summary>
     public Func<Catalog?>? Catalog { get; set; }
     public string Schema { get; set; } = "";
+
+    /// <summary>The pieces of SQL that can be written here.</summary>
+    internal Func<IEnumerable<Storage.Snippet>>? Snippets { get; set; }
+    private InsertionContext? _filling;
+    private List<SnippetReplaceableTextElement> _places = [];
+
+    /// <summary>What is still to be filled of the last snippet.</summary>
+    internal IEnumerable<ISegment> Places => _filling is { } filling ? _places.Select(place => filling.GetActiveElement(place)?.Segment).OfType<ISegment>() : [];
 
     private void OnOutlineChanged()
     {
@@ -140,7 +151,7 @@ public sealed class SqlEditor : TextEditor
         int from;
         try
         {
-            (from, _, items) = await Suggestions.FindAsync(statement, caret - start, sql.Dialect, Catalog?.Invoke(), Schema);
+            (from, _, items) = await Suggestions.FindAsync(statement, caret - start, sql.Dialect, Catalog?.Invoke(), Schema, Snippets?.Invoke());
         }
         catch (Exception)
         {
@@ -159,7 +170,7 @@ public sealed class SqlEditor : TextEditor
     {
         _window?.Close();
         var window = new CompletionWindow(TextArea) { StartOffset = from, EndOffset = CaretOffset, CloseAutomatically = true, MinWidth = 260, Width = 430 };
-        foreach (var item in items) window.CompletionList.CompletionData.Add(new Completion(item, written));
+        foreach (var item in items) window.CompletionList.CompletionData.Add(new Completion(this, item, written));
         if (written.Length > 0 || !asked) window.CompletionList.SelectItem(written);
         if (window.CompletionList.ListBox is { ItemCount: 0 }) return;
         window.Closed += (_, _) => { if (_window == window) _window = null; };
@@ -215,6 +226,40 @@ public sealed class SqlEditor : TextEditor
         base.OnKeyDown(e);
     }
 
+    /// <summary>Writes it instead of a part of the text. The key Tab goes through its places. It never runs.</summary>
+    internal void InsertSnippet(string text, int start, int length)
+    {
+        StopFilling();
+        using (Document.RunUpdate())
+        {
+            if (length > 0) Document.Remove(start, length);
+            TextArea.ClearSelection();
+            CaretOffset = start;
+        }
+        var filling = new InsertionContext(TextArea, start);
+        _filling = filling;
+        filling.Deactivated += (_, _) =>
+        {
+            if (_filling != filling) return;
+            _filling = null;
+            TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
+        };
+        var snippet = SnippetText.Build(text);
+        var renderers = TextArea.TextView.BackgroundRenderers;
+        var usual = renderers.ToList();
+        using (Document.RunUpdate())
+        {
+            snippet.Insert(filling);
+            filling.RaiseInsertionCompleted(EventArgs.Empty);
+        }
+        // The ones of the editor are green in every theme.
+        foreach (var added in renderers.Except(usual).ToList()) renderers.Remove(added);
+        _places = [.. snippet.Elements.OfType<SnippetReplaceableTextElement>()];
+        TextArea.Caret.BringCaretToView();
+    }
+
+    private void StopFilling() => _filling?.Deactivate(new SnippetEventArgs(DeactivateReason.Unknown));
+
     /// <summary>Makes the selected lines a comment, or takes it away if all of them are.</summary>
     public void ToggleComment()
     {
@@ -234,12 +279,14 @@ public sealed class SqlEditor : TextEditor
         }
     }
 
-    private sealed class Completion(Suggestion item, string written) : ICompletionData
+    private sealed class Completion(SqlEditor editor, Suggestion item, string written) : ICompletionData
     {
         public IImage? Image => null;
         public string Text => item.Name;
         public object Description => null!;
         public string Comment => item.Comment;
+        // What a screen reader says of its line.
+        public override string ToString() => item.Kind == SuggestionKind.Keyword ? item.Name : $"{item.Name}, {T.Kind(item.Kind)}";
         // Columns of the tables of the query are what is usually looked for.
         public double Priority => 10 - (int)item.Kind;
 
@@ -260,6 +307,7 @@ public sealed class SqlEditor : TextEditor
                     SuggestionKind.View => IconKind.Eye,
                     SuggestionKind.Schema => IconKind.Layers,
                     SuggestionKind.Function => IconKind.CodeXml,
+                    SuggestionKind.Snippet => IconKind.SquarePen,
                     _ => IconKind.Text,
                 }, "ink2");
                 icon.Margin = new(0, 0, 9, 0);
@@ -276,7 +324,8 @@ public sealed class SqlEditor : TextEditor
             var document = textArea.Document;
             if (end < document.TextLength && segment.Length > 0 && document.GetCharAt(segment.Offset) is var open and ('"' or '`' or '[')
                 && document.GetCharAt(end) == (open == '[' ? ']' : open)) end++;
-            document.Replace(segment.Offset, end - segment.Offset, item.Text);
+            if (item.Kind == SuggestionKind.Snippet) editor.InsertSnippet(item.Text, segment.Offset, end - segment.Offset);
+            else document.Replace(segment.Offset, end - segment.Offset, item.Text);
         }
     }
 }

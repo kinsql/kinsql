@@ -50,6 +50,11 @@ public interface IDialogs
     /// <returns>All of them, or null if the user goes back.</returns>
     Task<IReadOnlyList<ParameterValue>?> AskParametersAsync(ParametersRequest request);
 
+    /// <summary>Asks for a snippet.</summary>
+    /// <param name="check">Gives why it cannot be saved, or null.</param>
+    /// <returns>It is null if the user goes back.</returns>
+    Task<Snippet?> EditSnippetAsync(Snippet snippet, Func<Snippet, string?> check);
+
     /// <summary>Shows the changes that are going to be saved.</summary>
     Task<ReviewAnswer> ReviewAsync(ReviewRequest request);
 

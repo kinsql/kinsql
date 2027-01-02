@@ -223,6 +223,7 @@ internal sealed class EnglishTexts : Texts
         SuggestionKind.Schema => "schema",
         SuggestionKind.Alias => "table",
         SuggestionKind.Function => "function",
+        SuggestionKind.Snippet => "snippet",
         _ => "",
     };
 
@@ -247,6 +248,23 @@ internal sealed class EnglishTexts : Texts
     public override string FileHasParameters(string name, long line) => $"Nothing ran: the statement of line {Number(line)} has the parameter :{name}, and a file cannot ask for values. Open it in the editor, or turn parameters off in the preferences.";
 
     public override string ParametersTitle => "Values of the parameters";
+    public override string Snippets => "Snippets";
+    public override string SnippetCount(int count) => $"Snippets · {count}";
+    public override string InsertSnippet => "Insert";
+    public override string NewSnippet => "New snippet";
+    public override string EditSnippet => "Edit snippet";
+    public override string SaveAsSnippet => "Save as a snippet";
+    public override string SnippetName => "Name";
+    public override string SnippetEngine => "Engine";
+    public override string AllEngines => "All the engines";
+    public override string SnippetHelp => "${name} is a place to fill. After inserting it, the key Tab goes from one to the next.";
+    public override string SnippetNeedsText => "The SQL is missing.";
+    public override string SnippetTooLong(int most) => $"A snippet can have up to {Number(most)} characters.";
+    public override string SnippetExists(string name) => $"There is already a snippet with the name {name} for this engine.";
+    public override string SnippetHasSecret => "It seems to have a password, and snippets are saved as they are written. A parameter like :password can take its place.";
+    public override string DeleteSnippet(string name) => $"The snippet {name} will be deleted.";
+    public override string NoSnippets => "No snippets yet";
+    public override string NoSnippetsText => "A snippet is a piece of SQL with a name. It is inserted from the suggestions of the editor or from the search, and it never runs by itself.";
     public override string ParametersSubtitle(int count, string connection, bool isProduction) => $"{(isProduction ? "PRODUCTION. " : "")}{(count == 1 ? "1 value" : $"{Number(count)} values")} for {connection}. Nothing has run yet.";
     public override string ParametersHelp => "Values are sent apart from the SQL, and are forgotten when the tab is closed. Shift+Enter writes a line break.";
     public override string ParameterName => "Name";
@@ -550,7 +568,7 @@ internal sealed class EnglishTexts : Texts
     public override string OpenFolder => "Open folder";
     public override string DeleteEverything => "Delete everything…";
     public override string DeleteEverythingTitle => "Delete the local data";
-    public override string DeleteEverythingText => "The connections, their passwords, the history and the saved queries will be deleted from this computer. The queries that are open in tabs stay. Nothing is changed in the servers. It cannot be undone.";
+    public override string DeleteEverythingText => "The connections, their passwords, the history, the saved queries and the snippets will be deleted from this computer. The queries that are open in tabs stay. Nothing is changed in the servers. It cannot be undone.";
     public override string DeleteEverythingAction => "Delete everything";
     public override string NeverChecked => "Never";
     public override string Channel => "Channel";

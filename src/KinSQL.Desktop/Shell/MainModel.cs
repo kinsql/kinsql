@@ -62,6 +62,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         Tabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoTabs));
         SelectedTab = Tabs.FirstOrDefault();
         ReadSaved();
+        ReadSnippets();
         _ = WriteAsync(data =>
         {
             // What the preferences do not keep can still be there, if it was closed by force or another window had the tabs.
@@ -789,7 +790,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         else foreach (var tab in Queries) tab.MarkUnsaved();
     }
 
-    /// <summary>Connections, passwords, history and saved queries. What is in the servers is not touched.</summary>
+    /// <summary>Connections, passwords, history, saved queries and snippets. What is in the servers is not touched.</summary>
     public async Task ForgetEverythingAsync()
     {
         foreach (var connection in Connections.ToList())
@@ -804,6 +805,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
             data.Clean();
         });
         ReadSaved();
+        ReadSnippets();
     }
 
     private async Task CloseConnectionsAsync()

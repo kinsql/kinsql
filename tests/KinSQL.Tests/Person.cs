@@ -42,6 +42,17 @@ internal sealed class Person : IDialogs
         return Task.FromResult<IReadOnlyList<ParameterValue>?>(Writes == null ? null : [.. request.Known.Select(Writes)]);
     }
 
+    /// <summary>What is written in the form of a snippet, and why it was not accepted.</summary>
+    public Func<Snippet, Snippet>? Snippet { get; set; }
+
+    public Task<Snippet?> EditSnippetAsync(Snippet snippet, Func<Snippet, string?> check)
+    {
+        var written = Snippet?.Invoke(snippet);
+        if (written == null || check(written) is not { } problem) return Task.FromResult(written);
+        Problems.Add(problem);
+        return Task.FromResult<Snippet?>(null);
+    }
+
     public ReviewAnswer Reviewed { get; set; } = ReviewAnswer.Yes;
     public List<ReviewRequest> Reviews { get; } = [];
 

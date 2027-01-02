@@ -262,6 +262,7 @@ public sealed partial class MainWindow : Window, IDialogs
             new("explain", ActionGroup.Queries, T.AnalyzeQuery, "Ctrl+E", () => Query.Analyze(), HasQuery),
             new("format", ActionGroup.Queries, T.FormatSql, "Ctrl+Shift+F", () => Query.Format(), HasQuery),
             new("save", ActionGroup.Queries, T.SaveQuery, "Ctrl+S", SaveWhatIsShown, () => _model.SelectedTab is QueryTab or TableTab),
+            new("save-snippet", ActionGroup.Queries, T.SaveAsSnippet, "", () => Query.SaveAsSnippet(), HasQuery),
             new("find", ActionGroup.Queries, T.FindText, "Ctrl+F", () => Query.OpenFind(), HasQuery),
             new("palette", ActionGroup.Navigation, T.SearchOrRun, "Ctrl+K", () => OpenPalette()),
             new("find-object", ActionGroup.Navigation, T.FindObject, "Ctrl+P", FindObject, () => _model.CurrentConnection != null),
@@ -276,6 +277,7 @@ public sealed partial class MainWindow : Window, IDialogs
             new("new-connection", ActionGroup.Navigation, T.NewConnection, "Ctrl+Shift+C", () => _model.NewConnectionCommand.Execute(null)),
             new("connections", ActionGroup.Navigation, T.Page(PageKind.Connections), "", () => _model.OpenPage(PageKind.Connections)),
             new("history", ActionGroup.Navigation, T.Page(PageKind.History), "Ctrl+H", () => _model.OpenPage(PageKind.History)),
+            new("snippets", ActionGroup.Navigation, T.Snippets, "", () => _model.OpenPage(PageKind.History, part: "snippets")),
             new("shortcuts", ActionGroup.Navigation, T.AllShortcuts, "F1", () => _model.OpenPage(PageKind.Preferences, part: "shortcuts")),
             new("edit-cell", ActionGroup.Tables, T.EditCell, "F2"),
             new("set-null", ActionGroup.Tables, T.SetNull, "Ctrl+Shift+N", () => ShownGrid?.SetNull(), () => ShownGrid is { IsKeyboardFocusWithin: true }),
@@ -342,6 +344,14 @@ public sealed partial class MainWindow : Window, IDialogs
 
     /// <summary>Looks in the server, also for what the explorer has not read.</summary>
     internal void FindObject(string text) => OpenPalette(Palette.ObjectsMark + text);
+
+    /// <summary>Writes it in the query that is shown, or in a new one. Nothing runs.</summary>
+    internal void InsertSnippet(Snippet snippet)
+    {
+        if (_model.SelectedTab is not QueryTab) _model.OpenText("", null);
+        // A new tab is drawn first.
+        Dispatcher.UIThread.Post(() => Query.InsertSnippet(snippet), DispatcherPriority.Loaded);
+    }
 
     internal void OpenPalette(string text = "")
     {
@@ -562,6 +572,13 @@ public sealed partial class MainWindow : Window, IDialogs
             Subtitle = T.ParametersSubtitle(request.Known.Count, request.Connection, request.IsProduction),
         };
         return await ShowAsync(dialog) ? form.Values : null;
+    }
+
+    public async Task<Snippet?> EditSnippetAsync(Snippet snippet, Func<Snippet, string?> check)
+    {
+        var form = new SnippetForm(snippet);
+        var dialog = new Dialog(snippet.Name.Length > 0 ? T.EditSnippet : T.NewSnippet, form, T.Save, () => Task.FromResult(check(form.Value)), width: 640) { Icon = IconKind.SquarePen };
+        return await ShowAsync(dialog) ? form.Value : null;
     }
 
     public async Task<ReviewAnswer> ReviewAsync(ReviewRequest request)

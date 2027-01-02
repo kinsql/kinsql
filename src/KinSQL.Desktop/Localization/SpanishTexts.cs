@@ -223,6 +223,7 @@ internal sealed class SpanishTexts : Texts
         SuggestionKind.Schema => "esquema",
         SuggestionKind.Alias => "tabla",
         SuggestionKind.Function => "función",
+        SuggestionKind.Snippet => "fragmento",
         _ => "",
     };
 
@@ -247,6 +248,23 @@ internal sealed class SpanishTexts : Texts
     public override string FileHasParameters(string name, long line) => $"No se ejecutó nada: la sentencia de la línea {Number(line)} tiene el parámetro :{name}, y un archivo no puede pedir valores. Ábrelo en el editor, o desactiva los parámetros en las preferencias.";
 
     public override string ParametersTitle => "Valores de los parámetros";
+    public override string Snippets => "Fragmentos";
+    public override string SnippetCount(int count) => $"Fragmentos · {count}";
+    public override string InsertSnippet => "Insertar";
+    public override string NewSnippet => "Nuevo fragmento";
+    public override string EditSnippet => "Editar fragmento";
+    public override string SaveAsSnippet => "Guardar como fragmento";
+    public override string SnippetName => "Nombre";
+    public override string SnippetEngine => "Motor";
+    public override string AllEngines => "Todos los motores";
+    public override string SnippetHelp => "${nombre} es un lugar para completar. Al insertarlo, la tecla Tab pasa de uno al siguiente.";
+    public override string SnippetNeedsText => "Falta el SQL.";
+    public override string SnippetTooLong(int most) => $"Un fragmento puede tener hasta {Number(most)} caracteres.";
+    public override string SnippetExists(string name) => $"Ya existe un fragmento con el nombre {name} para este motor.";
+    public override string SnippetHasSecret => "Parece tener una contraseña, y los fragmentos se guardan como están escritos. Un parámetro como :password puede ir en su lugar.";
+    public override string DeleteSnippet(string name) => $"El fragmento {name} se eliminará.";
+    public override string NoSnippets => "Todavía no hay fragmentos";
+    public override string NoSnippetsText => "Un fragmento es un trozo de SQL con nombre. Se inserta desde las sugerencias del editor o desde la búsqueda, y nunca se ejecuta solo.";
     public override string ParametersSubtitle(int count, string connection, bool isProduction) => $"{(isProduction ? "PRODUCCIÓN. " : "")}{(count == 1 ? "1 valor" : $"{Number(count)} valores")} para {connection}. Todavía no se ejecutó nada.";
     public override string ParametersHelp => "Los valores se envían aparte del SQL, y se olvidan al cerrar la pestaña. Mayús+Intro escribe un salto de línea.";
     public override string ParameterName => "Nombre";
@@ -550,7 +568,7 @@ internal sealed class SpanishTexts : Texts
     public override string OpenFolder => "Abrir carpeta";
     public override string DeleteEverything => "Borrar todo…";
     public override string DeleteEverythingTitle => "Borrar los datos locales";
-    public override string DeleteEverythingText => "Se borrarán de este equipo las conexiones, sus contraseñas, el historial y las consultas guardadas. Las consultas abiertas en pestañas se quedan. En los servidores no cambia nada. No se puede deshacer.";
+    public override string DeleteEverythingText => "Se borrarán de este equipo las conexiones, sus contraseñas, el historial, las consultas guardadas y los fragmentos. Las consultas abiertas en pestañas se quedan. En los servidores no cambia nada. No se puede deshacer.";
     public override string DeleteEverythingAction => "Borrar todo";
     public override string NeverChecked => "Nunca";
     public override string Channel => "Canal";

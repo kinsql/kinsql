@@ -102,6 +102,22 @@ internal sealed class ErrorMark(SqlEditor editor) : IBackgroundRenderer
     }
 }
 
+/// <summary>A line around each place of a snippet, while they are filled.</summary>
+internal sealed class PlaceMarks(SqlEditor editor) : IBackgroundRenderer
+{
+    public KnownLayer Layer => KnownLayer.Background;
+
+    public void Draw(TextView view, DrawingContext context)
+    {
+        if (!view.VisualLinesValid) return;
+        var pen = new Pen(SqlPalette.For(editor).Keyword);
+        foreach (var place in editor.Places)
+        {
+            foreach (var part in BackgroundGeometryBuilder.GetRectsForSegment(view, place)) context.DrawRectangle(null, pen, part.Deflate(new Thickness(0, 3)).Inflate(new Thickness(1, 0)), 3, 3);
+        }
+    }
+}
+
 /// <summary>Marks the statement that would run, when there are several.</summary>
 internal sealed class CurrentStatement(SqlEditor editor) : IBackgroundRenderer
 {
