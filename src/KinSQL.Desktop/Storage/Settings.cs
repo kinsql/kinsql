@@ -32,6 +32,8 @@ public sealed partial class Settings : ObservableObject
     [ObservableProperty] public partial int Indent { get; set; } = 2;
     [ObservableProperty] public partial KeywordCase Keywords { get; set; }
     [ObservableProperty] public partial bool Suggests { get; set; } = true;
+    /// <summary>It asks for the value of what is written like :name.</summary>
+    [ObservableProperty] public partial bool UsesParameters { get; set; } = true;
     /// <summary>In seconds. Zero is without a limit.</summary>
     [ObservableProperty] public partial int Timeout { get; set; }
     /// <summary>In production it is always asked.</summary>

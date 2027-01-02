@@ -81,9 +81,15 @@ internal sealed partial class MySqlSession
         return new(kind, colon > 0 ? text[..colon] : text, detail) { Filter = kind == PlanKind.Filter ? detail : "" };
     }
 
+    // MariaDB writes the quote of a text like it's as \', and JSON does not have that.
+    [GeneratedRegex(@"\\(?<next>.)", RegexOptions.Singleline)]
+    private static partial Regex Escape();
+
+    private static string Plain(string json) => json.Contains(@"\'") ? Escape().Replace(json, match => match.Groups["next"].Value == "'" ? "'" : match.Value) : json;
+
     internal static QueryPlan ReadJson(string text, bool measure)
     {
-        using var json = JsonDocument.Parse(text);
+        using var json = JsonDocument.Parse(Plain(text));
         var nodes = JsonNodes(json.RootElement);
         double? time = json.RootElement.TryGetProperty("query_block", out var block) ? Number(block, "r_total_time_ms") : null;
         return new(nodes, measure, text) { Execution = time };

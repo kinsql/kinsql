@@ -244,6 +244,28 @@ internal sealed class SpanishTexts : Texts
     public override string WhereItGoes => "Dónde va cada valor:";
     public override string NoColumns => "No se eligió ninguna columna.";
     public override string FileIsEmpty => "El archivo no tiene nada que ejecutar o importar.";
+    public override string FileHasParameters(string name, long line) => $"No se ejecutó nada: la sentencia de la línea {Number(line)} tiene el parámetro :{name}, y un archivo no puede pedir valores. Ábrelo en el editor, o desactiva los parámetros en las preferencias.";
+
+    public override string ParametersTitle => "Valores de los parámetros";
+    public override string ParametersSubtitle(int count, string connection, bool isProduction) => $"{(isProduction ? "PRODUCCIÓN. " : "")}{(count == 1 ? "1 valor" : $"{Number(count)} valores")} para {connection}. Todavía no se ejecutó nada.";
+    public override string ParametersHelp => "Los valores se envían aparte del SQL, y se olvidan al cerrar la pestaña. Mayús+Intro escribe un salto de línea.";
+    public override string ParameterName => "Nombre";
+    public override string ParameterValue => "Valor";
+    public override string ParameterType => "Tipo";
+    public override string Name(Core.Sql.ParameterType type) => type switch { Core.Sql.ParameterType.Integer => "número entero", Core.Sql.ParameterType.Decimal => "decimal exacto", Core.Sql.ParameterType.Date => "fecha", Core.Sql.ParameterType.DateTime => "fecha y hora", Core.Sql.ParameterType.Boolean => "verdadero o falso", _ => "texto" };
+    public override string HowToWrite(Core.Sql.ParameterType type) => type switch { Core.Sql.ParameterType.Integer => "42", Core.Sql.ParameterType.Decimal => "1234.50", Core.Sql.ParameterType.Date => "2026-12-31", Core.Sql.ParameterType.DateTime => "2026-12-31 23:59:59", Core.Sql.ParameterType.Boolean => "true", _ => "" };
+    public override string WrongValue(string name, Core.Sql.ParameterType type) => $":{name} necesita un valor de tipo {Name(type)}, escrito como {HowToWrite(type)}.";
+    public override string TooManyDigits(string name) => $":{name} tiene más dígitos de los que se pueden enviar sin perder alguno.";
+    public override string Confidential => "Confidencial";
+    public override string ConfidentialTip => "No se muestra aquí, en las confirmaciones ni en los mensajes";
+    public override string ConfidentialValue => "confidencial";
+    public override string NullTip => "Sin valor, que no es lo mismo que un texto vacío";
+    public override string EmptyText => "texto vacío";
+    public override string Characters(int count) => $"{Number(count)} caracteres";
+    public override string ParameterPlace => "Un parámetro solo puede estar en el lugar de un valor, y no en el de un nombre o una palabra de SQL.";
+    public override string ParameterNeedsType => "El servidor no sabe de qué tipo es un parámetro. Escríbelo después del nombre, como :nombre::text.";
+    public override string UseParameters => "Pedir los valores de los parámetros";
+    public override string UseParametersText => "Lo que se escribe como :nombre es un parámetro. Si se desactiva, se envía al servidor tal como está.";
     public override string NotUtf8 => "El archivo no está en UTF-8. Para un CSV se puede elegir otra codificación.";
     public override string ColumnNumber(int number) => $"Columna {number}";
     public override string ColumnTwice(string name) => $"La columna {name} se eligió dos veces.";

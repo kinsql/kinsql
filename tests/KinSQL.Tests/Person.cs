@@ -1,4 +1,5 @@
 using KinSQL.Core.Connections;
+using KinSQL.Core.Sql;
 using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Queries;
@@ -29,6 +30,16 @@ internal sealed class Person : IDialogs
     {
         Shown.Add(sql);
         return ConfirmAsync(question, action);
+    }
+
+    /// <summary>The values that are written, by the name of the parameter. Null goes back.</summary>
+    public Func<ParameterValue, ParameterValue>? Writes { get; set; }
+    public List<ParametersRequest> Requests { get; } = [];
+
+    public Task<IReadOnlyList<ParameterValue>?> AskParametersAsync(ParametersRequest request)
+    {
+        Requests.Add(request);
+        return Task.FromResult<IReadOnlyList<ParameterValue>?>(Writes == null ? null : [.. request.Known.Select(Writes)]);
     }
 
     public ReviewAnswer Reviewed { get; set; } = ReviewAnswer.Yes;

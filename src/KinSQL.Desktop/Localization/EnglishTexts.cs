@@ -244,6 +244,28 @@ internal sealed class EnglishTexts : Texts
     public override string WhereItGoes => "Where each value goes:";
     public override string NoColumns => "No column was chosen.";
     public override string FileIsEmpty => "The file has nothing to run or import.";
+    public override string FileHasParameters(string name, long line) => $"Nothing ran: the statement of line {Number(line)} has the parameter :{name}, and a file cannot ask for values. Open it in the editor, or turn parameters off in the preferences.";
+
+    public override string ParametersTitle => "Values of the parameters";
+    public override string ParametersSubtitle(int count, string connection, bool isProduction) => $"{(isProduction ? "PRODUCTION. " : "")}{(count == 1 ? "1 value" : $"{Number(count)} values")} for {connection}. Nothing has run yet.";
+    public override string ParametersHelp => "Values are sent apart from the SQL, and are forgotten when the tab is closed. Shift+Enter writes a line break.";
+    public override string ParameterName => "Name";
+    public override string ParameterValue => "Value";
+    public override string ParameterType => "Type";
+    public override string Name(Core.Sql.ParameterType type) => type switch { Core.Sql.ParameterType.Integer => "whole number", Core.Sql.ParameterType.Decimal => "exact decimal", Core.Sql.ParameterType.Date => "date", Core.Sql.ParameterType.DateTime => "date and time", Core.Sql.ParameterType.Boolean => "true or false", _ => "text" };
+    public override string HowToWrite(Core.Sql.ParameterType type) => type switch { Core.Sql.ParameterType.Integer => "42", Core.Sql.ParameterType.Decimal => "1234.50", Core.Sql.ParameterType.Date => "2026-12-31", Core.Sql.ParameterType.DateTime => "2026-12-31 23:59:59", Core.Sql.ParameterType.Boolean => "true", _ => "" };
+    public override string WrongValue(string name, Core.Sql.ParameterType type) => $":{name} needs a {Name(type)}, written like {HowToWrite(type)}.";
+    public override string TooManyDigits(string name) => $":{name} has more digits than can be sent without losing some.";
+    public override string Confidential => "Confidential";
+    public override string ConfidentialTip => "It is not shown here, in the confirmations or in the messages";
+    public override string ConfidentialValue => "confidential";
+    public override string NullTip => "No value, which is not the same as an empty text";
+    public override string EmptyText => "empty text";
+    public override string Characters(int count) => $"{Number(count)} characters";
+    public override string ParameterPlace => "A parameter can only be in the place of a value, and not of a name or of a word of SQL.";
+    public override string ParameterNeedsType => "The server does not know the type of a parameter. Write it after the name, like :name::text.";
+    public override string UseParameters => "Ask for the values of parameters";
+    public override string UseParametersText => "What is written like :name is a parameter. If it is off, it is sent to the server as it is.";
     public override string NotUtf8 => "The file is not UTF-8. For a CSV, another encoding can be chosen.";
     public override string ColumnNumber(int number) => $"Column {number}";
     public override string ColumnTwice(string name) => $"The column {name} was chosen twice.";

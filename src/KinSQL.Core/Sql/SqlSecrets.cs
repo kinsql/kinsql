@@ -56,6 +56,9 @@ public static class SqlSecrets
         return result.ToString();
     }
 
+    /// <summary>Whether what is called like this is usually a password or something like it.</summary>
+    public static bool IsSecretName(string name) => IsSecretWord(name) || Has(name, "token") || name.Equals("pwd", StringComparison.OrdinalIgnoreCase) || name.Equals("pin", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsSecretWord(ReadOnlySpan<char> word) =>
         Has(word, "password") || Has(word, "passwd") || Has(word, "passphrase") || Has(word, "secret") || word.Equals("identified", StringComparison.OrdinalIgnoreCase);
 

@@ -5,6 +5,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Sql;
 using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Design;
@@ -550,6 +551,17 @@ public sealed partial class MainWindow : Window, IDialogs
         Avalonia.Automation.AutomationProperties.SetName(text, "SQL");
         var content = new StackPanel { Spacing = 10, Children = { Dialog.Text(question), text } };
         return ShowAsync(new Dialog(title.Length > 0 ? title : action, content, action, width: 640) { Icon = IconKind.CodeXml, IsDanger = isDanger });
+    }
+
+    public async Task<IReadOnlyList<ParameterValue>?> AskParametersAsync(ParametersRequest request)
+    {
+        var form = new ParametersForm(request);
+        var dialog = new Dialog(T.ParametersTitle, form, request.Action, () => Task.FromResult(form.Check()), width: 720)
+        {
+            Icon = IconKind.SquarePen,
+            Subtitle = T.ParametersSubtitle(request.Known.Count, request.Connection, request.IsProduction),
+        };
+        return await ShowAsync(dialog) ? form.Values : null;
     }
 
     public async Task<ReviewAnswer> ReviewAsync(ReviewRequest request)

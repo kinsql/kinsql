@@ -120,11 +120,14 @@ public sealed class SqlEditor : TextEditor
     {
         if (_window != null || !_suggests || text is not { Length: 1 }) return;
         var c = text[0];
-        if (c == '.' || ((char.IsLetter(c) || c == '_') && !IsInsideWord())) _ = SuggestAsync(asked: false);
+        if (c == '.' || ((char.IsLetter(c) || c == '_') && !IsInsideWord() && !IsParameter())) _ = SuggestAsync(asked: false);
     }
 
     /// <summary>Suggestions open with the first letter. Later the user has already said no to them.</summary>
     private bool IsInsideWord() => CaretOffset >= 2 && Document.GetCharAt(CaretOffset - 2) is var before && (char.IsLetterOrDigit(before) || before is '_' or '$');
+
+    /// <summary>The name of a parameter is new, and a suggestion would change it. After ::, a type can be one.</summary>
+    private bool IsParameter() => CaretOffset >= 2 && Document.GetCharAt(CaretOffset - 2) == ':' && !(CaretOffset >= 3 && Document.GetCharAt(CaretOffset - 3) == ':');
 
     /// <param name="asked">The user asked for them, so they are shown even if nothing is written.</param>
     public async Task SuggestAsync(bool asked)

@@ -46,6 +46,7 @@ public sealed partial class QueryTab
         await BusyAsync(async () =>
         {
             (Plan, PlanProblem) = (null, "");
+            IReadOnlyList<ParameterValue>? values = null;
             try
             {
                 var text = selection;
@@ -53,17 +54,20 @@ public sealed partial class QueryTab
                 if (selection.Trim().Length == 0) text = Document.Text.Text;
                 else if (statements.Count != 1) throw new InvalidOperationException(T.AnalyzeOne);
                 if (SqlScript.At(statements, selection.Trim().Length > 0 ? 0 : caret) is not { } one) throw new QueryRefusedException(new(RefusalReason.Empty));
+                var sql = one.In(text);
+                var marks = (await FindParametersAsync([sql]))[0];
+                if (await AskValuesAsync([(sql, marks)], connection, T.Analyze) is not { } all) throw new OperationCanceledException();
+                values = all[0];
                 if (!connection.IsConnected && !await _host.ConnectAsync(connection)) throw new InvalidOperationException(T.NotConnectedYet);
                 Status = T.Analyzing;
                 var session = await SessionAsync(connection);
                 if (session.Transaction != TransactionState.None) throw new InvalidOperationException(T.PlanInTransaction);
                 CanMeasure = session.CanMeasurePlans;
-                var sql = one.In(text);
-                var isRead = Document.Dialect.RefuseToRead(sql) == null;
+                var isRead = Document.Dialect.RefuseToRead(SqlParameters.Mask(sql, marks)) == null;
                 var measures = Measures && CanMeasure && isRead;
                 using var stop = CancellationTokenSource.CreateLinkedTokenSource(_waiting!.Token);
                 if (_host.Limit is { } most) stop.CancelAfter(most);
-                Plan = await Task.Run(() => session.PlanAsync(sql, measures, stop.Token));
+                Plan = await Task.Run(async () => ParameterTexts.Hide(await session.PlanAsync(sql, measures, stop.Token, values), values));
                 Status = measures ? T.PlanMeasured : Measures && CanMeasure && !isRead ? T.PlanNotMeasured : T.PlanEstimated;
             }
             catch (OperationCanceledException)
@@ -72,7 +76,7 @@ public sealed partial class QueryTab
             }
             catch (Exception error)
             {
-                PlanProblem = Status = Errors.Describe(error);
+                PlanProblem = Status = ParameterTexts.Hide(Errors.Describe(error), values);
             }
         });
     }

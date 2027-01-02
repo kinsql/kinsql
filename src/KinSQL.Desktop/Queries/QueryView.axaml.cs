@@ -284,6 +284,9 @@ public sealed partial class QueryView : UserControl
             var location = Editor.Document.GetLocation(at.Start);
             words.Add(T.ErrorPlace(location.Line, location.Column));
         }
+        if (result.Values != null && error.Kind == ErrorKind.Syntax) words.Add(T.ParameterPlace);
+        // PostgreSQL: indeterminate_datatype
+        if (result.Values != null && error.Code == "42P18") words.Add(T.ParameterNeedsType);
         if (failure.Suggestion.Length > 0) words.Add(failure.Owner.Length > 0 ? T.SimilarColumn(failure.Owner, failure.Suggestion) : T.SimilarTable(failure.Suggestion));
         var actions = Ui.Row(8);
         if (place is { } wrong)

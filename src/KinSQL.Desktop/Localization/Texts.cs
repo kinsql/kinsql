@@ -209,6 +209,29 @@ public abstract class Texts
     public abstract string WhereItGoes { get; }
     public abstract string NoColumns { get; }
     public abstract string FileIsEmpty { get; }
+    public abstract string FileHasParameters(string name, long line);
+
+    public abstract string ParametersTitle { get; }
+    public abstract string ParametersSubtitle(int count, string connection, bool isProduction);
+    public abstract string ParametersHelp { get; }
+    public abstract string ParameterName { get; }
+    public abstract string ParameterValue { get; }
+    public abstract string ParameterType { get; }
+    public abstract string Name(Core.Sql.ParameterType type);
+    /// <summary>How a value of this type is written.</summary>
+    public abstract string HowToWrite(Core.Sql.ParameterType type);
+    public abstract string WrongValue(string name, Core.Sql.ParameterType type);
+    public abstract string TooManyDigits(string name);
+    public abstract string Confidential { get; }
+    public abstract string ConfidentialTip { get; }
+    public abstract string ConfidentialValue { get; }
+    public abstract string NullTip { get; }
+    public abstract string EmptyText { get; }
+    public abstract string Characters(int count);
+    public abstract string ParameterPlace { get; }
+    public abstract string ParameterNeedsType { get; }
+    public abstract string UseParameters { get; }
+    public abstract string UseParametersText { get; }
     public abstract string NotUtf8 { get; }
     public abstract string ColumnNumber(int number);
     public abstract string ColumnTwice(string name);

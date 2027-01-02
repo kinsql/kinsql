@@ -3,7 +3,8 @@ using System.Text;
 namespace KinSQL.Core.Sql;
 
 /// <summary>Where a parameter is in a text, with its two dots.</summary>
-public readonly record struct ParameterMark(int Start, int Length)
+/// <param name="IsCount">It says how many rows, like in LIMIT :n, so it can only be a whole number.</param>
+public readonly record struct ParameterMark(int Start, int Length, bool IsCount = false)
 {
     public int End => Start + Length;
     public string Name(string sql) => sql.Substring(Start + 1, Length - 1);
@@ -71,7 +72,7 @@ public static class SqlParameters
             }
             if (kind == TokenKind.Symbol && text[0] == ':' && IsMark(sql, scanner.Start, syntax, out var end) && canFollow && !IsIn(Place.Subscript))
             {
-                marks.Add(new(scanner.Start, end - scanner.Start));
+                marks.Add(new(scanner.Start, end - scanner.Start, Is(before, "limit") || Is(before, "offset") || Is(before, "first") || Is(before, "next") || Is(before, "rows")));
                 scanner.End = end;
                 canFollow = wasName = false;
                 before = "";

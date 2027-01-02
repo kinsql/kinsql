@@ -160,6 +160,7 @@ public abstract partial class ProviderTests
         await using var session = await Open();
         var plan = await session.PlanAsync("SELECT id FROM t WHERE n = :n;", false, Timeout, [Integer("n", "5")]);
         Assert.NotEmpty(plan.Roots);
+        Assert.NotEmpty((await session.PlanAsync("SELECT id FROM t WHERE 'it''s' = :s", false, Timeout, [Text("s", "it's")])).Roots);
         if (session.CanMeasurePlans) Assert.NotEmpty((await session.PlanAsync("SELECT id FROM t WHERE n = :n", true, Timeout, [Integer("n", "5")])).Roots);
         await Assert.ThrowsAsync<ArgumentException>(() => session.PlanAsync("SELECT :n", false, Timeout, []));
 
