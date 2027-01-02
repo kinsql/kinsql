@@ -16,6 +16,8 @@ public enum RefusalReason
     TransactionControl,
     /// <summary>The server would save what is in the open transaction before running it.</summary>
     CommitsTransaction,
+    /// <summary>It looks like a read, but the server cannot refuse what it changes, and nobody accepted that.</summary>
+    NotGuarded,
     /// <summary>The connection only reads.</summary>
     ReadOnlyConnection,
     NotSupported,
@@ -162,6 +164,12 @@ public abstract class SqlDialect
         "transaction", "autocommit", "completion_type", "tx_read_only", "tx_isolation", "transaction_read_only", "transaction_isolation",
         "default_transaction_read_only", "default_transaction_isolation", "default_transaction_deferrable",
     ];
+
+    /// <summary>
+    /// Whether the server refuses the changes of what looks like a read also inside a transaction that can write. If it does
+    /// not, no text is enough to know that it only reads: a view can call a function that writes.
+    /// </summary>
+    public virtual bool GuardsReadsInTransactions => true;
 
     /// <summary>Whether its files can have orders for its own program, like \connect of psql.</summary>
     public virtual bool HasClientCommands => false;

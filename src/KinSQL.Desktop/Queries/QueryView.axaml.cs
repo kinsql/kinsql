@@ -455,6 +455,7 @@ public sealed partial class QueryView : UserControl
 
     private void OnConnectionChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(Connection.Profile)) _tab?.ShowTransactionNote();
         if (e.PropertyName is nameof(Connection.CanWrite) or nameof(Connection.Profile)) ShowConnection();
         else if (e.PropertyName is nameof(Connection.IsLost) or nameof(Connection.Retry)) ShowLost();
     }

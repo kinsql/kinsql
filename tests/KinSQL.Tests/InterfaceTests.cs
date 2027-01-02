@@ -317,6 +317,12 @@ public sealed class InterfaceTests : IDisposable
         model.Settings.SavesEachStatement = false;
         await tab.RunAsync(0, "update pedidos set total = 1 where id = 1048");
         Assert.True(tab.IsTransactionOpen);
+        // A session takes time to close. What runs meanwhile goes to another one, where no transaction is open.
+        var closing = tab.CloseSessionAsync();
+        Assert.False(tab.IsTransactionOpen);
+        await tab.RunAsync(0, "update pedidos set total = 1 where id = 1048");
+        Assert.True(tab.IsTransactionOpen);
+        await closing;
         await tab.RollbackCommand.ExecuteAsync(null);
     });
 
