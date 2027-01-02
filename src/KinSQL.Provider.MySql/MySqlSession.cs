@@ -110,7 +110,8 @@ internal sealed partial class MySqlSession : SqlSession
 
     protected override RowDecoder CreateDecoder(DbDataReader reader) => new MySqlRowDecoder((MySqlDataReader)reader);
 
-    protected override bool IsStopped(Exception error) => error is MySqlException { ErrorCode: MySqlErrorCode.QueryInterrupted };
+    // MySQL 5.7 gives the second one if it was ordering the rows.
+    protected override bool IsStopped(Exception error) => error is MySqlException { ErrorCode: MySqlErrorCode.QueryInterrupted or MySqlErrorCode.FileSortAborted };
 
     protected override async Task PrepareAsync(DbConnection connection, CancellationToken cancel)
     {
