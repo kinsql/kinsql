@@ -43,7 +43,7 @@ MySQL · MariaDB · PostgreSQL · SQLite
 
 | | |
 |---|---|
-| **Query** | Several tabs and connections, suggestions with the real names of the server, scripts with several results, a cancel that says if the server stopped, history and saved queries |
+| **Query** | Several tabs and connections, suggestions with the real names of the server, scripts with several results, a cancel that says if the server stopped, parameters like `:name` whose values are asked before running, snippets with places to fill, history and saved queries |
 | **Edit** | Rows in the results, with the SQL shown before it is saved. A row that somebody else changed is not overwritten |
 | **Find** | Any table, column, key or index of a connection by a part of its name, with the keyboard and without opening the tree |
 | **Follow** | From a row to the one that its foreign key refers to, and to the ones of other tables that refer to it. And back to the same place |

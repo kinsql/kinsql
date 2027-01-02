@@ -18,18 +18,19 @@ public sealed partial class QueryTab
     private Func<string>? _progress;
 
     /// <summary>Runs the query again and writes all its rows to a file, without showing them.</summary>
-    public Task ExportAsync(string sql, ExportChoice choice) => BusyAsync(async () =>
+    /// <param name="values">The ones of its parameters when it ran, or null if it has none. They are not asked again: the rows are of these ones.</param>
+    public Task ExportAsync(string sql, ExportChoice choice, IReadOnlyList<ParameterValue>? values = null) => BusyAsync(async () =>
     {
         if (await ReadyAsync() is not { } ready) return;
         var (session, connection) = ready;
         var mayChange = !session.GuardsReads;
-        if (!await MayReadAsync(session, connection, sql)) return;
+        if (!await MayReadAsync(session, connection, sql, values)) return;
         var started = DateTimeOffset.Now;
         var file = choice.Open(session.Dialect);
         QueryRun run;
         try
         {
-            run = _run = session.Export(sql, file, mayChange);
+            run = _run = session.Export(sql, file, mayChange, values);
         }
         catch
         {
@@ -40,7 +41,7 @@ public sealed partial class QueryTab
         var outcome = await run.Completion;
         _progress = null;
         Status = outcome == QueryOutcome.Complete ? T.Exported(file.Rows, file.Bytes, run.Elapsed, choice.Path)
-            : outcome == QueryOutcome.Canceled ? T.ExportCanceled : T.ExportFailed(Errors.Describe(run.Error!));
+            : outcome == QueryOutcome.Canceled ? T.ExportCanceled : T.ExportFailed(ParameterTexts.Hide(Errors.Describe(run.Error!), values));
         _host.Ran(new(connection.Profile.Id, connection.Name, Schema, sql, started, run.Elapsed, file.Rows, outcome.ToString()), session.Dialect.Syntax);
     });
 
@@ -101,6 +102,11 @@ public sealed partial class QueryTab
         if (summary.Statements == 0)
         {
             Status = T.FileIsEmpty;
+            return;
+        }
+        if (_host.UsesParameters && summary.Parameter.Line > 0)
+        {
+            Status = T.FileHasParameters(summary.Parameter.Name, summary.Parameter.Line);
             return;
         }
         var isProduction = connection.Profile.Environment == DatabaseEnvironment.Production;

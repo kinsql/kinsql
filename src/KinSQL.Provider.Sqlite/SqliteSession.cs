@@ -1,5 +1,6 @@
 using System.Data.Common;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Sql;
 using Microsoft.Data.Sqlite;
 using static SQLitePCL.raw;
 
@@ -57,6 +58,20 @@ internal sealed partial class SqliteSession : SqlSession
     protected override Task<string> ReadDefaultSchemaAsync(DbConnection connection, CancellationToken cancel) => Task.FromResult("main");
 
     protected override DbConnection CreateConnection() => new SqliteConnection(_connectionString);
+
+    /// <summary>SQLite writes them in the same way, so the text does not change.</summary>
+    protected override DbCommand CreateCommandWithValues(DbConnection connection, SqlQuery query)
+    {
+        var command = (SqliteCommand)CreateCommand(connection, query.Sql);
+        for (var i = 0; i < query.Marks.Count; i++)
+        {
+            var name = ":" + query.ValueOf(i).Name;
+            if (command.Parameters.Contains(name)) continue;
+            // Its numbers with decimals are of this type. The ones that would lose digits were refused before.
+            command.Parameters.AddWithValue(name, query.ValueOf(i).Value switch { null => DBNull.Value, decimal number => SqliteDialect.ToDouble(number), var value => value });
+        }
+        return command;
+    }
 
     protected override RowDecoder CreateDecoder(DbDataReader reader) => new SqliteRowDecoder(reader);
 

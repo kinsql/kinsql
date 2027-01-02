@@ -2,14 +2,15 @@ using System.Globalization;
 using System.Text.Json;
 using KinSQL.Core.Admin;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Sql;
 
 namespace KinSQL.Provider.PostgreSql;
 
 internal sealed partial class PostgreSqlSession
 {
-    protected override async Task<QueryPlan> ReadPlanAsync(string sql, bool measure, CancellationToken cancel)
+    protected override async Task<QueryPlan> ReadPlanAsync(SqlQuery query, bool measure, CancellationToken cancel)
     {
-        var rows = await ListAsync($"EXPLAIN (FORMAT JSON{(measure ? ", ANALYZE, BUFFERS" : "")}) {sql}", [], cancel);
+        var rows = await ListAsync(query.After($"EXPLAIN (FORMAT JSON{(measure ? ", ANALYZE, BUFFERS" : "")}) "), cancel);
         var text = string.Join('\n', rows.Select(row => row[0]));
         return Read(text, measure);
     }

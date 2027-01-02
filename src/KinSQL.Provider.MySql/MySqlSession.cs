@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Net.Security;
 using System.Security.Cryptography;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Sql;
 using MySqlConnector;
 
 namespace KinSQL.Provider.MySql;
@@ -92,6 +93,20 @@ internal sealed partial class MySqlSession : SqlSession
     protected override string BeginReadOnly => "START TRANSACTION READ ONLY";
 
     protected override DbConnection CreateConnection() => new MySqlConnection(_connectionString) { RemoteCertificateValidationCallback = _checkCertificate };
+
+    /// <summary>
+    /// The driver writes each value in the text that it sends, with its own rules, and the server never keeps a prepared
+    /// statement: one would go on using the database where it was prepared, also after USE.
+    /// </summary>
+    protected override DbCommand CreateCommandWithValues(DbConnection connection, SqlQuery query)
+    {
+        var name = "@kinsql_p";
+        while (query.Sql.Contains(name, StringComparison.OrdinalIgnoreCase)) name += "_";
+        // A space that is not needed could start a comment: 5--:a is a number, and 5-- is not.
+        var command = (MySqlCommand)CreateCommand(connection, query.Write(mark => $"{(query.IsJoined(mark) ? " " : "")}{name}{mark}"));
+        for (var i = 0; i < query.Marks.Count; i++) command.Parameters.AddWithValue($"{name}{i}", query.ValueOf(i).Value ?? DBNull.Value);
+        return command;
+    }
 
     protected override RowDecoder CreateDecoder(DbDataReader reader) => new MySqlRowDecoder((MySqlDataReader)reader);
 

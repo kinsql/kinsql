@@ -23,14 +23,43 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - If a key has a NULL, or its value cannot be compared exactly, it is said, and no row is shown.
 - `Alt+Left` goes back to the tab that was seen before (`Ctrl+Option+Left` in macOS). From the rows that a key gave, it goes back to the
   row where it started, with the same filter, page and scroll. `Alt+Right` undoes it. All of them can be changed in the preferences.
+- Parameters in the queries: `:name`, written the same in all the databases. Before running, explaining or exporting, KinSQL asks for the
+  value and the type of each one: text, whole number, exact decimal, date, date and time, true or false, or NULL. They are sent apart from
+  the SQL, and remembered only while the tab is open. A value can be marked as confidential, and then it is not shown in the questions,
+  the errors or the plan. A name after `:` is a parameter only where a value can be written, and the preferences can turn it off.
+- Snippets: pieces of SQL with a name, for one engine or for all. They are inserted from the suggestions of the editor or from the palette,
+  and the key Tab goes through the places to fill, written `${name}`. They are made in **History**, **Snippets**, and nothing runs when one
+  is inserted.
 
 ### Changed
 
 - Enter in the box of the explorer searches in the server, and not only in what was already read.
 - A new shortcut does not work if its keys were already given to something else.
 - In PostgreSQL, a foreign key to a table with partitions is shown once, and not once more for each partition.
+- **Delete everything** also deletes the snippets.
+- Before running a script of several megabytes, the window does not stop while the script is read.
 
-## 0.1.0-beta.2 - not published yet
+### Fixed
+
+- In MariaDB, explaining a query with a text that has a quote, like `'it''s'`, gave an error.
+- A screen reader says the name of each suggestion of the editor.
+
+### Known limits
+
+- A file of SQL with parameters does not run: it says which one it found, and in which line. It can be opened in the editor.
+- In MariaDB, a query with double quotes inside a text still cannot be explained, because the server writes its plan wrongly.
+- In MySQL and MariaDB the driver writes the values inside the text that it sends, so the server can show them in its own logs.
+
+## 0.1.0-beta.2 - 2027-01-01
+
+Only corrections, most of them about production and privacy. **Only for databases of development and tests.** Windows x64 is the one that is supported.
+
+### Known limits
+
+- The ones of `0.1.0-beta.1` are the same, except those that are corrected here. It has not been tested for eight hours without stopping, and the
+  installer is not signed.
+- In production, with a transaction open in MySQL or MariaDB, each query asks before it runs, also `SELECT 1`. A script asks once.
+- An update that is stopped in the middle was tried, but not in the exact moment in which the files are changed.
 
 ### Changed
 

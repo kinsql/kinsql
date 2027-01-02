@@ -10,7 +10,7 @@ using KinSQL.Desktop.Storage;
 
 namespace KinSQL.Desktop.Queries;
 
-/// <summary>What ran before, and the queries that were saved with a name.</summary>
+/// <summary>What ran before, the queries that were saved with a name, and the snippets.</summary>
 internal sealed class HistoryPage : UserControl, IPage
 {
     private static readonly Texts T = Texts.Current;
@@ -22,14 +22,20 @@ internal sealed class HistoryPage : UserControl, IPage
     private readonly TextBlock _count = Ui.Line("", "muted");
     private readonly DataList<HistoryEntry> _ran;
     private readonly DataList<SavedQuery> _saved;
+    private readonly DataList<Snippet> _snippets;
+    private readonly Panel _noSnippets;
     private readonly ListBox _parts;
+    private readonly Button _clear;
+    private readonly Button _new;
+    private readonly PageTab _tab;
+    private int _part;
     private readonly Border _aside = new Border { Width = 318 }.With("aside");
     private readonly DispatcherTimer _wait;
     private int _asked;
 
     public HistoryPage(PageTab tab, MainWindow window)
     {
-        _window = window;
+        (_tab, _window) = (tab, window);
         var model = window.Model;
         var connections = new[] { T.AllConnections }.Concat(model.Connections.Select(connection => connection.Name)).ToList();
         _connection = Ui.Choice(connections, 0, _ => Find()).Named(T.Connection);
@@ -53,12 +59,21 @@ internal sealed class HistoryPage : UserControl, IPage
             new(T.Connection, "160", query => Ui.Line(model.Connections.FirstOrDefault(c => c.Profile.Id == query.ConnectionId)?.Name ?? "", "ink2")),
             new(T.Query, "*", query => Ui.Line(OneLine(query.Text), "mono"))], "mid")
         { Opened = model.OpenSaved, Chosen = ShowSaved, IsVisible = false };
-        _parts = Ui.Tabs(T.History, [T.History, T.SavedCount(model.SavedQueries.Count)], tab.Part == "saved" ? 1 : 0, ShowPart);
+        _snippets = new(T.Snippets, [
+            new(T.ConnectionName, "220", snippet => Ui.Line(snippet.Name, "bold")),
+            new(T.SnippetEngine, "160", snippet => Ui.Line(EngineOf(snippet), "ink2")),
+            new("SQL", "*", snippet => Ui.Line(OneLine(snippet.Text), "mono"))], "mid")
+        { Opened = snippet => _ = model.EditSnippetAsync(snippet), Chosen = ShowSnippet };
+        _noSnippets = new Panel { Children = { Ui.Empty(T.NoSnippets, T.NoSnippetsText, Ui.Button(T.NewSnippet, () => _ = model.NewSnippetAsync(), IconKind.Plus, "primary")) } };
+        _parts = Ui.Tabs(T.History, Names(), PartOf(tab.Part), ShowPart);
+        _clear = Ui.Button(T.ClearHistory, () => _ = ClearAsync(), IconKind.Trash2);
+        _new = Ui.Button(T.NewSnippet, () => _ = model.NewSnippetAsync(), IconKind.Plus, name: "NewSnippetButton");
+        tab.Part = "";
 
         var bar = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Margin = new(0, 8) };
         bar.Children.AddRange([_search, _connection, _state]);
-        var head = new Border { Child = Ui.Spread(Ui.Column(0, Ui.Line(T.HistoryTitle, "page"), Ui.Line(T.OnlyHere, "crumb")), Ui.Button(T.ClearHistory, () => _ = ClearAsync(), IconKind.Trash2)) }.With("head big");
-        var foot = new Border
+        var head = new Border { Child = Ui.Spread(Ui.Column(0, Ui.Line(T.HistoryTitle, "page"), Ui.Line(T.OnlyHere, "crumb")), _clear, _new) }.With("head big");
+        Foot = new Border
         {
             Child = Ui.Spread(Ui.Line(model.Settings.HistoryDays > 0 ? T.HistoryNote(model.Settings.HistoryDays) : T.NoHistoryKept, "ink2"),
                 Ui.Button(T.ChangeInPrivacy, () => model.OpenPage(PageKind.Preferences, part: "privacy"), classes: "link")),
@@ -70,38 +85,71 @@ internal sealed class HistoryPage : UserControl, IPage
                 head.Docked(Dock.Top),
                 new Border { Child = _parts, Padding = new(10, 0), BorderThickness = new(0, 0, 0, 1) }.Paint(Border.BorderBrushProperty, "Line").Docked(Dock.Top),
                 (Bar = new Border { Child = Ui.Spread(bar, _count) }.With("bar")).Docked(Dock.Top),
-                foot.Docked(Dock.Bottom),
+                Foot.Docked(Dock.Bottom),
                 _aside.Docked(Dock.Right),
-                new Panel { Children = { _ran, _saved } },
+                new Panel { Children = { _ran, _saved, _snippets, _noSnippets } },
             },
         };
         tab.FollowList(model.SavedQueries, ShowSavedList);
+        tab.FollowList(model.Snippets, ShowSnippetList);
         ShowPart(_parts.SelectedIndex);
     }
 
     private Border Bar { get; }
+    private Border Foot { get; }
 
     /// <summary>Something else may have run since it was seen.</summary>
-    public void Shown() => Find();
+    public void Shown()
+    {
+        if (_tab.Part.Length > 0) _parts.SelectedIndex = PartOf(_tab.Part);
+        _tab.Part = "";
+        Find();
+    }
+
+    private static int PartOf(string part) => part switch { "saved" => 1, "snippets" => 2, _ => 0 };
+
+    private string[] Names() => [T.History, T.SavedCount(_window.Model.SavedQueries.Count), T.SnippetCount(_window.Model.Snippets.Count)];
 
     private void ShowPart(int part)
     {
+        _part = part;
         _ran.IsVisible = Bar.IsVisible = part == 0;
         _saved.IsVisible = part == 1;
+        _clear.IsVisible = part != 2;
+        _new.IsVisible = part == 2;
+        Foot.IsVisible = part == 0;
+        ShowSavedList();
+        ShowSnippetList();
         if (part == 0) ShowEntry(_ran.Selected);
-        else
-        {
-            ShowSavedList();
-            ShowSaved(_saved.Selected);
-        }
+        else if (part == 1) ShowSaved(_saved.Selected);
+        else ShowSnippet(_snippets.Selected);
     }
 
     private void ShowSavedList()
     {
         _saved.Show([.. _window.Model.SavedQueries], query => query.Id);
-        _parts.ItemsSource = new[] { T.History, T.SavedCount(_window.Model.SavedQueries.Count) };
-        if (_parts.SelectedIndex < 0) _parts.SelectedIndex = _saved.IsVisible ? 1 : 0;
+        ShowNames();
     }
+
+    private void ShowSnippetList()
+    {
+        var snippets = _window.Model.Snippets;
+        _snippets.Show([.. snippets], snippet => snippet.Id);
+        _snippets.IsVisible = _part == 2 && snippets.Count > 0;
+        _noSnippets.IsVisible = _part == 2 && snippets.Count == 0;
+        if (_part == 2) ShowSnippet(_snippets.Selected);
+        ShowNames();
+    }
+
+    private void ShowNames()
+    {
+        var (names, part) = (Names(), _part);
+        if (_parts.ItemsSource is string[] shown && shown.SequenceEqual(names)) return;
+        _parts.ItemsSource = names;
+        _parts.SelectedIndex = part;
+    }
+
+    private static string EngineOf(Snippet snippet) => Providers.Knows(snippet.Provider) ? Providers.Find(snippet.Provider).Name : T.AllEngines;
 
     private async void Find()
     {
@@ -173,6 +221,17 @@ internal sealed class HistoryPage : UserControl, IPage
             Ui.Button(T.Open, () => model.OpenSaved(query), IconKind.CodeXml, "primary"),
             Ui.Button(T.Copy, () => Copy(query.Text), IconKind.Copy, "sq"),
             Ui.Button(T.Delete, () => _ = model.DeleteSavedAsync(query), IconKind.Trash2, "sq"));
+    }
+
+    private void ShowSnippet(Snippet? snippet)
+    {
+        _aside.IsVisible = snippet != null;
+        if (snippet == null) return;
+        var model = _window.Model;
+        ShowAside(Ui.Line(snippet.Name, "section"), snippet.Text, [(T.SnippetEngine, EngineOf(snippet))],
+            Ui.Button(T.InsertSnippet, () => _window.InsertSnippet(snippet), IconKind.CodeXml, "primary"),
+            Ui.Button(T.Edit, () => _ = model.EditSnippetAsync(snippet), IconKind.Pencil),
+            Ui.Button(T.Delete, () => _ = model.DeleteSnippetAsync(snippet), IconKind.Trash2, "sq"));
     }
 
     private void ShowAside(Control title, string sql, List<(string, string)> details, params ReadOnlySpan<Control> actions)

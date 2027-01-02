@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using KinSQL.Core.Sql;
 
 namespace KinSQL.Provider.Sqlite;
@@ -21,6 +23,17 @@ public sealed class SqliteDialect : SqlDialect
     public static SqliteDialect Instance { get; } = new();
 
     public override SqlSyntax Syntax { get; } = new() { Backticks = true, Brackets = true };
+
+    /// <summary>Its numbers have 8 bytes, and the rest of the digits would be lost in silence.</summary>
+    public override ValueProblem? Check(ParameterValue value) => base.Check(value) ?? value.Value switch
+    {
+        BigInteger => ValueProblem.TooManyDigits,
+        decimal number when !decimal.TryParse(ToDouble(number).ToString(CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var same) || same != number => ValueProblem.TooManyDigits,
+        _ => null,
+    };
+
+    /// <summary>The closest one, like SQLite does with a number that is written in the text. A cast can give the next one.</summary>
+    internal static double ToDouble(decimal number) => double.Parse(number.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 
     protected override IReadOnlySet<string> Reads { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {

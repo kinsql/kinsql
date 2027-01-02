@@ -156,7 +156,7 @@ public abstract partial class SqlSession
     }
 
     /// <summary>One statement that is saved when it ends.</summary>
-    private async Task WriteAsync(DbConnection connection, string sql, StatementInfo info, IRowTarget target, QueryRun run, CancellationToken cancel)
+    private async Task WriteAsync(DbConnection connection, SqlQuery query, StatementInfo info, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         await ExecuteAsync(connection, AllowWrites, CancellationToken.None);
         if (cancel.IsCancellationRequested)
@@ -166,7 +166,7 @@ public abstract partial class SqlSession
         }
         try
         {
-            await ReadWrittenAsync(connection, sql, target, run, cancel);
+            await ReadWrittenAsync(connection, query, target, run, cancel);
         }
         catch (Exception e)
         {
@@ -213,7 +213,7 @@ public abstract partial class SqlSession
     }
 
     /// <summary>One statement inside the transaction of the user. If it fails, only what it did is undone.</summary>
-    private async Task RunInTransactionAsync(DbConnection connection, string sql, StatementInfo? write, IRowTarget target, QueryRun run, CancellationToken cancel)
+    private async Task RunInTransactionAsync(DbConnection connection, SqlQuery query, StatementInfo? write, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         try
         {
@@ -228,8 +228,8 @@ public abstract partial class SqlSession
         try
         {
             if (readOnly is { } step) await ExecuteAsync(connection, step.Before, CancellationToken.None);
-            if (write == null) await ReadRowsAsync(connection, sql, target, run, cancel);
-            else await ReadWrittenAsync(connection, sql, target, run, cancel);
+            if (write == null) await ReadRowsAsync(connection, query, target, run, cancel);
+            else await ReadWrittenAsync(connection, query, target, run, cancel);
         }
         catch (Exception e)
         {
@@ -338,9 +338,9 @@ public abstract partial class SqlSession
     /// Runs something that writes until the server says how it ended. Being too large or closing the result does not
     /// stop it, because then it would not be known whether it was saved.
     /// </summary>
-    private async Task ReadWrittenAsync(DbConnection connection, string sql, IRowTarget target, QueryRun run, CancellationToken cancel)
+    private async Task ReadWrittenAsync(DbConnection connection, SqlQuery query, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
-        await using var command = CreateCommand(connection, sql);
+        await using var command = CreateCommand(connection, query);
         using var stopping = StopWhenAsked(command, cancel);
         await using var asking = AskToStop(command, cancel);
         await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
