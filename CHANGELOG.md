@@ -5,6 +5,15 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ## Unreleased
 
+### Added
+
+- A panel with the whole value of the selected cell, next to the rows of a query or of a table. It opens with its button, with
+  "See the whole value" in the menu of a cell, or with Ctrl+I, which can be changed. It says if the value is NULL, an empty text, only
+  spaces, a text, a JSON or binary. A JSON is seen with indentation, or as it was received, and its numbers, its keys and
+  their order never change. Binary is seen in hexadecimal. A large value is seen by parts, and it is always said which part it is.
+- The same panel shows the whole record: all the columns of the selected row, one below another.
+- The value of the panel can be copied as it is, copied as it is seen, or saved in a file. Nothing is asked to the server.
+
 ## 0.1.0-beta.1 - 2026-12-31
 
 The first version that anybody can download. It does the same as `0.1.0-alpha.1`, with two corrections. **Only for databases of development and tests.** Windows x64 is the one that is supported.
