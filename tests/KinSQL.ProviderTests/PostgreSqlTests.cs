@@ -183,7 +183,8 @@ public class PostgreSqlTests : ServerTests
         await Admin("CREATE SCHEMA other; CREATE TABLE a (id int, n int); CREATE TABLE other.a (id int); CREATE VIEW seen AS SELECT id FROM a; CREATE TABLE parts (id int) PARTITION BY RANGE (id); CREATE TABLE part_1 PARTITION OF parts FOR VALUES FROM (0) TO (9)");
         await MakeTrigger("touch", "t");
         await MakeTrigger("touch", "a");
-        await MakeTrigger("whole", "parts");
+        // Before version 13, a table with partitions only takes one that runs after.
+        await Admin("CREATE TRIGGER whole AFTER INSERT ON parts FOR EACH ROW EXECUTE FUNCTION does_nothing()");
         await MakeTrigger("only_here", "part_1");
         await Admin("""
             CREATE TRIGGER touch AFTER UPDATE OF id OR DELETE ON other.a FOR EACH STATEMENT EXECUTE FUNCTION does_nothing();

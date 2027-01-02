@@ -1,6 +1,10 @@
 using System.Data.Common;
+using System.Globalization;
+using System.Numerics;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Sql;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace KinSQL.Provider.PostgreSql;
 
@@ -85,6 +89,47 @@ internal sealed partial class PostgreSqlSession : SqlSession
 
     protected override DbCommand CreateCommand(DbConnection connection, string sql) =>
         new NpgsqlCommand(sql, (NpgsqlConnection)connection) { AllResultTypesAreUnknown = true };
+
+    protected override DbCommand CreateCommandWithValues(DbConnection connection, SqlQuery query)
+    {
+        var numbers = new Dictionary<(string Name, bool IsAlone), int>();
+        // The short names get the short numbers, so that everything stays in its place and the server says well where an error is.
+        foreach (var mark in Enumerable.Range(0, query.Marks.Count).OrderBy(mark => query.Marks[mark].Length)) numbers.TryAdd(Key(mark), numbers.Count + 1);
+        var command = (NpgsqlCommand)CreateCommand(connection, query.Write(mark =>
+            $"{(query.IsJoined(mark) ? " " : "")}${numbers[Key(mark)]}".PadRight(query.Marks[mark].Length)));
+        foreach (var (key, _) in numbers.OrderBy(number => number.Value))
+        {
+            var value = query.ValueOf(Enumerable.Range(0, query.Marks.Count).First(mark => Key(mark) == key)).Value;
+            (object sent, NpgsqlDbType type) = value switch
+            {
+                // Like a text between quotes, that takes the type of what it is compared with. In :name IS NULL there is nothing that gives it one.
+                string or null => (value ?? DBNull.Value, key.IsAlone ? NpgsqlDbType.Text : NpgsqlDbType.Unknown),
+                long number when number is >= int.MinValue and <= int.MaxValue => ((int)number, NpgsqlDbType.Integer),
+                long => (value, NpgsqlDbType.Bigint),
+                BigInteger number when BigInteger.Abs(number) <= new BigInteger(decimal.MaxValue) => ((decimal)number, NpgsqlDbType.Numeric),
+                // The driver does not write it without losing digits, and the server reads it well.
+                BigInteger number => (number.ToString(CultureInfo.InvariantCulture), NpgsqlDbType.Unknown),
+                DateOnly => (value, NpgsqlDbType.Date),
+                DateTime => (value, NpgsqlDbType.Timestamp),
+                bool => (value, NpgsqlDbType.Boolean),
+                _ => (value, NpgsqlDbType.Numeric),
+            };
+            command.Parameters.Add(new NpgsqlParameter { Value = sent, NpgsqlDbType = type });
+        }
+        return command;
+
+        (string, bool) Key(int mark) => (query.ValueOf(mark).Name, query.ValueOf(mark).Value is string or null && IsBeforeIs(query.Masked, query.Marks[mark].End));
+    }
+
+    private bool IsBeforeIs(string sql, int at)
+    {
+        var scanner = new SqlScanner(sql, Dialect.Syntax) { End = at };
+        while (scanner.Next())
+        {
+            if (scanner.Kind is not (TokenKind.Space or TokenKind.Comment)) return scanner.Kind == TokenKind.Word && scanner.Text.Equals("is", StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
 
     protected override RowDecoder CreateDecoder(DbDataReader reader) => new PostgreSqlRowDecoder(reader);
 

@@ -60,6 +60,7 @@ internal sealed class SpanishTexts : Texts
         RefusalReason.CommitsTransaction => "El servidor guardaría la transacción abierta antes de ejecutar esta sentencia. Primero hay que confirmarla o deshacerla.",
         RefusalReason.NotGuarded => "Con una transacción abierta, el servidor no puede garantizar que esta consulta solo lea. No se ejecutó.",
         RefusalReason.ReadOnlyConnection => "La conexión es de solo lectura.",
+        RefusalReason.OtherMarks => $"La consulta tiene parámetros como :nombre y también {refusal.Word}, que tomaría el valor de uno de ellos. Usa solo parámetros con nombre.",
         RefusalReason.NotSupported => $"{refusal.Word} no se admite aquí.",
         _ => refusal.Word.Length > 0
             ? $"La conexión es de solo lectura y no permite {refusal.Word}."
@@ -222,6 +223,7 @@ internal sealed class SpanishTexts : Texts
         SuggestionKind.Schema => "esquema",
         SuggestionKind.Alias => "tabla",
         SuggestionKind.Function => "función",
+        SuggestionKind.Snippet => "fragmento",
         _ => "",
     };
 
@@ -243,6 +245,45 @@ internal sealed class SpanishTexts : Texts
     public override string WhereItGoes => "Dónde va cada valor:";
     public override string NoColumns => "No se eligió ninguna columna.";
     public override string FileIsEmpty => "El archivo no tiene nada que ejecutar o importar.";
+    public override string FileHasParameters(string name, long line) => $"No se ejecutó nada: la sentencia de la línea {Number(line)} tiene el parámetro :{name}, y un archivo no puede pedir valores. Ábrelo en el editor, o desactiva los parámetros en las preferencias.";
+
+    public override string ParametersTitle => "Valores de los parámetros";
+    public override string Snippets => "Fragmentos";
+    public override string SnippetCount(int count) => $"Fragmentos · {count}";
+    public override string InsertSnippet => "Insertar";
+    public override string NewSnippet => "Nuevo fragmento";
+    public override string EditSnippet => "Editar fragmento";
+    public override string SaveAsSnippet => "Guardar como fragmento";
+    public override string SnippetName => "Nombre";
+    public override string SnippetEngine => "Motor";
+    public override string AllEngines => "Todos los motores";
+    public override string SnippetHelp => "${nombre} es un lugar para completar. Al insertarlo, la tecla Tab pasa de uno al siguiente.";
+    public override string SnippetNeedsText => "Falta el SQL.";
+    public override string SnippetTooLong(int most) => $"Un fragmento puede tener hasta {Number(most)} caracteres.";
+    public override string SnippetExists(string name) => $"Ya existe un fragmento con el nombre {name} para este motor.";
+    public override string SnippetHasSecret => "Parece tener una contraseña, y los fragmentos se guardan como están escritos. Un parámetro como :password puede ir en su lugar.";
+    public override string DeleteSnippet(string name) => $"El fragmento {name} se eliminará.";
+    public override string NoSnippets => "Todavía no hay fragmentos";
+    public override string NoSnippetsText => "Un fragmento es un trozo de SQL con nombre. Se inserta desde las sugerencias del editor o desde la búsqueda, y nunca se ejecuta solo.";
+    public override string ParametersSubtitle(int count, string connection, bool isProduction) => $"{(isProduction ? "PRODUCCIÓN. " : "")}{(count == 1 ? "1 valor" : $"{Number(count)} valores")} para {connection}. Todavía no se ejecutó nada.";
+    public override string ParametersHelp => "Los valores se envían aparte del SQL, y se olvidan al cerrar la pestaña. Mayús+Intro escribe un salto de línea.";
+    public override string ParameterName => "Nombre";
+    public override string ParameterValue => "Valor";
+    public override string ParameterType => "Tipo";
+    public override string Name(Core.Sql.ParameterType type) => type switch { Core.Sql.ParameterType.Integer => "número entero", Core.Sql.ParameterType.Decimal => "decimal exacto", Core.Sql.ParameterType.Date => "fecha", Core.Sql.ParameterType.DateTime => "fecha y hora", Core.Sql.ParameterType.Boolean => "verdadero o falso", _ => "texto" };
+    public override string HowToWrite(Core.Sql.ParameterType type) => type switch { Core.Sql.ParameterType.Integer => "42", Core.Sql.ParameterType.Decimal => "1234.50", Core.Sql.ParameterType.Date => "2026-12-31", Core.Sql.ParameterType.DateTime => "2026-12-31 23:59:59", Core.Sql.ParameterType.Boolean => "true", _ => "" };
+    public override string WrongValue(string name, Core.Sql.ParameterType type) => $":{name} necesita un valor de tipo {Name(type)}, escrito como {HowToWrite(type)}.";
+    public override string TooManyDigits(string name) => $":{name} tiene más dígitos de los que se pueden enviar sin perder alguno.";
+    public override string Confidential => "Confidencial";
+    public override string ConfidentialTip => "No se muestra aquí, en las confirmaciones ni en los mensajes";
+    public override string ConfidentialValue => "confidencial";
+    public override string NullTip => "Sin valor, que no es lo mismo que un texto vacío";
+    public override string EmptyValue => "texto vacío";
+    public override string Characters(int count) => $"{Number(count)} caracteres";
+    public override string ParameterPlace => "Un parámetro solo puede estar en el lugar de un valor, y no en el de un nombre o una palabra de SQL.";
+    public override string ParameterNeedsType => "El servidor no sabe de qué tipo es un parámetro. Escríbelo después del nombre, como :nombre::text.";
+    public override string UseParameters => "Pedir los valores de los parámetros";
+    public override string UseParametersText => "Lo que se escribe como :nombre es un parámetro. Si se desactiva, se envía al servidor tal como está.";
     public override string NotUtf8 => "El archivo no está en UTF-8. Para un CSV se puede elegir otra codificación.";
     public override string ColumnNumber(int number) => $"Columna {number}";
     public override string ColumnTwice(string name) => $"La columna {name} se eligió dos veces.";
@@ -632,7 +673,7 @@ internal sealed class SpanishTexts : Texts
     public override string OpenFolder => "Abrir carpeta";
     public override string DeleteEverything => "Borrar todo…";
     public override string DeleteEverythingTitle => "Borrar los datos locales";
-    public override string DeleteEverythingText => "Se borrarán de este equipo las conexiones, sus contraseñas, el historial y las consultas guardadas. Las consultas abiertas en pestañas se quedan. En los servidores no cambia nada. No se puede deshacer.";
+    public override string DeleteEverythingText => "Se borrarán de este equipo las conexiones, sus contraseñas, el historial, las consultas guardadas y los fragmentos. Las consultas abiertas en pestañas se quedan. En los servidores no cambia nada. No se puede deshacer.";
     public override string DeleteEverythingAction => "Borrar todo";
     public override string NeverChecked => "Nunca";
     public override string Channel => "Canal";

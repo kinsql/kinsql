@@ -36,6 +36,8 @@ public sealed record SqlSyntax
     public bool ReturnEndsComment { get; init; }
     /// <summary>The word DELIMITER changes what separates statements, like in the client of MySQL.</summary>
     public bool Delimiter { get; init; }
+    /// <summary>What the database itself puts in the place of a value: ?, or $ before a number.</summary>
+    public char ValueMark { get; init; } = '?';
 }
 
 /// <summary>Goes over a text piece by piece, without copying it. It accepts any text, also a wrong one.</summary>

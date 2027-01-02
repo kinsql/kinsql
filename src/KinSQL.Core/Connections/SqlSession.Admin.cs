@@ -11,20 +11,22 @@ public abstract partial class SqlSession
     /// <param name="sql">Only one statement.</param>
     /// <param name="measure">Runs it, to have the real times. It is only possible with what does not change anything.</param>
     /// <remarks>MySQL and MariaDB do not explain a change in a transaction that only reads, and say so.</remarks>
+    /// <param name="values">Like in <see cref="Start"/>. The plan that the server gives can have them inside.</param>
     /// <exception cref="QueryRefusedException">It would change something, or it is not known that it does not.</exception>
-    public Task<QueryPlan> PlanAsync(string sql, bool measure, CancellationToken cancel = default)
+    public Task<QueryPlan> PlanAsync(string sql, bool measure, CancellationToken cancel = default, IReadOnlyList<ParameterValue>? values = null)
     {
         sql = sql.Trim().TrimEnd(';');
         // With two, the second one would run and not be explained.
         if (SqlOutline.Read(sql, Dialect.Syntax).Statements.Count != 1) throw new ArgumentException("It has to be one statement", nameof(sql));
-        if (measure && Dialect.RefuseToRead(sql) is { } refusal) throw new QueryRefusedException(refusal);
-        return ReadPlanAsync(sql, measure, cancel);
+        var query = ReadQuery(sql, values);
+        if (measure && Dialect.RefuseToRead(query.Masked) is { } refusal) throw new QueryRefusedException(refusal);
+        return ReadPlanAsync(query, measure, cancel);
     }
 
     /// <summary>It can run a query and say how long each step took.</summary>
     public virtual bool CanMeasurePlans => true;
 
-    protected abstract Task<QueryPlan> ReadPlanAsync(string sql, bool measure, CancellationToken cancel);
+    protected abstract Task<QueryPlan> ReadPlanAsync(SqlQuery query, bool measure, CancellationToken cancel);
 
     public abstract Task<DatabaseStatistics> MeasureAsync(string schema, CancellationToken cancel = default);
 

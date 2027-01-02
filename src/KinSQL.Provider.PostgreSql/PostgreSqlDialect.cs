@@ -29,6 +29,7 @@ public sealed class PostgreSqlDialect : SqlDialect
         DollarStrings = true,
         NestedComments = true,
         ReturnEndsComment = true,
+        ValueMark = '$',
     };
 
     protected override IReadOnlySet<string> Reads { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

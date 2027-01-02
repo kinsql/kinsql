@@ -43,7 +43,7 @@ MySQL · MariaDB · PostgreSQL · SQLite
 
 | | |
 |---|---|
-| **Query** | Several tabs and connections, suggestions with the real names of the server, scripts with several results, a cancel that says if the server stopped, history and saved queries |
+| **Query** | Several tabs and connections, suggestions with the real names of the server, scripts with several results, a cancel that says if the server stopped, parameters like `:name` whose values are asked before running, snippets with places to fill, history and saved queries |
 | **Edit** | Rows in the results, with the SQL shown before it is saved. A row that somebody else changed is not overwritten |
 | **Find** | Any table, column, key, index, routine, trigger, sequence or event of a connection by a part of its name, with the keyboard and without opening the tree |
 | **Look at the code** | The definition of functions, procedures, triggers, sequences and events, where the database has them. They are only read |

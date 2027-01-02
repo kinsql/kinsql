@@ -9,6 +9,7 @@ using KinSQL.Core.Queries;
 using KinSQL.Core.Sql;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Design;
+using KinSQL.Desktop.Editor;
 using KinSQL.Desktop.Localization;
 using KinSQL.Desktop.Results;
 using KinSQL.Desktop.Shell;
@@ -32,6 +33,7 @@ public sealed partial class QueryView : UserControl
     {
         InitializeComponent();
         Editor.Catalog = () => _tab?.Connection?.Catalog;
+        Editor.Snippets = () => Model?.SnippetsFor(_tab?.Connection?.Provider) ?? [];
         FindBox.KeyDown += OnFindKey;
         FindBox.TextChanged += (_, _) => Find(forward: true, fromStart: true);
         // With many rows, each letter would start to look for them again.
@@ -286,6 +288,9 @@ public sealed partial class QueryView : UserControl
             var location = Editor.Document.GetLocation(at.Start);
             words.Add(T.ErrorPlace(location.Line, location.Column));
         }
+        if (result.Values != null && error.Kind == ErrorKind.Syntax) words.Add(T.ParameterPlace);
+        // PostgreSQL: indeterminate_datatype
+        if (result.Values != null && error.Code == "42P18") words.Add(T.ParameterNeedsType);
         if (failure.Suggestion.Length > 0) words.Add(failure.Owner.Length > 0 ? T.SimilarColumn(failure.Owner, failure.Suggestion) : T.SimilarTable(failure.Suggestion));
         var actions = Ui.Row(8);
         if (place is { } wrong)
@@ -374,6 +379,21 @@ public sealed partial class QueryView : UserControl
     {
         if (_tab is not { IsIdle: true } tab) return;
         _ = tab.AnalyzeAsync(Editor.CaretOffset, Editor.SelectedText);
+    }
+
+    internal void InsertSnippet(Snippet snippet)
+    {
+        if (_tab == null) return;
+        Editor.InsertSnippet(snippet.Text, Editor.SelectionStart, Editor.SelectionLength);
+        Editor.TextArea.Focus();
+    }
+
+    /// <summary>What is selected, or the statement where the caret is.</summary>
+    internal void SaveAsSnippet()
+    {
+        if (_tab is not { } tab) return;
+        var text = Editor.SelectionLength > 0 ? Editor.SelectedText : Suggestions.StatementAt(tab.Document, Editor.CaretOffset).Text;
+        _ = Model?.NewSnippetAsync(text.Trim(), tab.Connection?.Provider.Id ?? "");
     }
 
     /// <summary>What is selected, or everything.</summary>

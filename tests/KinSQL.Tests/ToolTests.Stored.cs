@@ -199,7 +199,8 @@ public sealed partial class ToolTests
         Assert.Equal(T.NothingThatIsSeen, Assert.Single(await ExpandAsync(window, StoredKind.Trigger)).Name);
         Assert.Equal("", GroupOf(window, StoredKind.Trigger).Detail);
         Shoot(window, "r-hidden");
-        await session.ChangeAsync([$"GRANT ALTER ROUTINE, CREATE ROUTINE ON {schema}.* TO {connection.Profile.User}", session.ServerVersion.Contains("MariaDB") ? $"GRANT SHOW CREATE ROUTINE ON {schema}.* TO {connection.Profile.User}" : $"GRANT SHOW_ROUTINE ON *.* TO {connection.Profile.User}"], false, Timeout);
+        // MySQL 8 has a permission for it. Before, and in MariaDB, it is to read the table that has them.
+        await session.ChangeAsync([session.ServerVersion.StartsWith("MySQL 8", StringComparison.Ordinal) ? $"GRANT SHOW_ROUTINE ON *.* TO {connection.Profile.User}" : $"GRANT SELECT ON mysql.proc TO {connection.Profile.User}"], false, Timeout);
         // The permissions of a database are for who connects after.
         await window.Model.DisconnectAsync(connection);
         Click(page, "RefreshStoredButton");

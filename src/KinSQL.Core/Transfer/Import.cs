@@ -46,11 +46,15 @@ public sealed class ImportProgress
 /// <param name="Committing">Statements that the server saves at once, so everything cannot be undone.</param>
 public sealed record ScriptSummary(long Statements, long Broad, long Committing)
 {
+    /// <summary>The first parameter, like :name, and the line of its statement. It is empty if there is none.</summary>
+    public (string Name, long Line) Parameter { get; init; } = ("", 0);
+
     /// <summary>Reads the whole file without running anything.</summary>
     /// <exception cref="ScriptException">There is something that cannot run.</exception>
     public static ScriptSummary Read(ScriptReader script, SqlDialect dialect, CancellationToken cancel)
     {
         long statements = 0, broad = 0, committing = 0;
+        (string Name, long Line) parameter = ("", 0);
         while (script.Read())
         {
             cancel.ThrowIfCancellationRequested();
@@ -59,9 +63,10 @@ public sealed record ScriptSummary(long Statements, long Broad, long Committing)
             statements++;
             if (step.Info.IsBroad) broad++;
             if (step.Info.Commits) committing++;
+            if (parameter.Line == 0 && SqlParameters.Find(script.Text, dialect.Syntax) is [var mark, ..]) parameter = (mark.Name(script.Text), script.Line);
             if (step.Kind == ScriptStepKind.Copy) ScriptStep.SkipRows(script);
         }
-        return new(statements, broad, committing);
+        return new(statements, broad, committing) { Parameter = parameter };
     }
 }
 

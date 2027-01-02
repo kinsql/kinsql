@@ -30,6 +30,12 @@ public sealed record ReviewRequest(string Title, string Sql, string Action, SqlD
     public bool IsDanger { get; init; }
 }
 
+/// <summary>The values that a run needs.</summary>
+/// <param name="Known">All the parameters, with what was written the last time.</param>
+/// <param name="Dialect">It can refuse a value that it would change.</param>
+/// <param name="Action">What the button says.</param>
+public sealed record ParametersRequest(IReadOnlyList<ParameterValue> Known, SqlDialect Dialect, string Connection, bool IsProduction, string Action);
+
 /// <summary>What has to be asked to the user.</summary>
 public interface IDialogs
 {
@@ -39,6 +45,15 @@ public interface IDialogs
     /// <summary>Shows what is going to run and asks for it.</summary>
     /// <param name="isDanger">It is production, or it changes a whole table.</param>
     Task<bool> ConfirmSqlAsync(string question, string sql, string action, bool isDanger, string title = "");
+
+    /// <summary>Asks for the values of the parameters before anything runs.</summary>
+    /// <returns>All of them, or null if the user goes back.</returns>
+    Task<IReadOnlyList<ParameterValue>?> AskParametersAsync(ParametersRequest request);
+
+    /// <summary>Asks for a snippet.</summary>
+    /// <param name="check">Gives why it cannot be saved, or null.</param>
+    /// <returns>It is null if the user goes back.</returns>
+    Task<Snippet?> EditSnippetAsync(Snippet snippet, Func<Snippet, string?> check);
 
     /// <summary>Shows the changes that are going to be saved.</summary>
     Task<ReviewAnswer> ReviewAsync(ReviewRequest request);

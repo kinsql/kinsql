@@ -19,6 +19,12 @@ Some servers accept orders that they do not follow, so KinSQL does not offer the
 10.8, and `CHECK` before MySQL 8.0.16 and MariaDB 10.2. MySQL before 8.0.18 explains a query, but does not measure it, and MySQL 5.7
 has no roles.
 
+## Parameters
+
+The names, the types and NULL are tested with SQLite, MySQL 5.7 and 8.4, MariaDB 10.6 and 11.8, and PostgreSQL 12 and 18.
+
+MariaDB does not write well the plan of a query with double quotes inside a text, so that plan is not shown.
+
 ## What a search finds
 
 The search of the whole connection (`Ctrl+P`) asks the server with the account of the connection, so it only finds what that account
