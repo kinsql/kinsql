@@ -231,7 +231,7 @@ internal sealed partial class MySqlSession
     {
         var tables = await ListAsync("""
             SELECT TABLE_NAME, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH, DATA_FREE FROM information_schema.TABLES
-            WHERE TABLE_SCHEMA = @p0 AND TABLE_TYPE NOT LIKE '%VIEW%' ORDER BY DATA_LENGTH + INDEX_LENGTH DESC, TABLE_NAME
+            WHERE TABLE_SCHEMA = @p0 AND TABLE_TYPE NOT LIKE '%VIEW%' AND TABLE_TYPE <> 'SEQUENCE' ORDER BY DATA_LENGTH + INDEX_LENGTH DESC, TABLE_NAME
             """, [schema], cancel);
         var sessions = await ListIfAllowedAsync("SELECT COUNT(*), SUM(COMMAND NOT IN ('Sleep', 'Daemon')) FROM information_schema.PROCESSLIST WHERE COMMAND <> 'Daemon'", [], cancel);
         var memory = (await ListIfAllowedAsync("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_buffer_pool_read_requests', 'Innodb_buffer_pool_reads')", [], cancel)).ToDictionary(row => row[0]!, row => Real(row[1]), StringComparer.OrdinalIgnoreCase);
@@ -253,7 +253,7 @@ internal sealed partial class MySqlSession
         var columns = await ListAsync("""
             SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_TYPE, c.COLUMN_KEY = 'PRI' FROM information_schema.COLUMNS c
             JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
-            WHERE c.TABLE_SCHEMA = @p0 AND t.TABLE_TYPE NOT LIKE '%VIEW%' ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION
+            WHERE c.TABLE_SCHEMA = @p0 AND t.TABLE_TYPE NOT LIKE '%VIEW%' AND t.TABLE_TYPE <> 'SEQUENCE' ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION
             """, [schema], cancel);
         var links = await ListAsync("""
             SELECT k.CONSTRAINT_NAME, k.TABLE_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.UPDATE_RULE, r.DELETE_RULE

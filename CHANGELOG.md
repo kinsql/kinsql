@@ -16,6 +16,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Search the whole connection without opening the explorer, with `Ctrl+P`, with an `@` in the palette, or with Enter in the box of the
   explorer. It finds tables, views, columns, keys and indexes by a part of their name, says which table each one belongs to, and opens
   it there. The server does the search, so it finds only what the account can see.
+- Functions, procedures, triggers, sequences and events, in the explorer, in the search and in a page with their definition and what the
+  server says of them. A kind that the database does not have is not shown. If the account cannot see a definition, the page says so,
+  and if an empty list can be because of the permissions, it says that too. They are only read: the definition can be opened in a new
+  query, and nothing runs by itself.
 - `Alt+Left` goes back to the tab that was seen before (`Ctrl+Option+Left` in macOS). Both can be changed in the preferences.
 - Parameters in the queries: `:name`, written the same in all the databases. Before running, explaining or exporting, KinSQL asks for the
   value and the type of each one: text, whole number, exact decimal, date, date and time, true or false, or NULL. They are sent apart from
@@ -42,6 +46,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - A file of SQL with parameters does not run: it says which one it found, and in which line. It can be opened in the editor.
 - In MariaDB, a query with double quotes inside a text still cannot be explained, because the server writes its plan wrongly.
 - In MySQL and MariaDB the driver writes the values inside the text that it sends, so the server can show them in its own logs.
+
+### Fixed
+
+- A sequence of MariaDB was shown as if it were a table, also in the model and in the statistics.
 
 ## 0.1.0-beta.2 - 2027-01-01
 

@@ -425,6 +425,18 @@ public abstract class Texts
     public abstract string ObjectsOf(string connection);
     public abstract string FoundIn(string kind, string table, string schema);
     public abstract string Name(Core.Connections.FoundKind kind);
+    public abstract string ShortName(Core.Connections.StoredKind kind);
+    /// <summary>The name of a group with all the ones of a kind.</summary>
+    public abstract string Names(Core.Connections.StoredKind kind);
+    public abstract string Name(Core.Connections.StoredFactKind kind);
+    public abstract string NothingThatIsSeen { get; }
+    public abstract string DefinitionHidden { get; }
+    public abstract string DefinitionHiddenText { get; }
+    public abstract string StoredMissing(string name);
+    public abstract string StoredMissingText { get; }
+    public abstract string NoPermissionToSee { get; }
+    public abstract string NoneYet { get; }
+    public abstract string CallsFunction { get; }
     public abstract string WriteAName { get; }
     public abstract string Searching { get; }
     public abstract string FoundCount(int count, bool hasMore);

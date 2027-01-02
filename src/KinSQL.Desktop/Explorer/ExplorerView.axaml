@@ -51,7 +51,7 @@
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Classes="small muted" Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="110" TextTrimming="CharacterEllipsis" />
                 <Panel VerticalAlignment="Center">
                   <TextBlock Text="{Binding Connection.Name}" IsVisible="{Binding IsConnection}" Classes="strong" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Connection.Address}" />
-                  <TextBlock Text="{Binding Name}" IsVisible="{Binding !IsConnection}" Classes.strong="{Binding IsStrong}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                  <TextBlock Text="{Binding Name}" IsVisible="{Binding !IsConnection}" Classes.strong="{Binding IsStrong}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tip}" />
                 </Panel>
               </DockPanel>
             </DataTemplate>

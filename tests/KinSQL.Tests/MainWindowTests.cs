@@ -114,8 +114,8 @@ public sealed class MainWindowTests : IDisposable
     {
         var explorer = window.Model.Explorer;
         await explorer.ExpandAsync(explorer.Rows[0]);
-        // The connection, its schema, the two groups and the tables.
-        Assert.Equal(Tables + 1 + 4, explorer.Rows.Count);
+        // The connection, its schema, the groups of tables, views and triggers, and the tables.
+        Assert.Equal(Tables + 1 + 5, explorer.Rows.Count);
         Assert.Equal("1", explorer.Rows.Single(row => row.Kind == ExplorerKind.Views).Detail);
         Shoot(window, "explorer");
         var list = window.Explorer.Rows.GetControl<ListBoxItem>();
@@ -126,10 +126,10 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(["id", "customer", "total"], explorer.Rows.Where(row => row.Parent == orders).Select(row => row.Name));
         explorer.Filter = "ORDER";
         Assert.Equal(["orders", "id", "customer", "total"], explorer.Rows.Where(row => row.Kind is ExplorerKind.Table or ExplorerKind.Key or ExplorerKind.Column).Select(row => row.Name));
-        Assert.InRange(explorer.Rows.Count, 7, 9);
+        Assert.InRange(explorer.Rows.Count, 8, 10);
         explorer.Collapse(orders);
         explorer.Filter = "";
-        Assert.Equal(Tables + 1 + 4, explorer.Rows.Count);
+        Assert.Equal(Tables + 1 + 5, explorer.Rows.Count);
 
         await window.Model.DisconnectAsync(window.Model.Connections[0]);
         Assert.Single(explorer.Rows);

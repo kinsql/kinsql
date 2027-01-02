@@ -9,6 +9,7 @@ using KinSQL.Core.Sql;
 using KinSQL.Desktop.Connections;
 using KinSQL.Desktop.Explorer;
 using KinSQL.Desktop.Queries;
+using KinSQL.Desktop.Stored;
 using KinSQL.Desktop.Tables;
 using KinSQL.Desktop.Ssh;
 using KinSQL.Desktop.Storage;
@@ -515,9 +516,10 @@ public sealed partial class MainModel : ViewModel, ITabHost
     /// <summary>Shows a table, and reads its first rows.</summary>
     public Task OpenTableAsync(ExplorerRow row, TablePart part = TablePart.Data) => row.Object is { } table ? OpenTableAsync(row.Connection, table, part) : Task.CompletedTask;
 
-    /// <summary>Goes to what a search found: a table, or the place where a table shows its columns, its keys and its indexes.</summary>
+    /// <summary>Goes to what a search found: a table, the place where a table shows its columns, its keys and its indexes, or the page of a routine.</summary>
     public Task OpenFoundAsync(Connection connection, FoundObject found)
     {
+        if (found.Stored is { } stored) return OpenStoredAsync(connection, stored);
         var part = found.Kind is FoundKind.Table or FoundKind.View || found.Owner.Kind == ObjectKind.View ? TablePart.Data : found.Kind == FoundKind.Column ? TablePart.Structure : TablePart.Indexes;
         return OpenTableAsync(connection, found.Owner, part, new(found.Kind, found.Name));
     }
@@ -528,6 +530,15 @@ public sealed partial class MainModel : ViewModel, ITabHost
         tab.Wanted = wanted;
         await tab.LoadAsync();
         if (part == TablePart.Data) await tab.ShowRowsAsync();
+    }
+
+    /// <summary>Shows a routine, a trigger, a sequence or an event. It never runs it.</summary>
+    public Task OpenStoredAsync(Connection connection, StoredObject item)
+    {
+        var tab = Tabs.OfType<StoredTab>().FirstOrDefault(tab => tab.Connection == connection && tab.Item == item);
+        if (tab == null) tab = Show(new StoredTab(this, connection, item));
+        else SelectedTab = tab;
+        return tab.LoadAsync();
     }
 
     /// <summary>Goes to a table, if it is already open.</summary>
