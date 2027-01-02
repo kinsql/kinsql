@@ -39,6 +39,8 @@ public class MySqlTests : ServerTests
     [
         $"SELECT SLEEP(60) AS {Mark}",
         $"SELECT a.TABLE_NAME AS {Mark}, b.COLUMN_NAME FROM information_schema.COLUMNS a, information_schema.COLUMNS b, information_schema.COLUMNS c",
+        // MySQL 5.7 has another answer if it is ordering the rows.
+        $"SELECT s.n AS {Mark} FROM (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3) s ORDER BY BENCHMARK(200000000, MD5(s.n))",
     ];
 
     // SLEEP ends as if nothing had happened.
