@@ -44,10 +44,12 @@ public readonly record struct CellValue(ReadOnlyMemory<byte> Bytes, bool IsNull 
         if (bytes.IsEmpty) return ValueKind.Empty;
         if (IsOnlySpaces(bytes)) return ValueKind.Spaces;
         var isDeclared = type.Contains("json", StringComparison.OrdinalIgnoreCase) && !type.EndsWith("[]", StringComparison.Ordinal);
-        // In the other types, only an object or a list says that somebody saved a JSON. The ones of PostgreSQL are also between braces.
-        if (!isDeclared && (type.EndsWith("[]", StringComparison.Ordinal) || !LooksLikeJson(bytes))) return ValueKind.Text;
-        problem = JsonParts.Check(bytes, stop);
-        return problem == null ? ValueKind.Json : ValueKind.Text;
+        // In the other types, only an object or a list says that somebody saved a JSON. The lists of PostgreSQL are also between braces.
+        if (!isDeclared && (type.EndsWith("[]", StringComparison.Ordinal) || bytes.TrimStart(" \t\r\n"u8) is not [(byte)'{' or (byte)'[', ..])) return ValueKind.Text;
+        if (JsonParts.Check(bytes, stop) is not { } found) return ValueKind.Json;
+        // A note like "[1] call them" is not a wrong JSON.
+        if (isDeclared || LooksLikeJson(bytes)) problem = found;
+        return ValueKind.Text;
     }
 
     private static bool IsOnlySpaces(ReadOnlySpan<byte> text)
@@ -64,7 +66,6 @@ public readonly record struct CellValue(ReadOnlyMemory<byte> Bytes, bool IsNull 
     private static bool LooksLikeJson(ReadOnlySpan<byte> text)
     {
         text = text.TrimStart(" \t\r\n"u8);
-        if (text.IsEmpty) return false;
         var inside = text[1..].TrimStart(" \t\r\n"u8);
         return text[0] switch
         {

@@ -24,7 +24,7 @@ public sealed class JsonParts : ValueParts
     public JsonParts(ReadOnlyMemory<byte> json, CancellationToken stop = default)
     {
         _json = json;
-        var writer = new Writer();
+        var writer = new Writer(onlyMeasures: true);
         for (Place? next = new Place(SkipSpaces(json.Span, 0), 0); next is { } start;)
         {
             stop.ThrowIfCancellationRequested();
@@ -56,7 +56,7 @@ public sealed class JsonParts : ValueParts
 
     public override ValuePart Read(int part)
     {
-        var writer = new Writer();
+        var writer = new Writer(onlyMeasures: false);
         var next = Write(_starts[part], writer);
         return new(writer.ToString(), writer.Marks, _starts[part].At, next?.At ?? _json.Length, next is not { Inside: not MarkKind.None });
     }
@@ -96,7 +96,7 @@ public sealed class JsonParts : ValueParts
                     at++;
                     break;
                 default:
-                    var (end, isWhole) = EndOf(json, at, inside, to.Room);
+                    var (end, isWhole) = EndOf(json, at, inside);
                     var kind = inside != MarkKind.None ? inside : KindOf(json, at, isWhole ? end : json.Length);
                     to.Add(json[at..end], kind);
                     if (!isWhole) return new(end, depth, kind);
@@ -114,9 +114,9 @@ public sealed class JsonParts : ValueParts
 
     /// <summary>Where a text, a number or a word ends, or where it has to be cut.</summary>
     /// <param name="inside">What it is, if it started in the part before.</param>
-    private static (int End, bool IsWhole) EndOf(ReadOnlySpan<byte> json, int at, MarkKind inside, int room)
+    private static (int End, bool IsWhole) EndOf(ReadOnlySpan<byte> json, int at, MarkKind inside)
     {
-        var limit = (int)Math.Min(json.Length, (long)at + room);
+        var limit = (int)Math.Min(json.Length, (long)at + LineSize);
         if (inside is MarkKind.Number or MarkKind.Word || (inside == MarkKind.None && json[at] != '"'))
         {
             var length = json[at..limit].IndexOfAny(" \t\r\n,]}"u8);
@@ -150,24 +150,26 @@ public sealed class JsonParts : ValueParts
         return at;
     }
 
-    private sealed class Writer
+    /// <param name="onlyMeasures">To know where the parts start, their text is not needed.</param>
+    private sealed class Writer(bool onlyMeasures)
     {
-        private char[] _text = new char[PartSize * 2 + 256];
+        private char[] _text = onlyMeasures ? [] : new char[PartSize * 2];
         private int _length;
+        // In bytes, because counting the characters takes as long as writing them.
+        private int _size;
 
         public List<(int Start, int End, MarkKind Kind)> Marks { get; } = [];
 
-        /// <summary>What a single piece can take.</summary>
-        public int Room => Math.Max(1024, PartSize * 2 - _length);
-
         public void Clear()
         {
-            _length = 0;
+            _length = _size = 0;
             Marks.Clear();
         }
 
         public void Add(ReadOnlySpan<byte> piece, MarkKind kind)
         {
+            _size += piece.Length;
+            if (onlyMeasures) return;
             Grow(piece.Length);
             var start = _length;
             _length += Encoding.UTF8.GetChars(piece, _text.AsSpan(_length));
@@ -178,6 +180,8 @@ public sealed class JsonParts : ValueParts
         public void Spaces(int depth)
         {
             var count = Math.Min(depth, MostIndent) * Indent;
+            _size += count;
+            if (onlyMeasures) return;
             Grow(count);
             _text.AsSpan(_length, count).Fill(' ');
             _length += count;
@@ -186,9 +190,13 @@ public sealed class JsonParts : ValueParts
         /// <returns>False if the part is full, and the line has to be the first one of the next.</returns>
         public bool NewLine(int depth)
         {
-            if (_length >= PartSize) return false;
-            Grow(1);
-            _text[_length++] = '\n';
+            if (_size >= PartSize) return false;
+            _size++;
+            if (!onlyMeasures)
+            {
+                Grow(1);
+                _text[_length++] = '\n';
+            }
             Spaces(depth);
             return true;
         }

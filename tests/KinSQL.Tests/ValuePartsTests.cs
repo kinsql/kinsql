@@ -34,6 +34,7 @@ public class ValuePartsTests
     {
         Assert.Equal((ValueKind.Json, null), Recognize(" {\"a\": 1}"));
         Assert.Equal((ValueKind.Json, null), Recognize("[]", "longtext"));
+        Assert.Equal((ValueKind.Json, null), Recognize("[1, 2.50]"));
         Assert.Equal((ValueKind.Json, null), Recognize("123456789012345678901234567890", "jsonb"));
         Assert.Equal((ValueKind.Json, null), Recognize("null", "json"));
         // A number is a JSON too, but nobody thinks of it as one.
@@ -42,6 +43,7 @@ public class ValuePartsTests
         Assert.Equal((ValueKind.Text, null), Recognize("{\"a b\",c}", "text[]"));
         Assert.Equal((ValueKind.Text, null), Recognize("{\"{\\\"a\\\": 1}\"}", "jsonb[]"));
         Assert.Equal((ValueKind.Text, null), Recognize("[urgent] call them"));
+        Assert.Equal((ValueKind.Text, null), Recognize("[1] call them"));
         Assert.Equal((ValueKind.Text, null), Recognize("{name}, hello"));
     }
 

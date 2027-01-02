@@ -19,6 +19,8 @@ public abstract class ValueParts
 {
     /// <summary>More or less the characters of a part. What is shown at once has to be ready in an instant.</summary>
     protected const int PartSize = 32 * 1024;
+    /// <summary>A line with more goes on in the next part: placing its characters takes much longer than the ones of many lines.</summary>
+    protected const int LineSize = 8 * 1024;
 
     public abstract int Count { get; }
     public abstract ValuePart Read(int part);
@@ -63,11 +65,18 @@ public sealed class TextParts : ValueParts
     {
         _text = text;
         var bytes = text.Span;
-        for (var at = PartSize; at < bytes.Length; at = _starts[^1] + PartSize)
+        for (var (start, line) = (0, 0); bytes.Length - line > LineSize;)
         {
-            // At the end of a line, if there is one near.
-            var line = bytes[(at - PartSize / 2)..at].LastIndexOf((byte)'\n');
-            _starts.Add(line >= 0 ? at - PartSize / 2 + line + 1 : CutBefore(bytes, at));
+            // Each part has whole lines, if they are not too long.
+            var length = bytes.Slice(line, LineSize).IndexOfAny((byte)'\n', (byte)'\r');
+            if (length >= 0)
+            {
+                line += length + (bytes[(line + length)..].StartsWith("\r\n"u8) ? 2 : 1);
+                if (line - start < PartSize) continue;
+            }
+            else line = CutBefore(bytes, line + LineSize);
+            start = line;
+            _starts.Add(start);
         }
     }
 
