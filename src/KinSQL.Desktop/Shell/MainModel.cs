@@ -93,6 +93,18 @@ public sealed partial class MainModel : ViewModel, ITabHost
 
     public QueryTab? SelectedQuery => SelectedTab as QueryTab;
 
+    private DocumentTab? _before;
+
+    partial void OnSelectedTabChanged(DocumentTab? oldValue, DocumentTab? newValue) => _before = oldValue;
+
+    public bool CanGoBack => _before != null;
+
+    /// <summary>Goes to the tab that was seen before this one. Doing it again comes back here.</summary>
+    public void GoBack()
+    {
+        if (_before is { } tab) SelectedTab = tab;
+    }
+
     /// <summary>The connection that is being used, or the only one.</summary>
     public Connection? CurrentConnection =>
         SelectedTab?.Connection ?? Explorer.Selected?.Connection ?? Connections.FirstOrDefault(c => c.IsConnected) ?? (Connections.Count == 1 ? Connections[0] : null);
@@ -501,9 +513,17 @@ public sealed partial class MainModel : ViewModel, ITabHost
     /// <summary>Shows a table, and reads its first rows.</summary>
     public Task OpenTableAsync(ExplorerRow row, TablePart part = TablePart.Data) => row.Object is { } table ? OpenTableAsync(row.Connection, table, part) : Task.CompletedTask;
 
-    public async Task OpenTableAsync(Connection connection, SchemaObject table, TablePart part = TablePart.Data)
+    /// <summary>Goes to what a search found: a table, or the place where a table shows its columns, its keys and its indexes.</summary>
+    public Task OpenFoundAsync(Connection connection, FoundObject found)
+    {
+        var part = found.Kind is FoundKind.Table or FoundKind.View || found.Owner.Kind == ObjectKind.View ? TablePart.Data : found.Kind == FoundKind.Column ? TablePart.Structure : TablePart.Indexes;
+        return OpenTableAsync(connection, found.Owner, part, new(found.Kind, found.Name));
+    }
+
+    public async Task OpenTableAsync(Connection connection, SchemaObject table, TablePart part = TablePart.Data, WantedItem? wanted = null)
     {
         var tab = ShowTable(connection, table, part);
+        tab.Wanted = wanted;
         await tab.LoadAsync();
         if (part == TablePart.Data) await tab.ShowRowsAsync();
     }
@@ -615,8 +635,10 @@ public sealed partial class MainModel : ViewModel, ITabHost
     {
         var at = Tabs.IndexOf(tab);
         if (at < 0) return;
+        var before = _before == tab ? null : _before;
         if (SelectedTab == tab) SelectedTab = at + 1 < Tabs.Count ? Tabs[at + 1] : at > 0 ? Tabs[at - 1] : null;
         Tabs.Remove(tab);
+        _before = before == SelectedTab ? null : before;
         tab.StopFollowing();
         await tab.CloseAsync();
         await SaveDraftsAsync(all: false);

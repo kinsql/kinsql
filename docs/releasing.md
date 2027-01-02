@@ -67,7 +67,10 @@ only says that the application was seen starting: it does not change the categor
    `platforms` and `package` can be started by hand in any branch: `gh workflow run platforms --ref release/0.1`. `ci` runs in the pull
    request. For a private alpha, see above.
 2. Change `Version` in `Directory.Build.props`, and give its name and date to `Unreleased` in `CHANGELOG.md`.
-3. Run the `package` workflow in that branch, which also checks that each one starts, and download what it built.
+3. Run the `package` workflow in that branch, and download what it built. It also checks that each one starts. In Windows x64 it installs
+   the last published version in a clean machine, updates it, breaks the update on purpose, uninstalls it and installs it again
+   (`tools/release/install.ps1`), and the data of the user has to stay. It does not try the download from GitHub, a full disk, or the
+   buttons of the application.
 4. Install it in a clean computer of each system. Connect, run a query, update from the version before and uninstall. The data of
    the user has to stay.
 5. Check the checksums: `sha256sum -c SHA256SUMS-win-x64`. Also where it was built:

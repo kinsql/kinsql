@@ -72,6 +72,44 @@ public class PostgreSqlTests : ServerTests
         return await builder.Build().OpenConnectionAsync(Timeout);
     }
 
+    [Fact]
+    public async Task FindsTheSameNameInEachSchema()
+    {
+        await Admin("CREATE SCHEMA sales; CREATE SCHEMA \"Sales\"; CREATE TABLE sales.orders (total INT); CREATE TABLE \"Sales\".\"Orders\" (total INT); CREATE TABLE \"Sales\".orders (total INT); CREATE VIEW public.orders AS SELECT 1 AS total");
+        await using var session = await Open();
+        var found = (await session.SearchAsync("orders", 0, 50, Timeout)).Items;
+        // First the ones with the same capitals.
+        Assert.Equal([("Sales", "orders"), ("sales", "orders"), ("public", "orders"), ("Sales", "Orders")], found.Select(item => (item.Owner.Schema, item.Name)));
+        Assert.Equal(ObjectKind.View, found[2].Owner.Kind);
+        Assert.Equal([("Sales", "Orders"), ("Sales", "orders"), ("public", "orders"), ("sales", "orders")], (await session.SearchAsync("TOTAL", 0, 50, Timeout)).Items.Select(item => (item.Owner.Schema, item.Owner.Name)));
+        // The ones of the system are not looked at.
+        Assert.Empty((await session.SearchAsync("pg_class", 0, 50, Timeout)).Items);
+    }
+
+    [Fact]
+    public async Task StopsASearchThatTheServerKeepsWaiting()
+    {
+        await using var session = await Open();
+        await session.SearchAsync("t", 0, 50, Timeout);
+        await Admin("BEGIN; LOCK TABLE pg_catalog.pg_constraint IN ACCESS EXCLUSIVE MODE");
+        using var stop = new CancellationTokenSource();
+        var search = session.SearchAsync("t", 0, 50, stop.Token);
+        for (var i = 0; i < 500 && !await IsRunning(); i++) await Task.Delay(10, Timeout);
+        Assert.False(search.IsCompleted);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => search.WaitAsync(TimeSpan.FromSeconds(5), Timeout));
+        Assert.False(await IsRunning());
+        await Admin("ROLLBACK");
+        Assert.Equal("t", (await session.SearchAsync("t", 0, 50, Timeout)).Items[0].Name);
+
+        async Task<bool> IsRunning()
+        {
+            // Inside a transaction, the server always gives the first answer.
+            await Admin("SELECT pg_catalog.pg_stat_clear_snapshot()");
+            return await CountRunning("relispartition") > 0;
+        }
+    }
+
     private async Task InPostgres(string sql)
     {
         await using var connection = await Connect("postgres");

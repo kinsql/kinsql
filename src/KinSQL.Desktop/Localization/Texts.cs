@@ -257,6 +257,9 @@ public abstract class Texts
     public abstract string AddressExample { get; }
     public abstract string Continue { get; }
     public abstract string SearchOrRun { get; }
+    public abstract string FindObject { get; }
+    public abstract string GoToLastTab { get; }
+    public abstract string SearchEverything { get; }
     public abstract string OpenSqlFile { get; }
     public abstract string AllShortcuts { get; }
 
@@ -333,6 +336,15 @@ public abstract class Texts
     public abstract string PaletteMove { get; }
     public abstract string PaletteOther { get; }
     public abstract string PaletteActions { get; }
+    public abstract string PaletteObjects { get; }
+    public abstract string ObjectsOf(string connection);
+    public abstract string FoundIn(string kind, string table, string schema);
+    public abstract string Name(Core.Connections.FoundKind kind);
+    public abstract string WriteAName { get; }
+    public abstract string Searching { get; }
+    public abstract string FoundCount(int count, bool hasMore);
+    public abstract string ShowMore { get; }
+    public abstract string NoObjectFound(string connection, bool hasAccounts);
     public abstract string Objects { get; }
     public abstract string QueriesGroup { get; }
     public abstract string ActionsGroup { get; }

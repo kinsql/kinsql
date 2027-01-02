@@ -5,6 +5,20 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 
 ## Unreleased
 
+### Added
+
+- Search the whole connection without opening the explorer, with `Ctrl+P`, with an `@` in the palette, or with Enter in the box of the
+  explorer. It finds tables, views, columns, keys and indexes by a part of their name, says which table each one belongs to, and opens
+  it there. The server does the search, so it finds only what the account can see.
+- `Alt+Left` goes back to the tab that was seen before (`Ctrl+Option+Left` in macOS). Both can be changed in the preferences.
+
+### Changed
+
+- Enter in the box of the explorer searches in the server, and not only in what was already read.
+- A new shortcut does not work if its keys were already given to something else.
+
+## 0.1.0-beta.2 - not published yet
+
 ### Changed
 
 - In MySQL and MariaDB, with a transaction open, every query that looks like a read is confirmed before it runs, if the connection is of

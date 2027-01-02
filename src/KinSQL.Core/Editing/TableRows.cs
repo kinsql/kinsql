@@ -56,5 +56,6 @@ public static class TableRows
         _ => "",
     };
 
-    private static string Escape(string text) => text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+    /// <summary>In a pattern, leaves a text as only letters.</summary>
+    internal static string Escape(string text) => text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
 }

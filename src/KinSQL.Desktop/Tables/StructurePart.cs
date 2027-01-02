@@ -9,7 +9,7 @@ using KinSQL.Desktop.Shell;
 namespace KinSQL.Desktop.Tables;
 
 /// <summary>The columns of a table. The changes wait until they are reviewed.</summary>
-internal sealed class StructurePart : DockPanel
+internal sealed class StructurePart : DockPanel, IFindingPart
 {
     private static readonly Texts T = Texts.Current;
 
@@ -67,6 +67,13 @@ internal sealed class StructurePart : DockPanel
         };
         tab.Follow(tab.Connection, () => { Show(); ShowAside(_list.Selected); });
         Start();
+    }
+
+    public bool GoTo(WantedItem wanted)
+    {
+        if (_tab.Draft?.Columns.FirstOrDefault(column => column.Old?.Name == wanted.Name) is not { } row) return false;
+        _list.GoTo(row);
+        return true;
     }
 
     private bool CanChange => _tab.Connection is { CanWrite: true } && !_tab.IsWorking;

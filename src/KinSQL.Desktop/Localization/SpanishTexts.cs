@@ -321,6 +321,9 @@ internal sealed class SpanishTexts : Texts
     public override string AddressExample => "postgresql://usuario@servidor:5432/base";
     public override string Continue => "Continuar";
     public override string SearchOrRun => "Buscar o ejecutar un comando";
+    public override string FindObject => "Buscar una tabla, una columna o un índice";
+    public override string GoToLastTab => "Volver a la última pestaña";
+    public override string SearchEverything => "Buscar en toda la conexión";
     public override string OpenSqlFile => "Abrir un archivo SQL";
     public override string AllShortcuts => "Ver todos los atajos";
 
@@ -407,6 +410,25 @@ internal sealed class SpanishTexts : Texts
     public override string PaletteMove => "moverse";
     public override string PaletteOther => "abrir en otra pestaña";
     public override string PaletteActions => "solo acciones";
+    public override string PaletteObjects => "columnas y más";
+    public override string ObjectsOf(string connection) => $"Objetos de {connection}";
+    public override string FoundIn(string kind, string table, string schema) => $"{kind} de {table} · {schema}";
+    public override string Name(Core.Connections.FoundKind kind) => kind switch
+    {
+        Core.Connections.FoundKind.Table => TableWord,
+        Core.Connections.FoundKind.View => ViewWord,
+        Core.Connections.FoundKind.Column => "Columna",
+        Core.Connections.FoundKind.PrimaryKey => PrimaryKeyWord,
+        Core.Connections.FoundKind.UniqueKey => "Clave única",
+        Core.Connections.FoundKind.ForeignKey => ForeignKeyWord,
+        _ => IndexWord,
+    };
+    public override string WriteAName => "Escribe una parte del nombre de una tabla, una vista, una columna, una clave o un índice.";
+    public override string Searching => "Buscando…";
+    public override string FoundCount(int count, bool hasMore) => hasMore ? $"Los primeros {Number(count)} resultados. Hay más." : count == 1 ? "1 resultado" : $"{Number(count)} resultados";
+    public override string ShowMore => "Mostrar más resultados";
+    public override string NoObjectFound(string connection, bool hasAccounts) =>
+        hasAccounts ? $"No hay nada con ese nombre en {connection}. La búsqueda solo incluye lo que esta cuenta puede ver, sin los esquemas del sistema." : $"No hay nada con ese nombre en {connection}.";
     public override string Objects => "Objetos";
     public override string QueriesGroup => "Consultas";
     public override string ActionsGroup => "Acciones";

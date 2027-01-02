@@ -105,6 +105,14 @@ public class SqliteTests : ProviderTests
     }
 
     [Fact]
+    public async Task FindsTheRestWhenAViewIsBroken()
+    {
+        await Admin("CREATE TABLE gone (lost INT); CREATE VIEW \"broken 'view'\" AS SELECT lost FROM gone; DROP TABLE gone; CREATE TABLE broken_arm (broken_bone INT)");
+        await using var session = await Open();
+        Assert.Equal(["broken_arm", "broken 'view'", "broken_bone"], (await session.SearchAsync("broken", 0, 50, Timeout)).Items.Select(item => item.Name));
+    }
+
+    [Fact]
     public async Task KeepsATextThatLooksLikeANumber()
     {
         await Admin("CREATE TABLE free (id INTEGER PRIMARY KEY, a)");

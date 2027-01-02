@@ -19,6 +19,20 @@ Some servers accept orders that they do not follow, so KinSQL does not offer the
 10.8, and `CHECK` before MySQL 8.0.16 and MariaDB 10.2. MySQL before 8.0.18 explains a query, but does not measure it, and MySQL 5.7
 has no roles.
 
+## What a search finds
+
+The search of the whole connection (`Ctrl+P`) asks the server with the account of the connection, so it only finds what that account
+can see. Something that is not found can exist.
+
+| Database | What is not found |
+|---|---|
+| MySQL, MariaDB | Tables and columns without any permission, and the indexes of a table when there is only permission for some of its columns. The databases of the system |
+| PostgreSQL | It shows the names of everything, also without permission to read it. Not found: partitions, apart from their table, and the schemas of the system |
+| SQLite | The primary, unique and foreign keys, because SQLite gives them no name. Attached databases |
+
+In PostgreSQL the index of a key is found as the key. Without the rules of Unicode (ICU) in the server, capitals with accents follow the
+rules of the database. Routines, triggers, sequences, events and comments are not searched yet.
+
 ## Systems
 
 | System | State | What was seen |
