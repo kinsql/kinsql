@@ -60,6 +60,7 @@ internal sealed class EnglishTexts : Texts
         RefusalReason.CommitsTransaction => "The server would save the open transaction before running this statement. Commit it or roll it back first.",
         RefusalReason.NotGuarded => "With a transaction open, the server cannot guarantee that this query only reads. It did not run.",
         RefusalReason.ReadOnlyConnection => "The connection is read-only.",
+        RefusalReason.OtherMarks => $"The query has parameters like :name and also {refusal.Word}, which would take the value of one of them. Use only parameters with a name.",
         RefusalReason.NotSupported => $"{refusal.Word} is not supported here.",
         _ => refusal.Word.Length > 0
             ? $"The connection is read-only and does not allow {refusal.Word}."
@@ -222,6 +223,7 @@ internal sealed class EnglishTexts : Texts
         SuggestionKind.Schema => "schema",
         SuggestionKind.Alias => "table",
         SuggestionKind.Function => "function",
+        SuggestionKind.Snippet => "snippet",
         _ => "",
     };
 
@@ -243,6 +245,45 @@ internal sealed class EnglishTexts : Texts
     public override string WhereItGoes => "Where each value goes:";
     public override string NoColumns => "No column was chosen.";
     public override string FileIsEmpty => "The file has nothing to run or import.";
+    public override string FileHasParameters(string name, long line) => $"Nothing ran: the statement of line {Number(line)} has the parameter :{name}, and a file cannot ask for values. Open it in the editor, or turn parameters off in the preferences.";
+
+    public override string ParametersTitle => "Values of the parameters";
+    public override string Snippets => "Snippets";
+    public override string SnippetCount(int count) => $"Snippets · {count}";
+    public override string InsertSnippet => "Insert";
+    public override string NewSnippet => "New snippet";
+    public override string EditSnippet => "Edit snippet";
+    public override string SaveAsSnippet => "Save as a snippet";
+    public override string SnippetName => "Name";
+    public override string SnippetEngine => "Engine";
+    public override string AllEngines => "All the engines";
+    public override string SnippetHelp => "${name} is a place to fill. After inserting it, the key Tab goes from one to the next.";
+    public override string SnippetNeedsText => "The SQL is missing.";
+    public override string SnippetTooLong(int most) => $"A snippet can have up to {Number(most)} characters.";
+    public override string SnippetExists(string name) => $"There is already a snippet with the name {name} for this engine.";
+    public override string SnippetHasSecret => "It seems to have a password, and snippets are saved as they are written. A parameter like :password can take its place.";
+    public override string DeleteSnippet(string name) => $"The snippet {name} will be deleted.";
+    public override string NoSnippets => "No snippets yet";
+    public override string NoSnippetsText => "A snippet is a piece of SQL with a name. It is inserted from the suggestions of the editor or from the search, and it never runs by itself.";
+    public override string ParametersSubtitle(int count, string connection, bool isProduction) => $"{(isProduction ? "PRODUCTION. " : "")}{(count == 1 ? "1 value" : $"{Number(count)} values")} for {connection}. Nothing has run yet.";
+    public override string ParametersHelp => "Values are sent apart from the SQL, and are forgotten when the tab is closed. Shift+Enter writes a line break.";
+    public override string ParameterName => "Name";
+    public override string ParameterValue => "Value";
+    public override string ParameterType => "Type";
+    public override string Name(Core.Sql.ParameterType type) => type switch { Core.Sql.ParameterType.Integer => "whole number", Core.Sql.ParameterType.Decimal => "exact decimal", Core.Sql.ParameterType.Date => "date", Core.Sql.ParameterType.DateTime => "date and time", Core.Sql.ParameterType.Boolean => "true or false", _ => "text" };
+    public override string HowToWrite(Core.Sql.ParameterType type) => type switch { Core.Sql.ParameterType.Integer => "42", Core.Sql.ParameterType.Decimal => "1234.50", Core.Sql.ParameterType.Date => "2026-12-31", Core.Sql.ParameterType.DateTime => "2026-12-31 23:59:59", Core.Sql.ParameterType.Boolean => "true", _ => "" };
+    public override string WrongValue(string name, Core.Sql.ParameterType type) => $":{name} needs a {Name(type)}, written like {HowToWrite(type)}.";
+    public override string TooManyDigits(string name) => $":{name} has more digits than can be sent without losing some.";
+    public override string Confidential => "Confidential";
+    public override string ConfidentialTip => "It is not shown here, in the confirmations or in the messages";
+    public override string ConfidentialValue => "confidential";
+    public override string NullTip => "No value, which is not the same as an empty text";
+    public override string EmptyValue => "empty text";
+    public override string Characters(int count) => $"{Number(count)} characters";
+    public override string ParameterPlace => "A parameter can only be in the place of a value, and not of a name or of a word of SQL.";
+    public override string ParameterNeedsType => "The server does not know the type of a parameter. Write it after the name, like :name::text.";
+    public override string UseParameters => "Ask for the values of parameters";
+    public override string UseParametersText => "What is written like :name is a parameter. If it is off, it is sent to the server as it is.";
     public override string NotUtf8 => "The file is not UTF-8. For a CSV, another encoding can be chosen.";
     public override string ColumnNumber(int number) => $"Column {number}";
     public override string ColumnTwice(string name) => $"The column {name} was chosen twice.";
@@ -571,7 +612,7 @@ internal sealed class EnglishTexts : Texts
     public override string OpenFolder => "Open folder";
     public override string DeleteEverything => "Delete everything…";
     public override string DeleteEverythingTitle => "Delete the local data";
-    public override string DeleteEverythingText => "The connections, their passwords, the history and the saved queries will be deleted from this computer. The queries that are open in tabs stay. Nothing is changed in the servers. It cannot be undone.";
+    public override string DeleteEverythingText => "The connections, their passwords, the history, the saved queries and the snippets will be deleted from this computer. The queries that are open in tabs stay. Nothing is changed in the servers. It cannot be undone.";
     public override string DeleteEverythingAction => "Delete everything";
     public override string NeverChecked => "Never";
     public override string Channel => "Channel";

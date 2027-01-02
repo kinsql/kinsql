@@ -158,6 +158,7 @@ internal sealed class PreferencesPage : UserControl, IPage
                 Ui.Setting(T.SuggestWhileWriting, T.SuggestWhileWritingText, Ui.Switch(_settings.Suggests, isOn => _settings.Suggests = isOn)),
                 With(new Border { Child = preview }.With("code"), border => border.Margin = new(0, 12, 0, 0))),
             Part(T.RunningTitle,
+                Ui.Setting(T.UseParameters, T.UseParametersText, Ui.Switch(_settings.UsesParameters, isOn => _settings.UsesParameters = isOn)),
                 Ui.Setting(T.TimeLimit, T.TimeLimitText, Wide(Ui.Choice([.. limits.Select(seconds => seconds == 0 ? T.NoLimit : T.Duration(TimeSpan.FromSeconds(seconds)))], Math.Max(0, Array.IndexOf(limits, _settings.Timeout)), at => _settings.Timeout = limits[at]), 140)),
                 Ui.Setting(T.WarnOfWhole, T.WarnOfWholeText, Ui.Switch(_settings.WarnsOfWholeTables, isOn => _settings.WarnsOfWholeTables = isOn)),
                 Ui.Setting(T.SaveEach, T.SaveEachText, Ui.Switch(_settings.SavesEachStatement, isOn => _settings.SavesEachStatement = isOn))));

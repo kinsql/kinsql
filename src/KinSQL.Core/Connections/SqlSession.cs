@@ -56,6 +56,11 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         return command;
     }
 
+    private DbCommand CreateCommand(DbConnection connection, SqlQuery query) => query.Marks.Count == 0 ? CreateCommand(connection, query.Sql) : CreateCommandWithValues(connection, query);
+
+    /// <summary>The same, with each value as a parameter of the driver.</summary>
+    protected abstract DbCommand CreateCommandWithValues(DbConnection connection, SqlQuery query);
+
     protected virtual void Stop(DbCommand command) => command.Cancel();
 
     /// <summary>For drivers that do not tell the server to stop by themselves.</summary>
@@ -120,10 +125,13 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
     /// It is accepted that a read changes something if the server cannot refuse it. Without this, it does not run when
     /// <see cref="GuardsReads"/> is false.
     /// </param>
+    /// <param name="values">What the parameters of the text are worth. Null if it has none, and then it is sent as it is.</param>
     /// <exception cref="QueryRefusedException">It could change something and it was not started as a write, or it cannot run.</exception>
-    public QueryRun Start(string sql, bool write = false, long maxResultBytes = 4L * 1024 * 1024 * 1024, bool mayChange = false)
+    /// <exception cref="ArgumentException">There is a parameter without a value.</exception>
+    public QueryRun Start(string sql, bool write = false, long maxResultBytes = 4L * 1024 * 1024 * 1024, bool mayChange = false, IReadOnlyList<ParameterValue>? values = null)
     {
-        var info = write ? Dialect.Classify(sql) : new StatementInfo(StatementKind.Read) { Refusal = Dialect.RefuseToRead(sql) };
+        var query = ReadQuery(sql, values);
+        var info = write ? Dialect.Classify(query.Masked) : new StatementInfo(StatementKind.Read) { Refusal = Dialect.RefuseToRead(query.Masked) };
         if (info.Refusal is { } refusal) throw new QueryRefusedException(refusal);
         if (info.Kind is not (StatementKind.Read or StatementKind.Write)) throw new InvalidOperationException("Transactions have their own methods");
         if (write && !settings.CanWrite) throw new QueryRefusedException(new(RefusalReason.ReadOnlyConnection));
@@ -131,7 +139,18 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         CheckTransaction();
         if (!write) CheckGuard(mayChange);
         if (_running is { Completion.IsCompleted: false }) throw new InvalidOperationException("A query is already running");
-        return _running = new QueryRun((run, cancel) => FetchAsync(sql, write ? info : null, new StoreTarget(maxResultBytes), run, cancel));
+        return _running = new QueryRun((run, cancel) => FetchAsync(query, write ? info : null, new StoreTarget(maxResultBytes), run, cancel));
+    }
+
+    private SqlQuery ReadQuery(string sql, IReadOnlyList<ParameterValue>? values)
+    {
+        var query = SqlQuery.Read(sql, Dialect.Syntax, values);
+        for (var i = 0; i < query.Marks.Count; i++)
+        {
+            if (Dialect.Check(query.ValueOf(i)) is { } problem) throw new FormatException($"The value of :{query.ValueOf(i).Name} cannot be sent: {problem}");
+        }
+        if (query.Marks.Count > 0 && SqlParameters.OtherMark(query.Masked, Dialect.Syntax) is { } other) throw new QueryRefusedException(new(RefusalReason.OtherMarks, other));
+        return query;
     }
 
     private async Task<DbConnection> EnsureOpenAsync(CancellationToken cancel)
@@ -188,16 +207,16 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
     }
 
     /// <param name="write">What it does, or null if it only reads.</param>
-    private async Task FetchAsync(string sql, StatementInfo? write, IRowTarget target, QueryRun run, CancellationToken cancel)
+    private async Task FetchAsync(SqlQuery query, StatementInfo? write, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         await _busy.WaitAsync(cancel);
         try
         {
             CheckTransaction();
             var connection = await EnsureOpenAsync(cancel);
-            var work = Transaction == TransactionState.Open ? RunInTransactionAsync(connection, sql, write, target, run, cancel)
-                : write != null ? WriteAsync(connection, sql, write, target, run, cancel)
-                : ReadAsync(connection, sql, target, run, cancel);
+            var work = Transaction == TransactionState.Open ? RunInTransactionAsync(connection, query, write, target, run, cancel)
+                : write != null ? WriteAsync(connection, query, write, target, run, cancel)
+                : ReadAsync(connection, query, target, run, cancel);
             if (!await EndsAsync(work, connection, cancel))
                 throw new OutcomeUnknownException(new TimeoutException("The server did not answer to the request to stop"));
             try
@@ -246,12 +265,12 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         if (!query.IsCompleted) await Task.WhenAny(query, Task.Delay(StopTimeout, CancellationToken.None));
     }
 
-    private async Task ReadAsync(DbConnection connection, string sql, IRowTarget target, QueryRun run, CancellationToken cancel)
+    private async Task ReadAsync(DbConnection connection, SqlQuery query, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
         await ExecuteAsync(connection, BeginReadOnly, cancel);
         try
         {
-            await ReadRowsAsync(connection, sql, target, run, cancel);
+            await ReadRowsAsync(connection, query, target, run, cancel);
         }
         catch
         {
@@ -261,9 +280,9 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
         await ExecuteAsync(connection, "ROLLBACK", CancellationToken.None);
     }
 
-    private async Task ReadRowsAsync(DbConnection connection, string sql, IRowTarget target, QueryRun run, CancellationToken cancel)
+    private async Task ReadRowsAsync(DbConnection connection, SqlQuery query, IRowTarget target, QueryRun run, CancellationToken cancel)
     {
-        await using var command = CreateCommand(connection, sql);
+        await using var command = CreateCommand(connection, query);
         using var stopping = StopWhenAsked(command, cancel);
         var reader = await command.ExecuteReaderAsync(cancel);
         var finished = false;
@@ -320,7 +339,22 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
     }
 
     /// <summary>For short lists, like the tables of a schema. The parameters are @p0, @p1…</summary>
-    protected async Task<List<string?[]>> ListAsync(string sql, string[] parameters, CancellationToken cancel)
+    protected Task<List<string?[]>> ListAsync(string sql, string[] parameters, CancellationToken cancel) => ListAsync(connection =>
+    {
+        var command = CreateCommand(connection, sql);
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = $"@p{i}";
+            parameter.Value = parameters[i];
+            command.Parameters.Add(parameter);
+        }
+        return command;
+    }, cancel);
+
+    protected Task<List<string?[]>> ListAsync(SqlQuery query, CancellationToken cancel) => ListAsync(connection => CreateCommand(connection, query), cancel);
+
+    private async Task<List<string?[]>> ListAsync(Func<DbConnection, DbCommand> create, CancellationToken cancel)
     {
         await _busy.WaitAsync(cancel);
         try
@@ -331,14 +365,7 @@ public abstract partial class SqlSession(SqlDialect dialect, ConnectionSettings 
             await ExecuteAsync(connection, BeginReadOnly, cancel);
             try
             {
-                await using var command = CreateCommand(connection, sql);
-                for (var i = 0; i < parameters.Length; i++)
-                {
-                    var parameter = command.CreateParameter();
-                    parameter.ParameterName = $"@p{i}";
-                    parameter.Value = parameters[i];
-                    command.Parameters.Add(parameter);
-                }
+                await using var command = create(connection);
                 using var stopping = StopWhenAsked(command, cancel);
                 await using var reader = await command.ExecuteReaderAsync(cancel);
                 var decoder = CreateDecoder(reader);

@@ -26,6 +26,15 @@ public sealed class SqlFormatterTests
             "and o.day between '2026-01-01' and '2026-12-31' group by c.name order by sold desc limit 100;"));
 
     [Fact]
+    public void TheNamesOfTheParametersStayAsTheyAre() => Assert.Equal("""
+        SELECT a
+        FROM t
+        WHERE a >= :from
+          AND b = :Select::text
+        LIMIT :limit
+        """.ReplaceLineEndings("\n"), Format("select a from t where a >= :from and b = :Select::text limit :limit"));
+
+    [Fact]
     public void KeepsWhatIsInsideAnotherQuery() => Assert.Equal("""
         WITH big AS (
           SELECT id

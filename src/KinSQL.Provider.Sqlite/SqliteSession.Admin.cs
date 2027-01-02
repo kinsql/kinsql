@@ -1,5 +1,6 @@
 using KinSQL.Core.Admin;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Sql;
 
 namespace KinSQL.Provider.Sqlite;
 
@@ -8,10 +9,10 @@ internal sealed partial class SqliteSession
     public override bool CanMeasurePlans => false;
 
     /// <summary>It says the steps, and never how long they take.</summary>
-    protected override async Task<QueryPlan> ReadPlanAsync(string sql, bool measure, CancellationToken cancel)
+    protected override async Task<QueryPlan> ReadPlanAsync(SqlQuery query, bool measure, CancellationToken cancel)
     {
         if (measure) throw new NotSupportedException();
-        var rows = await ListAsync($"EXPLAIN QUERY PLAN {sql}", [], cancel);
+        var rows = await ListAsync(query.After("EXPLAIN QUERY PLAN "), cancel);
         var children = rows.ToLookup(row => row[1]!, row => row);
         return new(Under("0"), false, string.Join('\n', Lines("0", 0)));
 

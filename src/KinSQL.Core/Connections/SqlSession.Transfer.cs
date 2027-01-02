@@ -12,9 +12,11 @@ public abstract partial class SqlSession
     /// <summary>Runs a query that only reads and writes its rows to a file.</summary>
     /// <param name="file">It gets its name only if all the rows arrived. It is closed at the end.</param>
     /// <param name="mayChange">Like in <see cref="Start"/>.</param>
-    public QueryRun Export(string sql, RowFile file, bool mayChange = false)
+    /// <param name="values">Like in <see cref="Start"/>.</param>
+    public QueryRun Export(string sql, RowFile file, bool mayChange = false, IReadOnlyList<ParameterValue>? values = null)
     {
-        if (Dialect.RefuseToRead(sql) is { } refusal) throw new QueryRefusedException(refusal);
+        var query = ReadQuery(sql, values);
+        if (Dialect.RefuseToRead(query.Masked) is { } refusal) throw new QueryRefusedException(refusal);
         CheckTransaction();
         CheckGuard(mayChange);
         if (_running is { Completion.IsCompleted: false }) throw new InvalidOperationException("A query is already running");
@@ -22,7 +24,7 @@ public abstract partial class SqlSession
         {
             using (file)
             {
-                await FetchAsync(sql, null, new FileTarget(file), run, cancel);
+                await FetchAsync(query, null, new FileTarget(file), run, cancel);
                 file.Finish();
             }
         });

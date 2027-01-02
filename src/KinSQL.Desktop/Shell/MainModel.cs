@@ -62,6 +62,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         Tabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoTabs));
         SelectedTab = Tabs.FirstOrDefault();
         ReadSaved();
+        ReadSnippets();
         _ = WriteAsync(data =>
         {
             // What the preferences do not keep can still be there, if it was closed by force or another window had the tabs.
@@ -431,6 +432,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
     public bool IsReconnecting(Connection connection) => _trying.ContainsKey(connection);
     public bool Warns => Settings.WarnsOfWholeTables;
     public bool SavesEachStatement => Settings.SavesEachStatement;
+    public bool UsesParameters => Settings.UsesParameters;
     public TimeSpan? Limit => Settings.Timeout > 0 ? TimeSpan.FromSeconds(Settings.Timeout) : null;
 
     private static string NameOf(Connection connection, string secret) => $"{connection.Profile.Id}/{secret}";
@@ -584,15 +586,16 @@ public sealed partial class MainModel : ViewModel, ITabHost
     {
         if (SelectedQuery is not { IsRunning: false, Selected: { } result } tab) return;
         var dialect = tab.Document.Dialect;
-        var request = new ExportRequest(tab.Title, EditableTable.NameIn(result.Sql, dialect), dialect)
+        var sql = result.Masked(dialect);
+        var request = new ExportRequest(tab.Title, EditableTable.NameIn(sql, dialect), dialect)
         {
             Loaded = result.Store,
             IsComplete = result.Outcome == QueryOutcome.Complete,
-            CanRunAgain = dialect.RefuseToRead(result.Sql) == null,
+            CanRunAgain = dialect.RefuseToRead(sql) == null,
             HasEdits = result.HasEdits,
         };
         if (await _dialogs.AskExportAsync(request) is not { } choice) return;
-        await (choice.OnlyLoaded && result.Store is { } rows ? tab.ExportLoadedAsync(rows, choice) : tab.ExportAsync(result.Sql, choice));
+        await (choice.OnlyLoaded && result.Store is { } rows ? tab.ExportLoadedAsync(rows, choice) : tab.ExportAsync(result.Sql, choice, result.Values));
     }
 
     /// <summary>Writes a whole table to a file.</summary>
@@ -787,7 +790,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
         else foreach (var tab in Queries) tab.MarkUnsaved();
     }
 
-    /// <summary>Connections, passwords, history and saved queries. What is in the servers is not touched.</summary>
+    /// <summary>Connections, passwords, history, saved queries and snippets. What is in the servers is not touched.</summary>
     public async Task ForgetEverythingAsync()
     {
         foreach (var connection in Connections.ToList())
@@ -802,6 +805,7 @@ public sealed partial class MainModel : ViewModel, ITabHost
             data.Clean();
         });
         ReadSaved();
+        ReadSnippets();
     }
 
     private async Task CloseConnectionsAsync()
