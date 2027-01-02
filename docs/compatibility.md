@@ -21,10 +21,18 @@ has no roles.
 
 ## Systems
 
-| System | State |
-|---|---|
-| Windows x64 | The supported one. Tested by hand and with automatic tests. Installed, updated and uninstalled |
-| Windows ARM64, Linux x64 and ARM64, macOS x64 and ARM64 | The tests pass, and the packaged application starts (2026-12-30). A preview: not used by hand |
+| System | State | What was seen |
+|---|---|---|
+| Windows x64 | Supported | Tested by hand and with automatic tests. Installed, updated and uninstalled |
+| Windows ARM64, Linux x64 and ARM64 | Preview | The automatic tests pass, and the packaged application starts (2026-12-31) |
+| macOS x64 and ARM64 | Experimental | The same (2026-12-31). It is not signed or notarized |
+
+- **Supported**: a person installs it and works with it before each version is published.
+- **Preview**: only machines have tested it. Nobody has worked with it, so there can be errors that nobody has seen.
+- **Experimental**: the same as a preview, and its package is not finished: it is not signed or notarized.
+
+"The packaged application starts" is only that: a machine without a person opened it, and it was still running some seconds later.
+It does not say that connecting, editing or updating works there.
 
 ## The way to the server
 

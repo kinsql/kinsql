@@ -227,7 +227,7 @@ internal sealed class SpanishTexts : Texts
 
     public override string ExportResult => "Exportar…";
     public override string Export => "Exportar";
-    public override string ExportTip => "Ejecuta la consulta de nuevo y escribe todas sus filas en un archivo";
+    public override string ExportTip => "Escribe en un archivo las filas cargadas, o todas si se vuelve a ejecutar la consulta";
     public override string ExportTable => "Exportar tabla…";
     public override string ImportCsv => "Importar CSV…";
     public override string Import => "Importar";
@@ -429,7 +429,7 @@ internal sealed class SpanishTexts : Texts
     public override string SavedCount(int count) => $"Guardadas · {count}";
     public override string HistoryTitle => "Historial de consultas";
     public override string OnlyHere => "Solo en este equipo";
-    public override string HistoryNote(int days) => $"El historial guarda el SQL, no los resultados. Se conserva {days} días.";
+    public override string HistoryNote(int days) => $"El historial guarda el SQL, no los resultados: las últimas 5.000 consultas, durante {days} días.";
     public override string NoHistoryKept => "El historial está desactivado.";
     public override string ChangeInPrivacy => "Cambiar en Privacidad";
     public override string QueryCount(int count) => count == 1 ? "1 consulta" : $"{Number(count)} consultas";
@@ -500,12 +500,12 @@ internal sealed class SpanishTexts : Texts
     public override string DoNotKeep => "No guardar";
     public override string Days(int count) => $"{count} días";
     public override string KeepTabs => "Recuperar las pestañas abiertas";
-    public override string KeepTabsText => "Con su texto. No se ejecuta nada al volver a abrirlas.";
+    public override string KeepTabsText => "Su texto se guarda en este equipo, aunque no se haya ejecutado. No se ejecuta nada al volver a abrirlas.";
     public override string LocalData => "Datos locales";
     public override string OpenFolder => "Abrir carpeta";
     public override string DeleteEverything => "Borrar todo…";
     public override string DeleteEverythingTitle => "Borrar los datos locales";
-    public override string DeleteEverythingText => "Se borrarán de este equipo las conexiones, sus contraseñas, el historial y las consultas guardadas. En los servidores no cambia nada. No se puede deshacer.";
+    public override string DeleteEverythingText => "Se borrarán de este equipo las conexiones, sus contraseñas, el historial y las consultas guardadas. Las consultas abiertas en pestañas se quedan. En los servidores no cambia nada. No se puede deshacer.";
     public override string DeleteEverythingAction => "Borrar todo";
     public override string NeverChecked => "Nunca";
     public override string Channel => "Canal";

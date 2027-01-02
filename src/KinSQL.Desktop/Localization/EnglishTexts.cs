@@ -227,7 +227,7 @@ internal sealed class EnglishTexts : Texts
 
     public override string ExportResult => "Export…";
     public override string Export => "Export";
-    public override string ExportTip => "Runs the query again and writes all its rows to a file";
+    public override string ExportTip => "Writes to a file the loaded rows, or all of them by running the query again";
     public override string ExportTable => "Export table…";
     public override string ImportCsv => "Import CSV…";
     public override string Import => "Import";
@@ -429,7 +429,7 @@ internal sealed class EnglishTexts : Texts
     public override string SavedCount(int count) => $"Saved · {count}";
     public override string HistoryTitle => "Query history";
     public override string OnlyHere => "Only in this computer";
-    public override string HistoryNote(int days) => $"The history keeps the SQL, not the results. It is kept for {days} days.";
+    public override string HistoryNote(int days) => $"The history keeps the SQL, not the results: the last 5,000 queries, for {days} days.";
     public override string NoHistoryKept => "The history is turned off.";
     public override string ChangeInPrivacy => "Change it in Privacy";
     public override string QueryCount(int count) => count == 1 ? "1 query" : $"{Number(count)} queries";
@@ -500,12 +500,12 @@ internal sealed class EnglishTexts : Texts
     public override string DoNotKeep => "Not kept";
     public override string Days(int count) => $"{count} days";
     public override string KeepTabs => "Recover the open tabs";
-    public override string KeepTabsText => "With their text. Nothing runs when they are opened again.";
+    public override string KeepTabsText => "Their text is saved in this computer, also if it never ran. Nothing runs when they are opened again.";
     public override string LocalData => "Local data";
     public override string OpenFolder => "Open folder";
     public override string DeleteEverything => "Delete everything…";
     public override string DeleteEverythingTitle => "Delete the local data";
-    public override string DeleteEverythingText => "The connections, their passwords, the history and the saved queries will be deleted from this computer. Nothing is changed in the servers. It cannot be undone.";
+    public override string DeleteEverythingText => "The connections, their passwords, the history and the saved queries will be deleted from this computer. The queries that are open in tabs stay. Nothing is changed in the servers. It cannot be undone.";
     public override string DeleteEverythingAction => "Delete everything";
     public override string NeverChecked => "Never";
     public override string Channel => "Channel";

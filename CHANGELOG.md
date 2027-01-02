@@ -14,6 +14,15 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
   changes have to be allowed first. The question now names the server, and nothing is sent if the connection changed in the meantime.
 - In PostgreSQL, a connection that only reads also refuses the functions that run the SQL of a text, like `query_to_xml`, and the names
   written with `U&"…"`: they could hide a function that stops a session.
+- The documents explain the two ways to export, how to work with sensitive SQL, which versions get corrections, and what "supported",
+  "preview" and "experimental" mean. Vulnerabilities can also be reported in private in GitHub.
+
+### Fixed
+
+- Turning off the history or the recovery of the tabs, and clearing the history, hid what was saved but did not take it at once out of
+  the file of the local data. Now it does, also when a saved query is deleted and with **Delete everything**.
+- If KinSQL was closed by force, or there was another one open, the tabs could stay in that file after turning off their recovery.
+- The texts about exporting, the history and the local data say what really happens.
 
 ## 0.1.0-beta.1 - 2026-12-31
 
