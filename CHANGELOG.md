@@ -10,12 +10,20 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and 
 - Search the whole connection without opening the explorer, with `Ctrl+P`, with an `@` in the palette, or with Enter in the box of the
   explorer. It finds tables, views, columns, keys and indexes by a part of their name, says which table each one belongs to, and opens
   it there. The server does the search, so it finds only what the account can see.
+- Functions, procedures, triggers, sequences and events, in the explorer, in the search and in a page with their definition and what the
+  server says of them. A kind that the database does not have is not shown. If the account cannot see a definition, the page says so,
+  and if an empty list can be because of the permissions, it says that too. They are only read: the definition can be opened in a new
+  query, and nothing runs by itself.
 - `Alt+Left` goes back to the tab that was seen before (`Ctrl+Option+Left` in macOS). Both can be changed in the preferences.
 
 ### Changed
 
 - Enter in the box of the explorer searches in the server, and not only in what was already read.
 - A new shortcut does not work if its keys were already given to something else.
+
+### Fixed
+
+- A sequence of MariaDB was shown as if it were a table, also in the model and in the statistics.
 
 ## 0.1.0-beta.2 - not published yet
 

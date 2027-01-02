@@ -31,7 +31,32 @@ can see. Something that is not found can exist.
 | SQLite | The primary, unique and foreign keys, because SQLite gives them no name. Attached databases |
 
 In PostgreSQL the index of a key is found as the key. Without the rules of Unicode (ICU) in the server, capitals with accents follow the
-rules of the database. Routines, triggers, sequences, events and comments are not searched yet.
+rules of the database. Comments are not searched yet.
+
+In MySQL and MariaDB, a routine, a trigger, a sequence or an event that another program made is found the next time that the search
+opens, if at least 30 seconds passed. Refreshing the explorer finds it at once.
+
+## Functions, procedures, triggers, sequences and events
+
+They are only read. A kind that the database does not have is not in the explorer.
+
+| Database | What is shown | What is not shown |
+|---|---|---|
+| MySQL | Functions, procedures, triggers and events | Loadable functions |
+| MariaDB | The same, and sequences since 10.3 | Packages and loadable functions |
+| PostgreSQL | Functions, procedures, triggers and sequences. The aggregates and window functions are among the functions, with a mark | The routines of extensions and the ones that the server makes for a type, the triggers that it makes for foreign keys and for each partition, and event triggers |
+| SQLite | Triggers | Temporary triggers, and the ones of attached databases |
+
+What an account without all the permissions sees:
+
+- MySQL and MariaDB show a routine to who can run it, and not its text. The page says it, and shows the rest. They do not say that a
+  trigger or an event exists without its permission, so an empty list says "Nothing that this account can see".
+- PostgreSQL shows the definition of everything. The last number of a sequence needs a permission, and the page says it.
+
+PostgreSQL does not give the text of an aggregate or of a sequence, so KinSQL writes it from the catalog. The tests make both again
+from that text, and compare them. It has no owner, no permissions and no comment.
+
+Tested with MariaDB 11.8, PostgreSQL 18 and SQLite (2027-01-02). Not tested yet with MySQL, MariaDB 10.6 and PostgreSQL 12.
 
 ## Systems
 

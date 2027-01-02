@@ -43,10 +43,17 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
   `IDialogs`, so the tests can use everything without a person.
 - Each `QueryTab` has its own session. The explorer and the suggestions share another one, and `Catalog` remembers what
   it answered. There is a single `QueryView` for all the tabs, so an open tab costs little.
-- `SqlSession.SearchAsync` finds tables, views, columns, keys and indexes by a part of their name. Each provider asks its own lists
-  with one query, in pages of 50, and nothing of it is kept in `Catalog`. A `FoundObject` has the object that it belongs to, with its
+- `SqlSession.SearchAsync` finds tables, views, columns, keys, indexes and stored objects by a part of their name. Each provider asks its
+  own lists with one query, in pages of 50, and nothing of it is kept in `Catalog`. A `FoundObject` has the object that it belongs to, with its
   schema, its type and its exact name, and that is what is opened. `Palette` shows them after an `@`. A new text cancels the search
   before, and an answer with an old number is thrown away. Another kind of object is a new `FoundKind` and a part of each query.
+  MySQL and MariaDB are different: to list the triggers the server opens a file for each table, so `MySqlSession` keeps the names of
+  routines, triggers, sequences and events and looks for the text in them. `PrepareSearchAsync` reads them when the palette opens, if
+  they are older than 30 seconds, and `Catalog.Forget` throws them away.
+- A `StoredObject` is a routine, a trigger, a sequence or an event. Its identity has the arguments, because PostgreSQL can have several
+  functions with one name, and the table, because there two tables can have a trigger with the same name. `SqlSession.StoredKinds` says
+  which ones a server has, and to ask for another one is an error, never an empty list. In `StoredDetails`, a definition that is null is
+  one that the account cannot see. `StoredPage` shows one, and it has nothing that changes or runs it.
 - `SqlScanner` reads the text for the colors, the suggestions, the separation of statements and the read-only rule. Long
   texts are read in the background, and `SqlOutline` follows the changes in the meantime.
 - A `Connection` has at most one `SshTunnel`, that all its sessions share. Before opening a connection, the session asks
