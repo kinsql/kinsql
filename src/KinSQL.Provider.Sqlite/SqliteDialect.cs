@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using KinSQL.Core.Sql;
+using KinSQL.Core.Transfer;
 
 namespace KinSQL.Provider.Sqlite;
 
@@ -125,6 +126,23 @@ public sealed class SqliteDialect : SqlDialect
 
     // A column of bytes can also have texts.
     public override bool IsBinary(string type, string value) => Has(type, ["BLOB"]) && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+    public override ColumnType TypeOf(string type, bool isResult = false) => new(AffinityOf(type) switch
+    {
+        Affinity.Text => TypeFamily.Text,
+        Affinity.None => TypeFamily.Any,
+        _ => !Has(type, ["INT"]) && Has(type, ["REAL", "FLOA", "DOUB"]) ? TypeFamily.AnyReal : TypeFamily.AnyNumber,
+    }, type);
+
+    /// <summary>In a STRICT table each column only takes what its type says.</summary>
+    internal static ColumnType StrictTypeOf(string type) => type.ToUpperInvariant() switch
+    {
+        "INT" or "INTEGER" => new(TypeFamily.Integer, type) { Min = long.MinValue, Max = long.MaxValue, RefusesDecimals = true },
+        "REAL" => new(TypeFamily.Real, type),
+        "TEXT" => new(TypeFamily.Text, type),
+        "BLOB" => new(TypeFamily.Bytes, type),
+        _ => new(TypeFamily.Any, type),
+    };
+
     protected override string BytesLiteral(ReadOnlySpan<char> hex) => $"X'{hex}'";
 
     // A text ends at a zero character.

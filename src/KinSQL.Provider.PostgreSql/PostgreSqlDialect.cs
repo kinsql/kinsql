@@ -1,4 +1,5 @@
 using KinSQL.Core.Sql;
+using KinSQL.Core.Transfer;
 
 namespace KinSQL.Provider.PostgreSql;
 
@@ -86,6 +87,29 @@ public sealed class PostgreSqlDialect : SqlDialect
         from == to ? Literal(text, isBinary, to) : $"{(isBinary ? Literal(text, true, from) : TextLiteral(text))}::{from}";
 
     public override bool IsBinary(string type, string value) => type == "bytea";
+    public override ColumnType TypeOf(string type, bool isResult = false)
+    {
+        var (name, numbers) = ColumnType.Split(type);
+        var first = numbers.Length > 0 ? numbers[0] : (int?)null;
+        return name switch
+        {
+            "smallint" => new(TypeFamily.Integer, name) { Min = short.MinValue, Max = short.MaxValue },
+            "integer" => new(TypeFamily.Integer, name) { Min = int.MinValue, Max = int.MaxValue },
+            "bigint" => new(TypeFamily.Integer, name) { Min = long.MinValue, Max = long.MaxValue },
+            "numeric" => first is { } digits ? new(TypeFamily.Decimal, name) { Digits = digits, Scale = numbers.Length > 1 ? numbers[1] : 0 } : new(TypeFamily.Decimal, name),
+            "real" => new(TypeFamily.Real, name) { IsSingle = true },
+            "double precision" => new(TypeFamily.Real, name),
+            "boolean" => new(TypeFamily.Boolean, name),
+            "text" or "character varying" => new(TypeFamily.Text, name) { Length = first ?? long.MaxValue },
+            "character" => new(TypeFamily.Text, name) { Length = first ?? long.MaxValue, IsPadded = true },
+            "bytea" => new(TypeFamily.Bytes, name),
+            "date" => new(TypeFamily.Date, name),
+            "timestamp without time zone" or "timestamp with time zone" => new(TypeFamily.Moment, name) { Fraction = first ?? 6, HasZone = name.Contains(" with ") },
+            "time without time zone" or "time with time zone" => new(TypeFamily.Time, name) { Fraction = first ?? 6, HasZone = name.Contains(" with ") },
+            _ => new(TypeFamily.Other, type),
+        };
+    }
+
     protected override string BytesLiteral(ReadOnlySpan<char> hex) => $@"'\x{hex}'";
 
     public override string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";

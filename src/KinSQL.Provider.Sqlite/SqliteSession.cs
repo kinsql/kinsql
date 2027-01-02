@@ -8,14 +8,16 @@ namespace KinSQL.Provider.Sqlite;
 
 internal sealed partial class SqliteSession : SqlSession
 {
+    private readonly string _path;
     private readonly string _connectionString;
 
     private SqliteSession(ConnectionSettings settings) : base(SqliteDialect.Instance, settings)
     {
+        _path = Path.GetFullPath(settings.Database);
         // Other names, like :memory:, would open something that is not a file.
         _connectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = Path.GetFullPath(settings.Database),
+            DataSource = _path,
             Mode = settings.CanWrite ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly,
             Pooling = false,
             DefaultTimeout = 10,

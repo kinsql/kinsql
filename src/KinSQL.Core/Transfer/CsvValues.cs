@@ -9,7 +9,8 @@ public enum DateOrder { YearFirst, DayFirst, MonthFirst }
 /// <summary>How a file writes its dates and its decimals.</summary>
 public sealed record ValueStyle(DateOrder Dates = DateOrder.YearFirst, char Point = '.');
 
-public enum CsvProblem { None, NotANumber, NotAnInteger, NotADate, TooLong, Missing, OtherCount }
+/// <summary>Why a column does not admit a value. The last three are only looked at in a transfer, where the values come from another table.</summary>
+public enum CsvProblem { None, NotANumber, NotAnInteger, NotADate, TooLong, Missing, OtherCount, OutOfRange, NotInEncoding, NotAChoice }
 
 /// <summary>Reads the values of a CSV as its columns need them, and says which ones they do not admit.</summary>
 public static class CsvValues

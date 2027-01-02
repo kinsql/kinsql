@@ -1,6 +1,7 @@
 using KinSQL.Core.Editing;
 using KinSQL.Core.Connections;
 using KinSQL.Core.Queries;
+using KinSQL.Core.Transfer;
 using KinSQL.Provider.Sqlite;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -105,7 +106,52 @@ public class SqliteTests : ProviderTests
         Assert.NotNull(await FindTable(session, "SELECT * FROM main.t"));
     }
 
+    protected override string CountedTable => "CREATE TABLE counted (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)";
+    protected override string NextNumber => "SELECT seq FROM sqlite_sequence WHERE name = 'counted'";
+    protected override Task MakeLoggingTrigger() => Admin("CREATE TRIGGER logs_it AFTER INSERT ON Counted BEGIN INSERT INTO log VALUES (NEW.id); END; CREATE TRIGGER updates_it AFTER UPDATE ON counted BEGIN SELECT 'insert'; END");
+
     protected override Task MakeTrigger(string name, string table) => Admin($"CREATE TRIGGER {Provider.Dialect.Quote(name)} AFTER INSERT ON {Provider.Dialect.Quote(table)} BEGIN SELECT 1; END");
+
+    [Fact]
+    public async Task KnowsWhatLimitsATableBeforeWritingInIt()
+    {
+        await Admin("CREATE TABLE limited (id INTEGER PRIMARY KEY, n INTEGER, r REAL, a TEXT UNIQUE COLLATE NOCASE) STRICT; CREATE VIRTUAL TABLE words USING fts5(text)");
+        await using (var session = await Open())
+        {
+            var target = await session.InspectTargetAsync(Table("limited"), Timeout);
+            Assert.Equal(TargetProblem.None, target.Problem);
+            Assert.Equal([TypeFamily.Integer, TypeFamily.Integer, TypeFamily.Real, TypeFamily.Text], target.Types.Select(type => type.Family));
+            Assert.Equal(["a"], target.LooseColumns);
+            Assert.Equal(TargetProblem.NotATable, (await session.InspectTargetAsync(Table("words"), Timeout)).Problem);
+        }
+        System.IO.File.SetAttributes(_file, FileAttributes.ReadOnly);
+        try
+        {
+            await using var session = await Open();
+            Assert.Equal(TargetProblem.ReadOnlyServer, (await session.InspectTargetAsync(Table("limited"), Timeout)).Problem);
+        }
+        finally
+        {
+            System.IO.File.SetAttributes(_file, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public async Task AStrictTableTakesOnlyItsTypes()
+    {
+        await Admin("CREATE TABLE strict_one (n INTEGER, b BLOB) STRICT; CREATE TABLE origin (n INTEGER, b BLOB); INSERT INTO origin VALUES (1, x'00'), (1.5, x'00'), ('text', x'00'), (2, 'text')");
+        await using var source = await Open();
+        await using var target = await Open();
+        var inspected = await target.InspectTargetAsync(Table("strict_one"), Timeout);
+        var plan = new TransferPlan(source.Dialect, [new("n", "INTEGER", true, true), new("b", "BLOB", true, true)], inspected, inspected.Table.Columns, [false, false]);
+        Assert.Equal(PlanProblem.None, plan.FindProblem().Problem);
+        using var check = new TransferCheck(plan);
+        var report = await check.RunAsync(source, "SELECT n, b FROM origin", null, target, null, Timeout);
+        Assert.Equal((4L, 3L, 2L), (report.Rows, report.Wrong, report.FirstWrong));
+        Assert.Equal((CsvProblem.NotAnInteger, 2L), (report.Columns[0]!.Values.Problem, report.Columns[0]!.Values.Wrong));
+        // And the file agrees.
+        foreach (var row in (string[])["1.5, x'00'", "'text', x'00'", "2, 'text'"]) await Assert.ThrowsAsync<SqliteException>(() => Admin($"INSERT INTO strict_one VALUES ({row})"));
+    }
 
     [Fact]
     public async Task ShowsTheTriggerOfAView()

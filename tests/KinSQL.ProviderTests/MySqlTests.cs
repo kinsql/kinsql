@@ -99,9 +99,64 @@ public class MySqlTests : ServerTests
         return await reader.ReadAsync(Timeout) && reader.GetString(1).Length > 0;
     }
 
+    protected override string CountedTable => "CREATE TABLE counted (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL)";
+    protected override string NextNumber => $"SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = '{_database}' AND TABLE_NAME = 'counted'";
+    protected override Task MakeLoggingTrigger() => Admin("CREATE TRIGGER logs_it AFTER INSERT ON counted FOR EACH ROW INSERT INTO log VALUES (NEW.id); CREATE TRIGGER updates_it BEFORE UPDATE ON counted FOR EACH ROW SET NEW.name = 'x'");
+
     protected override Task MakeTrigger(string name, string table) => Admin($"CREATE TRIGGER {Provider.Dialect.Quote(name)} BEFORE INSERT ON {Provider.Dialect.Quote(table)} FOR EACH ROW SET NEW.n = 1");
 
     private static Dictionary<StoredFactKind, string?> FactsOf(StoredDetails? details) => details!.Facts.ToDictionary(fact => fact.Kind, fact => fact.Value);
+
+    [Fact]
+    public async Task KnowsWhatLimitsATableBeforeWritingInIt()
+    {
+        var user = $"kinsql_{Guid.NewGuid():N}"[..20];
+        await Admin("CREATE TABLE limited (id INT PRIMARY KEY, a VARCHAR(20) CHARACTER SET latin1, b VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin, c VARBINARY(20), e ENUM('x','it''s'), d DATE)");
+        await Admin($"CREATE USER {user}@'%' IDENTIFIED BY 'kinsql-test'; GRANT SELECT ON {_database}.* TO {user}@'%'");
+        try
+        {
+            await using (var session = await Open())
+            {
+                var target = await session.InspectTargetAsync(Table("limited"), Timeout);
+                Assert.Equal(TargetProblem.None, target.Problem);
+                Assert.Equal(["", "windows-1252", "", "", "", ""], target.Types.Select((type, i) => i == 4 ? "" : type.Encoding));
+                Assert.Equal(["x", "it's"], target.Types[4].Choices);
+                Assert.Superset(new HashSet<string> { "a", "b" }, target.LooseColumns.ToHashSet());
+                Assert.DoesNotContain("c", target.LooseColumns);
+                Assert.Empty(target.ClosedColumns);
+                Assert.Contains($"{Server.User}@", target.Place.Account);
+            }
+            await using (var session = await Provider.OpenAsync(Settings with { User = user, Password = "kinsql-test" }, Timeout))
+                Assert.Equal(TargetProblem.NoPermission, (await session.InspectTargetAsync(Table("limited"), Timeout)).Problem);
+            await Admin($"GRANT INSERT (id, b) ON {_database}.limited TO {user}@'%'");
+            await using (var session = await Provider.OpenAsync(Settings with { User = user, Password = "kinsql-test" }, Timeout))
+            {
+                var target = await session.InspectTargetAsync(Table("limited"), Timeout);
+                Assert.Equal(TargetProblem.None, target.Problem);
+                Assert.Equal(["a", "c", "d", "e"], target.ClosedColumns.Order());
+            }
+        }
+        finally
+        {
+            await Admin($"DROP USER {user}@'%'");
+        }
+    }
+
+    [Fact]
+    public async Task ARepeatedKeyIsTheOneThatTheTableTakesAsEqual()
+    {
+        await Admin("CREATE TABLE named (name VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci PRIMARY KEY); INSERT INTO named VALUES ('ANA')");
+        await Admin("CREATE TABLE origin (name VARCHAR(20) CHARACTER SET utf8mb4); INSERT INTO origin VALUES ('ana'), ('bea'), ('Bea')");
+        await using var source = await Open();
+        await using var target = await Open();
+        var inspected = await target.InspectTargetAsync(Table("named"), Timeout);
+        var columns = new[] { TransferColumn.Of(inspected.Table.Columns[0]) };
+        using var check = new TransferCheck(new(source.Dialect, columns, inspected, inspected.Table.Columns, [false]));
+        var key = Assert.Single((await check.RunAsync(source, "SELECT name FROM origin", null, target, null, Timeout)).Keys);
+        // The server finds its own. Among the rows that arrive, only the ones that are the same text are sure.
+        Assert.Equal((1L, 0L), (key.Existing, key.Repeated));
+        Assert.Contains("name", inspected.LooseColumns);
+    }
 
     [Fact]
     public async Task ShowsRoutinesAndEvents()
