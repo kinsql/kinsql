@@ -1,4 +1,5 @@
 using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Sql;
 using KinSQL.Core.Transfer;
 using KinSQL.Desktop.Connections;
@@ -29,6 +30,11 @@ public sealed record ReviewRequest(string Title, string Sql, string Action, SqlD
     /// <summary>It cannot be undone.</summary>
     public bool IsDanger { get; init; }
 }
+
+/// <summary>Some foreign keys, to choose one.</summary>
+/// <param name="Load">Gives them. If the user goes back before, it is told to stop.</param>
+/// <param name="Note">What may be missing in the list.</param>
+public sealed record LinkRequest(string Title, string Subtitle, Func<CancellationToken, Task<IReadOnlyList<RowLink>>> Load, string Empty, string Note = "");
 
 /// <summary>What has to be asked to the user.</summary>
 public interface IDialogs
@@ -69,6 +75,9 @@ public interface IDialogs
 
     /// <param name="extensions">Like *.csv.</param>
     Task<string?> PickFileAsync(string title, params IReadOnlyList<string> extensions);
+
+    /// <summary>Asks which foreign key to follow. It is null if the user goes back.</summary>
+    Task<RowLink?> ChooseLinkAsync(LinkRequest request);
 
     Task<string?> AskNameAsync(string title, string name);
 

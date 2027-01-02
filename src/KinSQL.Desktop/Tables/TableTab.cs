@@ -14,6 +14,10 @@ public enum TablePart { Data, Structure, Indexes, Definition, Permissions }
 /// <param name="WasRead">The table was already read again to find it.</param>
 public sealed record WantedItem(FoundKind Kind, string Name, bool WasRead = false);
 
+/// <summary>Where a tab was opened from, to go back there.</summary>
+/// <param name="Before">The one that was seen before that one.</param>
+public sealed record TabOrigin(DocumentTab Tab, DocumentTab? Before);
+
 /// <summary>A table or a view: its rows, what it is made of and its SQL.</summary>
 public sealed partial class TableTab : StructureTab
 {
@@ -29,7 +33,15 @@ public sealed partial class TableTab : StructureTab
 
     public SchemaObject Item { get; }
     public bool IsView => Item.Kind == ObjectKind.View;
-    public override IconKind Icon => IsView ? IconKind.Eye : IconKind.PanelsTopLeft;
+    public override IconKind Icon => IsFollowed ? IconKind.Link : IsView ? IconKind.Eye : IconKind.PanelsTopLeft;
+
+    /// <summary>
+    /// The rows that a foreign key joins to a row of another tab. It is never the tab of the whole table, so that one keeps what it has.
+    /// </summary>
+    public bool IsFollowed { get; init; }
+
+    /// <summary>The tab of that row, while it is open.</summary>
+    [ObservableProperty] public partial TabOrigin? Origin { get; set; }
 
     /// <summary>Reads its rows and saves their changes, like any other query.</summary>
     public QueryTab Rows { get; }
@@ -160,6 +172,22 @@ public sealed partial class TableTab : StructureTab
         var before = Rows.Selected;
         await ReadRowsAsync();
         if (Rows.Selected == before) undo();
+        ShowFilters();
+    }
+
+    /// <summary>Starts with these filters. It has to be done before its rows are read.</summary>
+    public void StartWith(IReadOnlyList<RowFilter> filters)
+    {
+        Filters.AddRange(filters);
+        ShowFilters();
+    }
+
+    /// <summary>Several tabs can be of the same table, so their titles say which rows they have.</summary>
+    private void ShowFilters()
+    {
+        const int Most = 40;
+        var values = string.Join(", ", Filters.Where(filter => filter.Literal != null).Select(filter => Results.ResultGrid.Cells.OneLine(filter.Value)));
+        if (IsFollowed) Title = values.Length == 0 ? Item.Name : $"{Item.Name} · {(values.Length > Most ? string.Concat(values.AsSpan(0, Most), "…") : values)}";
         OnPropertyChanged(nameof(Filters));
     }
 

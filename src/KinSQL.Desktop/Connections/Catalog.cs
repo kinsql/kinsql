@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using KinSQL.Core.Connections;
+using KinSQL.Core.Editing;
 using KinSQL.Core.Structure;
 
 namespace KinSQL.Desktop.Connections;
@@ -24,6 +25,19 @@ public sealed class Catalog(SqlSession session)
 
     public Task<IReadOnlyList<Grant>> GrantsAsync(SchemaObject item) => Once($"g\0{item.Schema}\0{item.Name}", () => session.ListGrantsAsync(item));
 
+    private int _version;
+
+    /// <summary>The keys that refer to a table. It can take a while in a large server, so it can be stopped, and only a whole list is remembered.</summary>
+    public async Task<IReadOnlyList<RowLink>> ReferringAsync(SchemaObject item, CancellationToken cancel)
+    {
+        var (key, version) = ($"r\0{item.Schema}\0{item.Name}", _version);
+        if (_known.TryGetValue(key, out var known)) return await (Task<IReadOnlyList<RowLink>>)known;
+        var links = await Task.Run(() => session.ListReferringAsync(item, cancel), cancel);
+        // Something could have changed while it was being read.
+        if (version == _version) _known.TryAdd(key, Task.FromResult(links));
+        return links;
+    }
+
     /// <summary>How many objects a search gives each time.</summary>
     public const int PageOfFound = 50;
 
@@ -38,7 +52,11 @@ public sealed class Catalog(SqlSession session)
     /// <summary>Whether it can be answered without asking the server.</summary>
     public bool KnowsObjects(string schema) => _known.TryGetValue($"o\0{schema}", out var task) && task.IsCompletedSuccessfully;
 
-    public void Forget() => _known.Clear();
+    public void Forget()
+    {
+        _version++;
+        _known.Clear();
+    }
 
     private async Task<T> Once<T>(string key, Func<Task<T>> ask)
     {

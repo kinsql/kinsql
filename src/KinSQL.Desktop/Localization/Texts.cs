@@ -259,6 +259,24 @@ public abstract class Texts
     public abstract string SearchOrRun { get; }
     public abstract string FindObject { get; }
     public abstract string GoToLastTab { get; }
+    public abstract string GoForward { get; }
+    public abstract string FollowKey { get; }
+    public abstract string SeeReferring { get; }
+    public abstract string KeysOfRow { get; }
+    public abstract string ReferringTitle { get; }
+    public abstract string FindKey { get; }
+    public abstract string NoKeys { get; }
+    public abstract string NothingRefers { get; }
+    public abstract string ReferringNote { get; }
+    public abstract string SelectARow { get; }
+    public abstract string KeyNotSaved { get; }
+    public abstract string FollowTo(string table);
+    public abstract string FollowToOne(string tables);
+    public abstract string BackTo(string title);
+    public abstract string KeyHasNull(string column, bool isReferred);
+    public abstract string KeyNotExact(string column);
+    public abstract string KeyNotShown(string column);
+    public abstract string KeyNoTarget(string table);
     public abstract string SearchEverything { get; }
     public abstract string OpenSqlFile { get; }
     public abstract string AllShortcuts { get; }
