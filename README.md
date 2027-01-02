@@ -49,7 +49,7 @@ MySQL · MariaDB · PostgreSQL · SQLite
 | **Follow** | From a row to the one that its foreign key refers to, and to the ones of other tables that refer to it. And back to the same place |
 | **Look at the code** | The definition of functions, procedures, triggers, sequences and events, where the database has them. They are only read |
 | **Design** | Tables, columns, indexes, constraints and views |
-| **Move data** | Export to CSV, JSON, SQL and Excel without passing through the memory. Import CSV and files of SQL |
+| **Move data** | Export to CSV, JSON, SQL and Excel without passing through the memory. Import CSV and files of SQL. Check how rows would go to another table, without writing |
 | **Look after the server** | Sessions, sizes, how a query runs, roles and permissions, copies, and a drawing of how the tables are joined |
 | **Connect** | SSH tunnels, also through a jump server, and certificates of an own authority. Unknown servers have to be accepted |
 

@@ -111,7 +111,10 @@ driver ──► RowDecoder ──► RowWriter ──► ResultStore ──► 
 - `SqlSession.Transfer.cs` sends rows from the server to a `RowFile` (CSV, JSON, SQL or Excel) with the same decoders of the window, and
   without a `ResultStore`: there is one row in memory.
 - `CsvReader` and `ScriptReader` read a file by parts. `RowInserter` makes the `INSERT` statements of a CSV.
-- Each transfer uses the session of its own tab, so the others can be used in the meantime.
+- `TransferPlan` says where each column of a transfer between two tables goes, and `ColumnFit` whether it fits. `TransferCheck` reads the source
+  without writing anything: `ValueCheck` looks at each value, and `RepeatedKeys` finds the repeated keys by sorting them by parts in encrypted
+  pages. What the writing will have to follow is in [0008](decisions/0008-transfer-plan.md).
+- Each export and import uses the session of its own tab, so the others can be used in the meantime.
 
 ## The installer
 
